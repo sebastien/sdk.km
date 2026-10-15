@@ -1,0 +1,41 @@
+# Module: cljs
+# Compiles ClojureScript with Squint.
+
+# -----------------------------------------------------------------------------
+#
+# SYMBOLS
+#
+# -----------------------------------------------------------------------------
+
+# Symbol: CLJS_RUN
+# Squint package name passed to bun x. The mise prefix is CMD.
+CLJS_RUN ?= "squint"
+
+# Symbol: CLJS_BUILD_PATH
+# Output directory for compiled modules.
+CLJS_BUILD_PATH ?= ./build/lib/js
+
+CHECK_ALL += ["cljs-check"]
+BUILD_ALL += ["cljs-build"]
+
+HELP += [[name: "cljs-check" kind: "task" summary: "Compile ClojureScript with Squint"]]
+HELP += [[name: "cljs-build" kind: "task" summary: "Alias of cljs-check"]]
+
+# -----------------------------------------------------------------------------
+#
+# RULES
+#
+# -----------------------------------------------------------------------------
+
+# Task: cljs-check
+# Compiles every ClojureScript source. Make treated compilation as the check.
+cljs-check : @{SOURCES_CLJS}
+	if (gt (count SOURCES_CLJS) 0)
+		mkdir -p $CLJS_BUILD_PATH
+		$...CMD bun x $CLJS_RUN compile --output-dir $CLJS_BUILD_PATH $SOURCES_CLJS
+
+# Task: cljs-build
+# Alias of cljs-check. Outputs land in CLJS_BUILD_PATH.
+cljs-build : cljs-check
+
+# EOF

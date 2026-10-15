@@ -1,0 +1,49 @@
+# Module: cloudflare
+# Wrangler dev server and Pages deploy.
+
+# -----------------------------------------------------------------------------
+#
+# SYMBOLS
+#
+# -----------------------------------------------------------------------------
+
+# Symbol: CLOUDFLARE_WRANGLER_PORT
+# Local wrangler port.
+CLOUDFLARE_WRANGLER_PORT ?= "8000"
+
+# Symbol: CLOUDFLARE_PAGES_PATH
+# Directory passed to pages deploy.
+CLOUDFLARE_PAGES_PATH ?= ./dist/www
+
+# Symbol: CLOUDFLARE_WRANGLER
+# Wrangler command. Override when it is installed another way.
+# Symbol: BUN
+# bun executable. The mise prefix is CMD.
+BUN ?= "bun"
+
+HELP += [[name: "cloudflare-dev" kind: "service" summary: "Run wrangler dev"]]
+HELP += [[name: "cloudflare-login" kind: "task" summary: "Log in to wrangler"]]
+HELP += [[name: "cloudflare-deploy-pages" kind: "task" summary: "Deploy CLOUDFLARE_PAGES_PATH"]]
+
+# -----------------------------------------------------------------------------
+#
+# RULES
+#
+# -----------------------------------------------------------------------------
+
+# Service: cloudflare-dev
+# Runs wrangler dev until stopped. Make named this cloudflare-start-wrangler.
+service cloudflare-dev :
+	$...CMD $BUN x wrangler dev --ip 0.0.0.0 --port $CLOUDFLARE_WRANGLER_PORT
+
+# Task: cloudflare-login
+# Interactive login. Not part of prep.
+cloudflare-login :
+	$...CMD $BUN x wrangler login
+
+# Task: cloudflare-deploy-pages
+# Deploys the pages directory.
+cloudflare-deploy-pages :
+	$...CMD $BUN x wrangler pages deploy $CLOUDFLARE_PAGES_PATH
+
+# EOF

@@ -1,0 +1,47 @@
+# Module: github
+# Clones a GitHub repository into deps and links its bin or Python package.
+
+# -----------------------------------------------------------------------------
+#
+# RULES
+#
+# -----------------------------------------------------------------------------
+
+HELP += [[name: "github-install" kind: "task" summary: "Clone user/repo or user/repo@version into deps"]]
+
+# Function: github-user
+# The user segment of user/repo@version.
+(github-user spec) = (first (split "/" spec))
+
+# Function: github-rest
+# repo or repo@version.
+(github-rest spec) = (join "/" (slice 1 (split "/" spec)))
+
+# Function: github-repo
+# Repository name, without a revision.
+(github-repo spec) = (first (split "@" (github-rest spec)))
+
+# Function: github-rev
+# Revision after @, or empty.
+(github-rev spec) = (let [parts (split "@" (github-rest spec))] (if (gt (count parts) 1) (join "@" (slice 1 parts)) ""))
+
+# Task: github-install
+# spec is user/repo or user/repo@version. SSH remote, same as the Make rule.
+github-install {spec} :
+	user = (github-user spec)
+	repo = (github-repo spec)
+	rev = (github-rev spec)
+	dest = (str "./deps/" repo)
+	mkdir -p ./deps ./run/bin ./run/lib/py
+	if test -d (str dest "/.git")
+		echo (std-fmt-action (str "already cloned " dest))
+	else
+		git clone (str "git@github.com:" user "/" repo ".git") $dest
+	if (not (eq rev ""))
+		git -C $dest checkout $rev
+	if test -e (str dest "/bin/" repo)
+		ln -sfr (str dest "/bin/" repo) (str "./run/bin/" repo)
+	if test -d (str dest "/src/py/" repo)
+		ln -sfr (str dest "/src/py/" repo) (str "./run/lib/py/" repo)
+
+# EOF

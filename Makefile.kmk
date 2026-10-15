@@ -1,0 +1,9 @@
+# Project: sdk.km
+# This repository, built by the SDK it ships.
+
+SDK_PATH = ./
+SDK_TITLE = "sdk.km"
+
+(include ./src/km/sdk.kmk)
+
+# EOF

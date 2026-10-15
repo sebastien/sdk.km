@@ -1,0 +1,45 @@
+# Module: mise
+# Installs a pinned mise binary under run/bin.
+
+# -----------------------------------------------------------------------------
+#
+# SYMBOLS
+#
+# -----------------------------------------------------------------------------
+
+# Symbol: MISE_VERSION
+# Release tag passed to the upstream installer.
+MISE_VERSION ?= "v2026.1.5"
+
+# Symbol: MISE_BIN
+# Installed binary.
+MISE_BIN = ./run/bin/mise
+
+PREP_ALL += (if (or (sdk-enabled? "mise" USE_TOOLS) (exists? ./mise.toml)) [./run/bin/mise] [])
+
+HELP += [[name: "prep-mise" kind: "task" summary: "Install the pinned mise binary"]]
+
+# -----------------------------------------------------------------------------
+#
+# RULES
+#
+# -----------------------------------------------------------------------------
+
+# Task: prep-mise
+# Ensures the pinned mise binary exists.
+prep-mise : ./run/bin/mise
+
+# -----------------------------------------------------------------------------
+#
+# ARTIFACTS
+#
+# -----------------------------------------------------------------------------
+
+# Artifact: mise binary
+# Installs mise with the upstream script. The pipe is the installer's protocol,
+# not something this SDK hides.
+./run/bin/mise :
+	mkdir -p ./run/bin
+	curl -fsSL https://mise.run | :MISE_VERSION $MISE_VERSION :MISE_INSTALL_PATH (abspath ./run/bin/mise) sh
+
+# EOF

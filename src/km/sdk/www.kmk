@@ -1,0 +1,125 @@
+# Module: www
+# Build, distribute, and serve HTML, XML, CSS, and static assets.
+
+# -----------------------------------------------------------------------------
+#
+# SYMBOLS
+#
+# -----------------------------------------------------------------------------
+
+# Symbol: PORT
+# Local server port.
+PORT ?= "8000"
+
+# Symbol: WWW_PATH
+# Directory the local server serves. Empty means the project root.
+WWW_PATH ?= ""
+
+# Symbol: BUN
+# Fallback when the js module is disabled. The mise prefix is CMD.
+BUN ?= "bun"
+
+# Symbol: JS_BUNDLE_OUTPUT
+# Fallback when the js module is disabled.
+JS_BUNDLE_OUTPUT ?= (str "./dist/" PROJECT ".min.js")
+
+# Symbol: HTMLTIDY
+# tidy executable. Exit 1 is a warning; a missing output file is an error.
+HTMLTIDY ?= "tidy"
+
+# Symbol: BUILD_HTML
+# Tidied HTML outputs.
+BUILD_HTML = (sub ./src/html/{path:**}.html ./build/html/{path}.html SOURCES_HTML)
+
+# Symbol: BUILD_XML
+# HTML produced from XML.
+BUILD_XML = (sub ./src/xml/{path:**}.xml ./build/xml/{path}.html SOURCES_XML)
+
+# Symbol: DIST_HTML
+# Tidied HTML in the distribution.
+DIST_HTML = (sub ./src/html/{path:**}.html ./dist/www/{path}.html SOURCES_HTML)
+
+# Symbol: DIST_CSS
+# CSS copied into the distribution.
+DIST_CSS = (sub ./src/css/{path:**}.css ./dist/www/lib/css/{path}.css SOURCES_CSS)
+
+BUILD_ALL += BUILD_HTML
+BUILD_ALL += BUILD_XML
+DIST_ALL += DIST_HTML
+DIST_ALL += DIST_CSS
+
+HELP += [[name: "www-build" kind: "task" summary: "Tidy HTML and transform XML"]]
+HELP += [[name: "www-dist" kind: "task" summary: "Copy web assets into dist/www"]]
+HELP += [[name: "www-run" kind: "service" summary: "Serve the project on PORT"]]
+HELP += [[name: "www-bundle" kind: "task" summary: "Assemble a standalone dist/www page"]]
+
+# -----------------------------------------------------------------------------
+#
+# RULES
+#
+# -----------------------------------------------------------------------------
+
+# Task: www-build
+# Builds tidied HTML and transformed XML.
+www-build : @{BUILD_HTML} @{BUILD_XML}
+
+# Task: www-dist
+# Copies web assets into dist/www.
+www-dist : @{DIST_HTML} @{DIST_CSS}
+
+# Service: www-run
+# Serves WWW_PATH, or the project root. Uses deps/extra when that package exists.
+service www-run :
+	if test -d ./deps/extra
+		:cwd (if (std-blank? WWW_PATH) "." WWW_PATH) :PYTHONPATH ./deps/extra/src/py python3 -m extra
+	else
+		:cwd (if (std-blank? WWW_PATH) "." WWW_PATH) python3 -m http.server $PORT
+
+# Task: www-bundle
+# Builds the standalone page and the JS bundle it references.
+www-bundle : ./dist/www/index.html @{JS_BUNDLE_OUTPUT}
+
+# -----------------------------------------------------------------------------
+#
+# ARTIFACTS
+#
+# -----------------------------------------------------------------------------
+
+# Artifact: tidied HTML
+# tidy exit 1 is a warning and is kept.
+./build/html/{path:**}.html : ./src/html/{path}.html
+	$...CMD $HTMLTIDY --custom-tags blocklevel -q -o (first outputs) (first inputs) ?
+	test -s (first outputs)
+
+# Artifact: transformed XML
+# Uses the stylesheet processing instruction in the document.
+./build/xml/{path:**}.html : ./src/xml/{path}.xml @{SOURCES_XSLT}
+	xsltproc (first inputs) > (first outputs)
+
+# Artifact: CSS compiled from JS
+# Evaluates a CSS-as-JS module. Requires @uicss.js on the bun path.
+./build/css/{path:**}.css : ./src/css/{path}.js
+	$...CMD $BUN -e (str "import mod from './" (first inputs) "'; import css from '@uicss.js'; console.log([...css(mod)].join('\\n'))") > (first outputs)
+
+# Artifact: distributed HTML
+# Copies tidied HTML. XML output stays under build/xml to avoid a second producer
+# for the same dist/www path.
+./dist/www/{path:**}.html : ./build/html/{path}.html
+	cp -a (first inputs) (first outputs)
+
+# Artifact: distributed CSS
+# Copies authored CSS.
+./dist/www/lib/css/{path:**}.css : ./src/css/{path}.css
+	cp -a (first inputs) (first outputs)
+
+# Artifact: distributed compiled CSS
+# Copies CSS compiled from JS. Different stem root from authored CSS.
+./dist/www/lib/css/compiled/{path:**}.css : ./build/css/{path}.css
+	cp -a (first inputs) (first outputs)
+
+# Artifact: bundle index
+# Strips import maps and module scripts, then points at the minified bundle.
+./dist/www/index.html : ./src/html/index.html @{JS_BUNDLE_OUTPUT}
+	sed -e "/<script type=\"importmap\">/,/<\\/script>/d" -e "/<script type=\"module\">/,/<\\/script>/d" -e (str "s|</head>|<script type=\"module\" src=\"./" PROJECT ".min.js\"></script>\\n</head>|") (first inputs) > (first outputs)
+
+# EOF

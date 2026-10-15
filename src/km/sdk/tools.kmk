@@ -1,0 +1,141 @@
+# Module: tools
+# Vendored CLIs and whitelist package installs.
+
+# -----------------------------------------------------------------------------
+#
+# SYMBOLS
+#
+# -----------------------------------------------------------------------------
+
+# Symbol: USE_TOOLS
+# Default lives in std so mise can read it whichever module loads first.
+
+# Symbol: TOOLS_WHITELIST
+# Package-manager names for tool-install.
+TOOLS_WHITELIST = (std-sdk-file "src/km/sdk/tools/whitelist.lst")
+
+# Symbol: TOOL_LITTLESECRETS_COMMIT
+# Pinned littlesecrets revision.
+TOOL_LITTLESECRETS_COMMIT ?= "a091e71def7460ffc9f3eb904870830181b73e76"
+
+# Symbol: TOOL_MULTIPLEX_COMMIT
+# Pinned multiplex revision.
+TOOL_MULTIPLEX_COMMIT ?= "e20c6182233b37c43d1bb00791a914faed13a06c"
+
+# Symbol: TOOL_GITDEPS_COMMIT
+# Pinned git-deps revision.
+TOOL_GITDEPS_COMMIT ?= "b471d6af6ec0a4da70beca05d2ab19a2e0132be1"
+
+PREP_ALL += (if (sdk-enabled? "littlesecrets" USE_TOOLS) [./run/bin/littlesecrets] [])
+PREP_ALL += (if (sdk-enabled? "multiplex" USE_TOOLS) [./run/bin/multiplex] [])
+PREP_ALL += (if (sdk-enabled? "git-deps" USE_TOOLS) [./run/bin/git-deps] [])
+
+HELP += [[name: "tool-install" kind: "task" summary: "Install a whitelist or vendored tool: kame tool-install name=psql"]]
+
+# -----------------------------------------------------------------------------
+#
+# FUNCTIONS
+#
+# -----------------------------------------------------------------------------
+
+# Function: tools-url
+# Raw GitHub URL for a pinned file. REV is a commit or branch, not @branch.
+(tools-url repo file rev) = (str "https://raw.githubusercontent.com/" repo "/" rev "/" file)
+
+# Function: tools-rows
+# Non-comment whitelist lines.
+(tools-rows) = (filter ([line] (and (not (eq line "")) (not (starts? "#" line)))) (split "\n" (text (read TOOLS_WHITELIST))))
+
+# Function: tools-specs
+# The text after the first = in a whitelist row.
+(tools-specs row) = (join "=" (slice 1 (split "=" row)))
+
+# Function: tools-spec
+# The manager:pkg[:alias] entry for NAME, or nil.
+(tools-spec name manager) = (let [row (first (filter ([line] (starts? (str name "=") line)) (tools-rows)))] (if (= row :nil) :nil (first (filter ([spec] (starts? (str manager ":") spec)) (split "," (tools-specs row))))))
+
+# Function: tools-pkg
+# Package name from a whitelist spec.
+(tools-pkg spec) = (nth 1 (split ":" spec))
+
+# Function: tools-alias
+# Optional binary alias from a whitelist spec.
+(tools-alias spec) = (let [parts (split ":" spec)] (if (gt (count parts) 2) parts.2 ""))
+
+# Function: tools-command-path
+# Path of BIN, or empty when it is not on PATH.
+(tools-command-path bin) = (let [found (sh! (str "command -v " bin))] (if (= found.status 0) (strip (text found.stdout)) ""))
+
+# Function: tools-install
+# Installs the whitelist package with CMD..., then links an alias when present.
+(tools-install name manager cmd...) = (let [spec (tools-spec name manager)] (if (= spec :nil) (run! "false") (and (run! cmd... (tools-pkg spec)) (if (eq (tools-alias spec) "") :true (run! "ln" "-sfr" (tools-command-path (tools-alias spec)) (str "./run/bin/" name))))))
+
+# -----------------------------------------------------------------------------
+#
+# RULES
+#
+# -----------------------------------------------------------------------------
+
+# Task: tool-install
+# Installs a vendored tool or a whitelist package. manager=auto detects brew, deb, or rpm.
+tool-install {name} {manager=auto} :
+	match name
+		case "littlesecrets"
+			kame ./run/bin/littlesecrets
+		case "multiplex"
+			kame ./run/bin/multiplex
+		case "git-deps"
+			kame ./run/bin/git-deps
+		else
+			mkdir -p ./run/bin
+			if (eq manager "auto")
+				if command -v brew
+					(tools-install name "brew" "brew" "install")
+				elif command -v apt-get
+					sudo apt-get update
+					(tools-install name "deb" "sudo" "apt-get" "install" "-y")
+				elif command -v dnf
+					(tools-install name "rpm" "sudo" "dnf" "install" "-y")
+				elif command -v yum
+					(tools-install name "rpm" "sudo" "yum" "install" "-y")
+				else
+					echo (std-fmt-error "no supported package manager")
+					false
+			else
+				match manager
+					case "brew"
+						(tools-install name "brew" "brew" "install")
+					case "deb"
+						sudo apt-get update
+						(tools-install name "deb" "sudo" "apt-get" "install" "-y")
+					case "rpm"
+						(tools-install name "rpm" "sudo" "dnf" "install" "-y")
+					else
+						echo (std-fmt-error "unknown manager")
+						false
+
+# -----------------------------------------------------------------------------
+#
+# ARTIFACTS
+#
+# -----------------------------------------------------------------------------
+
+# Artifact: littlesecrets
+# Downloads the pinned littlesecrets script.
+./run/bin/littlesecrets :
+	curl -fsSL -o (first outputs) (tools-url "littletoolkit/littlesecrets" "src/sh/littlesecrets.sh" TOOL_LITTLESECRETS_COMMIT)
+	chmod +x (first outputs)
+
+# Artifact: multiplex
+# Downloads the pinned multiplex script.
+./run/bin/multiplex :
+	curl -fsSL -o (first outputs) (tools-url "sebastien/multiplex" "src/py/multiplex.py" TOOL_MULTIPLEX_COMMIT)
+	chmod +x (first outputs)
+
+# Artifact: git-deps
+# Downloads the pinned git-deps script.
+./run/bin/git-deps :
+	curl -fsSL -o (first outputs) (tools-url "sebastien/git-deps" "src/sh/git-deps.sh" TOOL_GITDEPS_COMMIT)
+	chmod +x (first outputs)
+
+# EOF

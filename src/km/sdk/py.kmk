@@ -1,0 +1,109 @@
+# Module: py
+# Check, format, audit, test, and copy Python sources.
+
+# -----------------------------------------------------------------------------
+#
+# SYMBOLS
+#
+# -----------------------------------------------------------------------------
+
+# Symbol: PYTHON_VERSION
+# Interpreter requested from mise. Not passed to every command.
+PYTHON_VERSION ?= "3.14"
+
+# Symbol: UV
+# uv executable. The mise prefix is CMD.
+UV ?= "uv"
+
+# Symbol: BANDIT_OPTS
+# Extra bandit arguments. An empty list adds none.
+BANDIT_OPTS ?= []
+
+# Symbol: PY_DIST
+# Distribution copies of project Python sources.
+PY_DIST = (sub ./src/py/{path:**}.py ./dist/lib/py/{path}.py SOURCES_PY)
+
+CHECK_ALL += ["py-check" "py-typecheck"]
+FMT_ALL += ["py-fmt"]
+AUDIT_ALL += ["py-audit"]
+TEST_ALL += ["py-test"]
+DIST_ALL += PY_DIST
+DIST_ALL += ["py-dist-deps"]
+
+HELP += [[name: "py-check" kind: "task" summary: "Lint Python with ruff"]]
+HELP += [[name: "py-typecheck" kind: "task" summary: "Typecheck Python with ty"]]
+HELP += [[name: "py-fmt" kind: "task" summary: "Format Python with ruff --fix and uv fmt"]]
+HELP += [[name: "py-audit" kind: "task" summary: "Audit Python with bandit"]]
+HELP += [[name: "py-test" kind: "task" summary: "Run pytest"]]
+HELP += [[name: "py-info" kind: "task" summary: "Show the Python source set"]]
+
+# -----------------------------------------------------------------------------
+#
+# FUNCTIONS
+#
+# -----------------------------------------------------------------------------
+
+# Function: py-copy-dep
+# Copies one dependency Python tree into dist/lib/py.
+(py-copy-dep dir) = (run! "cp" "-a" (str dir "/.") "./dist/lib/py/")
+
+# -----------------------------------------------------------------------------
+#
+# RULES
+#
+# -----------------------------------------------------------------------------
+
+# Task: py-check
+# Lints Python sources with ruff. No-op when there are none.
+py-check : @{SOURCES_PY}
+	if (gt (count SOURCES_PY) 0)
+		$...CMD $UV run ruff check $SOURCES_PY
+
+# Task: py-typecheck
+# Typechecks with ty. The Make recipe called this a lint; it is a typecheck.
+py-typecheck : @{SOURCES_PY}
+	if (gt (count SOURCES_PY) 0)
+		$...CMD $UV run ty check $SOURCES_PY
+
+# Task: py-fmt
+# Fixes lint and formats. Make defined `uv fmt` but py-fmt never called it.
+py-fmt : @{SOURCES_PY}
+	if (gt (count SOURCES_PY) 0)
+		$...CMD $UV run ruff check --fix $SOURCES_PY
+		$...CMD $UV fmt $SOURCES_PY
+
+# Task: py-audit
+# Security audit with bandit.
+py-audit : @{SOURCES_PY}
+	if (gt (count SOURCES_PY) 0)
+		$...CMD $UV run bandit -r $SOURCES_PY $BANDIT_OPTS
+
+# Task: py-test
+# Runs pytest on TESTS_PY.
+py-test : @{TESTS_PY}
+	if (gt (count TESTS_PY) 0)
+		$...CMD $UV run --with pytest python -m pytest $TESTS_PY
+
+# Task: py-info
+# Prints the resolved Python source list.
+py-info :
+	printf "%s\n" $SOURCES_PY
+
+# Task: py-dist-deps
+# Copies Python packages from deps into dist. One task, not a generated rule per dep.
+py-dist-deps :
+	mkdir -p ./dist/lib/py
+	(map py-copy-dep ./deps/*/src/py)
+
+# -----------------------------------------------------------------------------
+#
+# ARTIFACTS
+#
+# -----------------------------------------------------------------------------
+
+# Artifact: python distribution copy
+# Copies one project Python source into dist/lib/py.
+./dist/lib/py/{path:**}.py : ./src/py/{path}.py
+	cp -a (first inputs) (first outputs)
+
+# EOF

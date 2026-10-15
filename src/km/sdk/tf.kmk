@@ -1,0 +1,123 @@
+# Module: tf
+# Terraform init, plan, apply, and destroy for one workspace.
+# Workspace identity is an argument, not a target@stem.
+
+# -----------------------------------------------------------------------------
+#
+# SYMBOLS
+#
+# -----------------------------------------------------------------------------
+
+# Symbol: TF_CLI
+# Terraform executable.
+TF_CLI ?= "terraform"
+
+# Symbol: TERRAFORM_WORKSPACE
+# Default workspace. Computed, so it cannot be an argument default.
+TERRAFORM_WORKSPACE = (join "-" [PROJECT COMPONENT ENVIRONMENT DEPLOYMENT])
+
+# Symbol: TF_FLAGS
+# Extra flags inserted before the subcommand.
+TF_FLAGS ?= []
+
+# Symbol: TERRAFORM_DYNAMODB_NAME
+# Lock table name. The SDK does not create the table.
+TERRAFORM_DYNAMODB_NAME ?= "sdk-terraform-locking"
+
+HELP += [[name: "tf-init" kind: "task" summary: "Copy src/tf into the workspace and terraform init"]]
+HELP += [[name: "tf-plan" kind: "task" summary: "Plan the workspace"]]
+HELP += [[name: "tf-apply" kind: "task" summary: "Apply the workspace"]]
+HELP += [[name: "tf-destroy" kind: "task" summary: "Destroy the workspace"]]
+HELP += [[name: "tf-fmt" kind: "task" summary: "Format src/tf"]]
+HELP += [[name: "tf-lint" kind: "task" summary: "terraform fmt -check"]]
+HELP += [[name: "tf-refresh" kind: "task" summary: "Refresh state"]]
+HELP += [[name: "tf-list" kind: "task" summary: "List state"]]
+HELP += [[name: "tf-output" kind: "task" summary: "Print outputs"]]
+HELP += [[name: "tf-shell" kind: "task" summary: "Open a shell in the workspace directory"]]
+
+# -----------------------------------------------------------------------------
+#
+# FUNCTIONS
+#
+# -----------------------------------------------------------------------------
+
+# Function: tf-ws
+# Resolves a workspace argument. auto means TERRAFORM_WORKSPACE.
+(tf-ws given) = (if (eq given "auto") TERRAFORM_WORKSPACE given)
+
+# -----------------------------------------------------------------------------
+#
+# RULES
+#
+# -----------------------------------------------------------------------------
+
+# Task: tf-init
+# Copies src/tf into run/terraform/WORKSPACE and runs init.
+# Make retried init from inside plan. This port does not. Re-run tf-init.
+tf-init {workspace=auto} :
+	ws = (tf-ws workspace)
+	if test -d ./src/tf
+		mkdir -p (str "./run/terraform/" ws)
+		cp -a ./src/tf/. (str "./run/terraform/" ws "/")
+		$TF_CLI (str "-chdir=./run/terraform/" ws) init $TF_FLAGS
+	else
+		echo (std-fmt-error "src/tf is missing")
+		false
+
+# Task: tf-plan
+# Plans the workspace. Does not init on failure.
+tf-plan {workspace=auto} : @{SOURCES_TF}
+	ws = (tf-ws workspace)
+	$TF_CLI (str "-chdir=./run/terraform/" ws) plan $TF_FLAGS
+
+# Task: tf-apply
+# Applies the workspace.
+tf-apply {workspace=auto} : @{SOURCES_TF}
+	ws = (tf-ws workspace)
+	$TF_CLI (str "-chdir=./run/terraform/" ws) apply $TF_FLAGS
+
+# Task: tf-destroy
+# Destroys the workspace.
+tf-destroy {workspace=auto} :
+	ws = (tf-ws workspace)
+	$TF_CLI (str "-chdir=./run/terraform/" ws) destroy $TF_FLAGS
+
+# Task: tf-fmt
+# Formats sources in the project tree, not a copy.
+tf-fmt : @{SOURCES_TF}
+	$TF_CLI fmt -recursive ./src/tf
+
+# Task: tf-lint
+# Fails when formatting is stale.
+tf-lint : @{SOURCES_TF}
+	$TF_CLI fmt -check -recursive ./src/tf
+
+# Task: tf-refresh
+# Refreshes state.
+tf-refresh {workspace=auto} :
+	ws = (tf-ws workspace)
+	$TF_CLI (str "-chdir=./run/terraform/" ws) refresh $TF_FLAGS
+
+# Task: tf-list
+# Lists state addresses.
+tf-list {workspace=auto} :
+	ws = (tf-ws workspace)
+	$TF_CLI (str "-chdir=./run/terraform/" ws) state list
+
+# Task: tf-output
+# Prints outputs.
+tf-output {workspace=auto} :
+	ws = (tf-ws workspace)
+	$TF_CLI (str "-chdir=./run/terraform/" ws) output
+
+# Task: tf-shell
+# Opens a shell in the workspace directory.
+tf-shell {workspace=auto} :
+	:cwd (str "./run/terraform/" (tf-ws workspace)) bash --noprofile
+
+# Task: tf-clean
+# Removes one workspace directory.
+tf-clean {workspace=auto} :
+	rm -rf (str "./run/terraform/" (tf-ws workspace))
+
+# EOF

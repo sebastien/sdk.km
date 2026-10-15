@@ -1,0 +1,82 @@
+# Module: opencode
+# Links selected OpenCode agents and skills. Does not delete unmanaged links at load.
+
+# -----------------------------------------------------------------------------
+#
+# SYMBOLS
+#
+# -----------------------------------------------------------------------------
+
+# Symbol: OPENCODE_SKILLS
+# Space-separated skill directory names under etc/opencode/skills.
+OPENCODE_SKILLS ?= ""
+
+# Symbol: OPENCODE_AGENTS
+# Space-separated agent names, without the .md suffix.
+OPENCODE_AGENTS ?= ""
+
+PREP_ALL += ["opencode-prep"]
+
+HELP += [[name: "opencode-prep" kind: "task" summary: "Link selected agents and skills"]]
+HELP += [[name: "opencode-check" kind: "task" summary: "Check that the opencode CLI is on PATH"]]
+HELP += [[name: "opencode-list" kind: "task" summary: "Show selected and available agents and skills"]]
+HELP += [[name: "opencode-install" kind: "task" summary: "Install the OpenCode CLI when it is missing"]]
+
+# -----------------------------------------------------------------------------
+#
+# FUNCTIONS
+#
+# -----------------------------------------------------------------------------
+
+# Function: opencode-root
+# SDK OpenCode asset root.
+(opencode-root) = (std-sdk-file "etc/opencode")
+
+# Function: opencode-name
+# Selections are names, not paths that can escape the managed destinations.
+(opencode-name name) = (if (match? "{name:~[A-Za-z0-9][A-Za-z0-9_.-]*}" name) name (fail! "OpenCode selections must be simple names, not paths"))
+
+# Function: opencode-link-skill
+# Links one skill into .opencode and .agents.
+(opencode-link-skill name) = (let [name (opencode-name name) src (joinpath (opencode-root) "skills" name)]
+  (and
+    (std-link-config src (joinpath ./.opencode/skills name))
+    (std-link-config src (joinpath ./.agents/skills name))))
+
+# Function: opencode-link-agent
+# Links one agent markdown file.
+(opencode-link-agent name) = (let [name (opencode-name name)] (std-link-config (joinpath (opencode-root) "agents" (str name ".md")) (joinpath ./.opencode/agents (str name ".md"))))
+
+# -----------------------------------------------------------------------------
+#
+# RULES
+#
+# -----------------------------------------------------------------------------
+
+# Task: opencode-prep
+# Links selected skills and agents into .opencode and .agents.
+opencode-prep : @(std-sdk-file "src/sh/link-config.sh")
+	(map opencode-link-skill (std-words OPENCODE_SKILLS))
+	(map opencode-link-agent (std-words OPENCODE_AGENTS))
+
+# Task: opencode-check
+# Fails when the CLI is missing.
+opencode-check :
+	command -v opencode
+
+# Task: opencode-list
+# Prints selection and what the SDK ships.
+opencode-list :
+	printf "skills=%s\nagents=%s\nroot=%s\n" $OPENCODE_SKILLS $OPENCODE_AGENTS (opencode-root)
+	find (opencode-root) -mindepth 1 -maxdepth 2 -type d -o -name "*.md" | sort
+
+# Task: opencode-install
+# Runs the upstream installer only when the CLI is missing.
+opencode-install :
+	if command -v opencode
+		command -v opencode
+	else
+		curl -fsSL https://opencode.ai/install | bash
+		command -v opencode
+
+# EOF

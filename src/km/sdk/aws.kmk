@@ -1,0 +1,129 @@
+# Module: aws
+# Installs the AWS CLI and opens an SSO or static shell.
+# The SDK stores no account, region, role, or credentials.
+
+# -----------------------------------------------------------------------------
+#
+# SYMBOLS
+#
+# -----------------------------------------------------------------------------
+
+# Symbol: AWS_ACCOUNT
+# Account id. Pass it on the command line or set it in the project file.
+AWS_ACCOUNT ?= ""
+
+# Symbol: AWS_REGION
+# Region. Not derived from a generated AWS_ENV_<tenancy>_<environment> name.
+AWS_REGION ?= ""
+
+# Symbol: AWS_ROLE
+# SSO role name.
+AWS_ROLE ?= ""
+
+# Symbol: AWS_AUTH_MODE
+# "sso" or "static". static skips device login.
+AWS_AUTH_MODE ?= "sso"
+
+# Symbol: AWS_SSO_TENANCY
+# Subdomain for the SSO start URL. Required for aws-sso-auth in sso mode.
+AWS_SSO_TENANCY ?= ""
+
+# Symbol: AWS_PROVIDER_URL
+# Optional AWS-compatible endpoint, such as LocalStack. Empty means real AWS.
+AWS_PROVIDER_URL ?= ""
+
+# Symbol: AWS_ACCESS_KEY_ID
+# Static key. Leave empty. Never commit a value.
+AWS_ACCESS_KEY_ID ?= ""
+
+# Symbol: AWS_SECRET_ACCESS_KEY
+# Static secret. Leave empty. Never commit a value.
+AWS_SECRET_ACCESS_KEY ?= ""
+
+HELP += [[name: "aws-shell" kind: "task" summary: "Open a shell for account, region, and role"]]
+HELP += [[name: "aws-sso-auth" kind: "task" summary: "Configure or refresh an SSO profile"]]
+HELP += [[name: "aws-install" kind: "task" summary: "Install the AWS CLI into run/bin"]]
+
+# -----------------------------------------------------------------------------
+#
+# FUNCTIONS
+#
+# -----------------------------------------------------------------------------
+
+# Function: aws-arg
+# Uses the rule argument unless it is auto, then the matching symbol.
+(aws-arg given fallback) = (if (eq given "auto") fallback given)
+
+# -----------------------------------------------------------------------------
+#
+# RULES
+#
+# -----------------------------------------------------------------------------
+
+# Task: aws-install
+# Installs the CLI into run/bin.
+aws-install : ./run/bin/aws
+
+# Task: aws-shell
+# Exports the selected account, region, and role, then opens bash.
+# Make used aws-shell@role-account. Arguments replace that stem.
+aws-shell {account=auto} {region=auto} {role=auto} :
+	account = (aws-arg account AWS_ACCOUNT)
+	region = (aws-arg region AWS_REGION)
+	role = (aws-arg role AWS_ROLE)
+	if (or (eq account "") (eq region "") (eq role ""))
+		echo (std-fmt-error "set account, region, and role")
+		false
+	elif (eq AWS_PROVIDER_URL "")
+		:AWS_ACCOUNT $account :AWS_REGION $region :AWS_ROLE $role :AWS_PROFILE (str role "-" account) bash --noprofile
+	else
+		:AWS_ACCOUNT $account :AWS_REGION $region :AWS_ROLE $role :AWS_PROFILE (str role "-" account) :AWS_ENDPOINT_URL $AWS_PROVIDER_URL bash --noprofile
+
+# Task: aws-sso-auth
+# Configures an SSO profile when missing, otherwise logs in.
+# Make spelled this aws-sso-auth--role@account.
+aws-sso-auth {account=auto} {role=auto} :
+	if (not (eq AWS_AUTH_MODE "sso"))
+		echo (std-fmt-action "skipping SSO in static mode")
+	else
+		account = (aws-arg account AWS_ACCOUNT)
+		role = (aws-arg role AWS_ROLE)
+		if (or (eq account "") (eq role "") (eq AWS_SSO_TENANCY ""))
+			echo (std-fmt-error "set account, role, and AWS_SSO_TENANCY")
+			false
+		else
+			profile = (str role "-" account)
+			home = (strip $(printenv HOME))
+			config = (str home "/.aws/config")
+			if test -f $config
+				if grep -q (str "profile " profile) $config
+					:AWS_PROFILE $profile ./run/bin/aws sso login --profile $profile --use-device-code --no-browser
+				else
+					:AWS_PROFILE $profile ./run/bin/aws configure sso --profile $profile --use-device-code --no-browser
+			else
+				:AWS_PROFILE $profile ./run/bin/aws configure sso --profile $profile --use-device-code --no-browser
+
+# -----------------------------------------------------------------------------
+#
+# ARTIFACTS
+#
+# -----------------------------------------------------------------------------
+
+# Artifact: AWS CLI installer
+# Linux x86_64 zip. macOS is a brew message, not a silent download.
+./run/tmp/awscliv2.zip :
+	mkdir -p ./run/tmp
+	curl -fsSL -o (first outputs) https://awscli.amazonaws.com/awscli-exe-linux-x86_64.zip
+
+# Artifact: AWS CLI
+# Installs the unzipped CLI into run/bin.
+./run/bin/aws : ./run/tmp/awscliv2.zip
+	if (eq (strip $(uname)) "Darwin")
+		echo (std-fmt-error "on macOS install awscli with brew, then link it to run/bin/aws")
+		false
+	else
+		unzip -o -qq (first inputs) -d ./run/tmp
+		./run/tmp/aws/install --bin-dir (abspath ./run/bin) --install-dir (abspath ./run/share/aws-cli)
+		ln -sfn (abspath ./run/share/aws-cli/v2/current/bin/aws) (first outputs)
+
+# EOF

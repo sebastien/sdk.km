@@ -1,0 +1,111 @@
+# Module: release
+# Validate a clean, explicitly selected Git revision before tagging/publication.
+# Version synchronization is separate: users review and commit it themselves.
+
+# -----------------------------------------------------------------------------
+#
+# SYMBOLS
+#
+# -----------------------------------------------------------------------------
+
+# Symbol: RELEASE_DEPLOY_URI
+# rsync destination. Must be set before release-deploy.
+RELEASE_DEPLOY_URI ?= ""
+
+# Symbol: RELEASE_DEPLOY_FILES
+# Paths to publish. An empty list refuses to deploy.
+RELEASE_DEPLOY_FILES ?= DIST_ALL
+
+# Symbol: RELEASE_REVISION
+# Required full Git commit ID. No automatic commit or implicit HEAD selection.
+RELEASE_REVISION ?= ""
+
+# Symbol: RELEASE_REMOTE
+# Git remote that receives the tag.
+RELEASE_REMOTE ?= "origin"
+
+HELP += [[name: "update-version" kind: "task" summary: "Write the version into VERSION and package.json"]]
+HELP += [[name: "release" kind: "task" summary: "Validate a clean RELEASE_REVISION, check/test/dist, tag, push, deploy"]]
+HELP += [[name: "release-deploy" kind: "task" summary: "Validate, check/test/dist, then deploy the selected files"]]
+
+# -----------------------------------------------------------------------------
+#
+# RULES
+#
+# -----------------------------------------------------------------------------
+
+# Function: release-sync-package
+# Writes version into package.json when that file exists. JSON is stable, not tab-indented.
+(release-sync-package version) = (if (exists? ./package.json)
+  (write! ./package.json (str (json (set "version" version (parse-json (text (read ./package.json))))) "\n"))
+  :nil)
+
+# Function: release-version
+# Only a committed, synchronized MAJOR.MINOR.PATCH is a release version.
+(release-version) = (let [version (std-version-text)]
+  (if (match? "{version:~[0-9]+[.][0-9]+[.][0-9]+}" version) version (fail! "release version must be MAJOR.MINOR.PATCH")))
+
+# Function: release-path?
+# Publish an explicit nonempty subset of the declared distribution, not a tree.
+(release-path? path) = (and (string? path) (or (starts? "./" path) (starts? "../" path) (starts? "/" path))
+  (starts? (str (abspath PATH_DIST) "/") (abspath path)) (has? path DIST_ALL))
+
+# Function: release-rsync-path
+# Preserve the distribution-relative tree instead of flattening file basenames.
+(release-rsync-path path) = (str (abspath PATH_DIST) "/./" (relpath PATH_DIST path))
+
+# Function: release-validate
+# Run both before gates and immediately before irreversible operations.
+(release-validate) = (let [version (release-version)]
+  (if (or (blank? RELEASE_REVISION) (not (string? RELEASE_REVISION))) (fail! "set RELEASE_REVISION to the full committed Git revision"))
+  (if (not (eq (strip $(git rev-parse --verify HEAD)) RELEASE_REVISION)) (fail! "HEAD must equal RELEASE_REVISION"))
+  (if (not (eq $(git status --porcelain --untracked-files=all) "")) (fail! "release requires a clean tree; commit release files yourself and preserve unrelated work"))
+  (if (not (exists? ./VERSION)) (fail! "release requires a committed VERSION file"))
+  (if (not (eq (strip (text (read ./VERSION))) version)) (fail! "VERSION disagrees with PROJECT_VERSION; run update-version and commit before release"))
+  (if (and (exists? ./package.json) (not (eq (get "version" (parse-json (text (read ./package.json)))) version))) (fail! "package.json version disagrees with VERSION; synchronize and commit first"))
+  (if (or (not (string? RELEASE_DEPLOY_URI)) (blank? RELEASE_DEPLOY_URI)) (fail! "set RELEASE_DEPLOY_URI before release"))
+  (if (or (not (string? RELEASE_REMOTE)) (blank? RELEASE_REMOTE)) (fail! "set RELEASE_REMOTE before release"))
+  (if (or (not (list? RELEASE_DEPLOY_FILES)) (= RELEASE_DEPLOY_FILES [])) (fail! "RELEASE_DEPLOY_FILES must be a nonempty typed list of DIST_ALL files"))
+  (if (not (= (filter-out release-path? RELEASE_DEPLOY_FILES) [])) (fail! "release files must be explicit file members of DIST_ALL beneath PATH_DIST"))
+  (nop $(git remote get-url --push $RELEASE_REMOTE))
+  (nop $(bash -c "command -v rsync"))
+  version)
+
+# Function: release-artifact
+# Refuse a successful dist that did not produce a selected file.
+(release-artifact path) = (run! "test" "-f" path)
+
+# Task: release-preflight
+# Preflight has no commit/tag/push/deploy side effects and runs before gates.
+release-preflight :
+	(release-validate)
+
+# Task: update-version
+# Writes PROJECT_VERSION into ./VERSION and, when present, package.json.
+# Make rewrote a Makefile assignment. This port's version source is VERSION.
+update-version :
+	version = (release-version)
+	printf "%s\n" $version > ./VERSION
+	(release-sync-package version)
+
+# Task: release
+# Tags exactly the revision validated by ordered check/test/dist gates.
+# No nested Kame invocation: configuration and environment stay in this graph.
+release : release-preflight, check, test, dist
+	version = (release-validate)
+	(map release-artifact RELEASE_DEPLOY_FILES)
+	tag = (str "v" version)
+	git tag -- $tag $RELEASE_REVISION
+	git push -- $RELEASE_REMOTE (str "refs/tags/" tag ":refs/tags/" tag)
+	files = (map release-rsync-path RELEASE_DEPLOY_FILES)
+	rsync -a --relative --mkpath --protect-args -- $files $RELEASE_DEPLOY_URI
+
+# Task: release-deploy
+# Direct deployment uses the same gates, without creating or pushing a tag.
+release-deploy : release-preflight, check, test, dist
+	(release-validate)
+	(map release-artifact RELEASE_DEPLOY_FILES)
+	files = (map release-rsync-path RELEASE_DEPLOY_FILES)
+	rsync -a --relative --mkpath --protect-args -- $files $RELEASE_DEPLOY_URI
+
+# EOF

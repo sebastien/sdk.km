@@ -1,0 +1,47 @@
+# Module: appdeploy
+# Copies the declared deploy scripts into dist.
+
+# -----------------------------------------------------------------------------
+#
+# SYMBOLS
+#
+# -----------------------------------------------------------------------------
+
+# Symbol: APPDEPLOY_SCRIPTS
+# Script basenames, without .sh, copied from src/sh to dist.
+APPDEPLOY_SCRIPTS ?= "env run check"
+
+# Symbol: APPDEPLOY_SOURCES
+# The declared scripts that exist.
+APPDEPLOY_SOURCES = (filter exists? [./src/sh/env.sh ./src/sh/run.sh ./src/sh/check.sh])
+
+# Symbol: APPDEPLOY_DIST
+# Distribution paths for those scripts.
+APPDEPLOY_DIST = (sub ./src/sh/{name:*}.sh ./dist/{name}.sh APPDEPLOY_SOURCES)
+
+DIST_ALL += APPDEPLOY_DIST
+
+HELP += [[name: "appdeploy-dist" kind: "task" summary: "Copy env, run, and check scripts into dist"]]
+
+# -----------------------------------------------------------------------------
+#
+# RULES
+#
+# -----------------------------------------------------------------------------
+
+# Task: appdeploy-dist
+# Builds the declared script copies.
+appdeploy-dist : @{APPDEPLOY_DIST}
+
+# -----------------------------------------------------------------------------
+#
+# ARTIFACTS
+#
+# -----------------------------------------------------------------------------
+
+# Artifact: deploy script
+# Copies one declared shell script. DIST_ALL lists only env, run, and check.
+./dist/{name:*}.sh : ./src/sh/{name}.sh
+	cp -a (first inputs) (first outputs)
+
+# EOF
