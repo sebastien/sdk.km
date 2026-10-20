@@ -4,7 +4,10 @@
 # SDK_MODULES accepts a typed list or a space-separated string override.
 
 SDK_PATH ?= ./
+# Include conditions are pure: filesystem discovery cannot select modules.
 SDK_MODULES_AVAILABLE = ["py" "js" "cljs" "sh" "www" "tools" "mise" "github" "opencode" "aws" "tf" "cloudflare" "appdeploy" "release" "secrets"]
+
+
 SDK_MODULES ?= SDK_MODULES_AVAILABLE
 
 # Function: sdk-list
@@ -22,7 +25,8 @@ SDK_MODULES ?= SDK_MODULES_AVAILABLE
 # True when NAME is enabled in SDK_MODULES.
 (sdk-module? name) = (let [selected (sdk-list SDK_MODULES)
   unknown (filter-out ([item] (has? item SDK_MODULES_AVAILABLE)) selected)]
-  (if (= unknown []) (has? name selected) (fail! (str "unknown SDK modules: " (join " " unknown)))))
+  (if (std-validate-roots)
+    (if (= unknown []) (has? name selected) (fail! (str "unknown SDK modules: " (join " " unknown))))))
 
 (include ./sdk/std.kmk)
 

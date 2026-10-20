@@ -10,8 +10,11 @@ change.
 This is an implementation backlog, not a record of completed work. It complements:
 
 - [PORTING_NOTES.md](PORTING_NOTES.md): consumer-visible changes and decisions.
-- [KAME_IMPROVEMENTS.md](KAME_IMPROVEMENTS.md): build-language concerns and evidence.
-- [KASH_IMPROVEMENTS.md](KASH_IMPROVEMENTS.md): process-language concerns and evidence.
+- [VALIDATION.md](VALIDATION.md): executable coverage and remaining limitations.
+- [KAME_SURPRISES.md](KAME_SURPRISES.md): verified language/runtime findings.
+
+The historical `KAME_IMPROVEMENTS.md` and `KASH_IMPROVEMENTS.md` are absent from
+this working tree. Their removal is not a feature retirement or completion claim.
 
 All boxes remain open until implementation and representative validation exist.
 An intentional retirement closes a scope decision only after explicit agreement,
@@ -25,31 +28,36 @@ Prefer existing Kame features or an explicit external script over blocking the
 port on speculative language extensions. Bash is an acceptable authored boundary,
 not a silent fallback for unsupported Kash.
 
+Checked items below have implementation and representative acceptance evidence
+in `automation/acceptance.sh` (native C 0.3.1, `e947f018b8a5`). Unchecked items
+include incomplete validation, not only missing code. No whole-module parity or
+retirement is inferred from an individual checkmark; see `VALIDATION.md` for scope.
+
 ## Parity map
 
 The Make reference for each module is `../sdk.mk/src/mk/sdk/<module>/`; the Kame
-implementation is `src/km/sdk/<module>.kmk`. This map records source-review findings,
-not successful end-to-end execution.
+implementation is `src/km/sdk/<module>.kmk`. This map summarizes remaining work;
+the linked validation document distinguishes fake-tool checks from live workflows.
 
 | Area | Current gap or verification needed | Work items |
 | --- | --- | --- |
 | Bootstrap / consumer API | Compatible Kame installation, honest overrides, project extension migration | PT-04, PT-05, PT-20 |
 | `std` | Preparation ordering, environment composition, help/config discovery, archive and cleanup contracts | PT-02, PT-05, PT-06, PT-18 |
-| `tools` | Whitelist requests through prep; manifest-driven git-deps checkout; tool availability | PT-07 |
-| `mise` | Installed binary discovery and configured tool preparation | PT-07 |
-| `github` | `USE_GITHUB` preparation contributions and safe revision handling | PT-07 |
-| `py` | Dependency installation, runtime import paths, tracked dependency distribution | PT-08 |
-| `js` | Individual module builds, distribution membership, runtime/installer settings | PT-09 |
-| `cljs` | Declared outputs, extension/source settings, config dependency and reuse | PT-10 |
+| `tools` | Whitelist prep validated; manifest, installer/platform and integrity matrix remains | PT-07 |
+| `mise` | Managed invocation validated; installer, trust and config-selection matrix remains | PT-07 |
+| `github` | Prep and preservation validated with fake Git; real revision fixtures remain | PT-07 |
+| `py` | Import paths and declared copies restored; installation, symlinks and stale-file reconciliation remain | PT-08 |
+| `js` | Module/bundle membership restored; emitted sidecars and real package/compiler validation remain | PT-09 |
+| `cljs` | Outputs/config reuse and source/extension overrides validated with fake compiler; arbitrary config selection remains | PT-10 |
 | `sh` | Source override migration, tool prerequisites, explicit failure-reporting policy | PT-11 |
-| `www` | Runtime assets, distribution categories, bundle closure, Tidy status handling | PT-12 |
+| `www` | Runtime/categories, collisions, bundle pages and Tidy statuses validated; complete bundle/styles and lifecycle remain | PT-12 |
 | `tf` | Fresh workspace sources, backend/variables/authentication, operational targets | PT-13 |
 | `aws` | SSO/static shell behavior, credential/endpoint context, installer completeness | PT-14 |
 | `cloudflare` | Actual command override, tool preparation and deploy-input contract | PT-15 |
 | `opencode` | Dependency skills, rules, prep/setup behavior and owned-link reconciliation | PT-16 |
-| `appdeploy` | Configurable script selection | PT-17 |
-| `release` | Validation gates, commit scope, version propagation and deploy selection | PT-01 |
-| `secrets` | Safe transport to consumers, configurable binary, module dependency | PT-03 |
+| `appdeploy` | Selected membership, missing scripts, roots and permissions validated | PT-17 |
+| `release` | Core gates/revision/version policy validated; broader mutation/cancellation cases remain | PT-01 |
+| `secrets` | Typed fake-value transport and private Bash export validated; real retrieval intentionally untested | PT-03 |
 | Standalone helpers / examples | Explicit migration or retirement of public deliverables | PT-19, PT-20 |
 
 ## P0 — Restore safety before publication or destructive preparation
@@ -58,34 +66,41 @@ not successful end-to-end execution.
 
 Reference: Make `release/config.mk`, `release/rules.mk`; Kame `release.kmk`.
 
-- [ ] Restore ordered version synchronization, `check`, `test`, and `dist` gates
+- [x] Restore ordered version synchronization, `check`, `test`, and `dist` gates
   before tagging, pushing, or deployment. Keep the validated tree, tagged revision,
   artifact version, and deployment selection consistent.
-- [ ] Replace unconditional whole-working-copy commits with an explicit policy for
+- [x] Replace unconditional whole-working-copy commits with an explicit policy for
   release files and existing project changes. Preserve unrelated pending work.
-- [ ] Restore the useful extension points represented by `RELEASE_VERSION_FILES`,
+- [x] Restore the useful extension points represented by `RELEASE_VERSION_FILES`,
   `RELEASE_VERSION_EXTRA`, and `RELEASE_COMMIT_FILES`, or document supported typed
   replacements. Keep `VERSION` as the version source if desired.
-- [ ] Reconcile the old default deploy selection (`DIST_ALL`) with the new
+- [x] Reconcile the old default deploy selection (`DIST_ALL`) with the new
   `[./dist/]` default. Do not silently publish stale or unrelated files.
-- [ ] Preserve configured remote, version, paths, and environment across nested
+- [x] Preserve configured remote, version, paths, and environment across nested
   orchestration; a bare `kame release-deploy` must not reset effective settings.
-- [ ] Validate destination and tool requirements before irreversible operations.
+- [x] Validate destination and tool requirements before irreversible operations.
   Keep duplicate-tag failure/manual version bump as a documented policy if desired.
 
 **Done when:** Fake check/test/build failures prevent all publication. A disposable
 VCS fixture proves which files and revision are committed/tagged. The deployed
 set contains the validated outputs and version. No real push/deploy is needed.
 
+**Evidence:** `update-version` synchronizes metadata before typed project tasks;
+release requires that users review/commit first and never commits itself. Fake
+gate failures prevent publication, direct deploy preserves settings, and a local
+clone tags an existing validated revision with push/rsync intercepted. This
+repository's historical tracked `.kame/outputs/lock` must be untracked before a
+real release; validation is not weakened to exempt it.
+
 ### PT-02 — Preserve consumer-owned configuration and files
 
 Reference: Make `std/rules.mk` (`prep-link`); Kame `std.kmk`, `opencode.kmk`.
 
-- [ ] Preserve existing nonsymlink project configuration instead of unconditionally
+- [x] Preserve existing nonsymlink project configuration instead of unconditionally
   replacing it with `ln -sfr`. Define how an SDK-owned link is refreshed.
-- [ ] Make config/skill/agent selection explicit; do not delete unmanaged files,
+- [x] Make config/skill/agent selection explicit; do not delete unmanaged files,
   follow arbitrary links for cleanup, or reconcile files while loading includes.
-- [ ] Make cleanup honor configured roots and ownership. Reject unsafe removal
+- [x] Make cleanup honor configured roots and ownership. Reject unsafe removal
   targets; preserve unrelated files outside managed output areas.
 
 **Done when:** Repeated prep and cleanup preserve regular user config files,
@@ -96,16 +111,16 @@ produce useful diagnostics without silently claiming a managed output was built.
 
 Reference: Make `secrets/`; Kame `secrets.kmk`; KASH-07.
 
-- [ ] Replace concatenated `sh!` secret commands with typed argv/capture; honor
+- [x] Replace concatenated `sh!` secret commands with typed argv/capture; honor
   `SECRETS_BIN` and handle retrieval failure before launching a consumer.
-- [ ] Preserve secret contents rather than applying general whitespace trimming.
+- [x] Preserve secret contents rather than applying general whitespace trimming.
   Validate environment names and define the producer's terminal-newline contract.
-- [ ] Provide explicit secret-bearing environment context to recipes that need it.
+- [x] Provide explicit secret-bearing environment context to recipes that need it.
   Do not claim that writing a file makes later recipe processes inherit exports.
-- [ ] If a shell environment file remains necessary, implement correct quoting,
+- [x] If a shell environment file remains necessary, implement correct quoting,
   private permissions, safe publication, cleanup, and an actual documented shell
   consumer. Kash cannot source Bash assignments as a mutable shell session.
-- [ ] Resolve the dependency on `tools` when only `secrets` is selected; either
+- [x] Resolve the dependency on `tools` when only `secrets` is selected; either
   prepare the needed binary or clearly require a supplied executable.
 
 **Done when:** Fake secret values containing whitespace, newlines, quotes, dollar
@@ -118,13 +133,13 @@ diagnostics/argv do not disclose values. No real secrets are fetched for validat
 
 - [ ] State the supported Kame build/backend and bootstrap instructions. The
   reviewed baseline is `0.3.0 (e8c214f00fd0; development; release; C)`.
-- [ ] Replace three-index `CMD` expansion with arbitrary argv-prefix composition
+- [x] Replace three-index `CMD` expansion with arbitrary argv-prefix composition
   supported by that baseline, or explicitly pin a build implementing the documented
   `$...CMD` form. Do not assume it works: the reviewed binary rejects it.
-- [ ] Use correct per-rule metadata placement, `target : ; [...]`, where needed.
+- [x] Use correct per-rule metadata placement, `target : ; [...]`, where needed.
   Parser support is verified; environment and shell behavior still need execution
   validation. Avoid carrying the earlier incorrect before-colon syntax as a blocker.
-- [ ] Keep argv, environment, and document generation typed. Where logging/cleanup
+- [x] Keep argv, environment, and document generation typed. Where logging/cleanup
   needs an external script today, author that boundary explicitly and track it.
 
 **Done when:** A consumer can install the stated toolchain and run the documented
@@ -143,13 +158,13 @@ Reference: Make `sdk.mk`, `std/config.mk`, `std/lib.mk`; Kame `sdk.kmk`, `std.km
 - [ ] Provide the useful equivalent of dependency bin/Python/module path composition
   (`DEPS_*`, `ENV_PATH`, `ENV_PYTHONPATH`) for consumers that rely on it. Define which
   identity/context values child commands and interactive shells receive.
-- [ ] Define required module dependencies and usable standalone configurations:
+- [x] Define required module dependencies and usable standalone configurations:
   std-only, Python, JS, www without JS, cljs without JS, mise without tools, and
   secrets with an explicitly supplied binary. Diagnose unknown module names.
-- [ ] Preserve explicit source-relative includes and a simple consumer extension
+- [x] Preserve explicit source-relative includes and a simple consumer extension
   path. Document replacements for project config/rules, local overrides, and old
   pre/post hooks without recreating Make's dynamic include machinery.
-- [ ] Explain supported `NO_COLOR`, noninteractive, command, and tool overrides;
+- [x] Explain supported `NO_COLOR`, noninteractive, command, and tool overrides;
   require only the narrow environment grants actually needed.
 
 **Done when:** A consumer using nondefault roots and a dependency package gets the
@@ -160,14 +175,14 @@ advertised option either works or has an explicit migration/retirement entry.
 
 - [ ] Encode real tool/config prerequisites directly, and use sequence groups for
   true prep-before-work barriers. Flat sibling prerequisites do not imply order.
-- [ ] Make source/dependency discovery happen after prerequisite provisioning where
+- [x] Make source/dependency discovery happen after prerequisite provisioning where
   needed; a first clean invocation must not require a second run to find new inputs.
 - [ ] Track relevant manifests, lockfiles, configuration, scripts, source membership,
   and produced siblings. Do not treat mise/Bun subprocesses as automatically tracked.
 - [ ] Replace opaque bulk copies or stamps with declared artifacts where practical.
   Verify managed downloads/installations react to pin changes and do not needlessly
   repeat on every prep under the chosen freshness contract.
-- [ ] Keep loading, graph inspection, and dry-run free of install, deletion, secret,
+- [x] Keep loading, graph inspection, and dry-run free of install, deletion, secret,
   and publication effects.
 
 **Done when:** Parallel execution respects prerequisites. Clean builds, no-op
@@ -178,14 +193,14 @@ addition/removal, config changes, and missing sibling outputs behave predictably
 
 Reference: Make `tools/`, `mise/`, `github/`; Kame matching modules.
 
-- [ ] Make `USE_TOOLS` prepare requested whitelist packages as well as the three
+- [x] Make `USE_TOOLS` prepare requested whitelist packages as well as the three
   vendored binaries; preserve package-manager and alias selection with useful errors.
 - [ ] Restore manifest-triggered git-deps provisioning and missing-dependency
   checkout for `.gitdeps` / `.jjdeps`. Preserve dirty, detached, symlinked, or
   development checkouts instead of forcing revision changes.
-- [ ] Restore automatic GitHub provisioning through `USE_GITHUB` or a documented
+- [x] Restore automatic GitHub provisioning through `USE_GITHUB` or a documented
   replacement contribution. Keep the explicit `github-install spec=...` command.
-- [ ] Define safe revision pinning for new and existing GitHub checkouts. The old
+- [x] Define safe revision pinning for new and existing GitHub checkouts. The old
   rule parsed revisions without applying them; do not copy that bug or force a
   checkout over user work. Diagnose conflicting repositories sharing a destination.
 - [ ] Make the managed mise binary discoverable by actual recipe invocation; separate
@@ -203,14 +218,14 @@ preserves user work and provisions only missing dependencies.
 
 ### PT-08 — Python
 
-- [ ] Restore the useful `USE_PYTHON` installation workflow with supported package
+- [x] Restore the useful `USE_PYTHON` installation workflow with supported package
   and version syntax, not the old broken stamp/parser details.
-- [ ] Preserve source/dependency import paths for tests, checks, and shells.
+- [x] Preserve source/dependency import paths for tests, checks, and shells.
 - [ ] Replace `py-dist-deps`' untracked tree copy with complete dependency-file
   inventory/output ownership, collision policy, and handling of removed sources.
 - [ ] Reconcile symlink semantics: Make's Python copies dereference sources, while
   `cp -a` can preserve links into an unavailable development checkout.
-- [ ] Retain Ruff, ty, Bandit, pytest, and the corrected formatting behavior; ensure
+- [x] Retain Ruff, ty, Bandit, pytest, and the corrected formatting behavior; ensure
   supported options/interpreter settings actually control commands.
 
 **Done when:** A project imports its own and dependency packages during tests and
@@ -219,7 +234,7 @@ reflected, and an empty Python project does not install/run irrelevant tooling.
 
 ### PT-09 — JavaScript and TypeScript
 
-- [ ] Restore individual module contributions to build and distribution phases,
+- [x] Restore individual module contributions to build and distribution phases,
   including the missing plain-JS distribution producer. Do not require a bundle
   entry to distribute a module library.
 - [ ] Add bundle/server outputs to the intended distribution set. Preserve debug
@@ -227,9 +242,9 @@ reflected, and an empty Python project does not install/run irrelevant tooling.
 - [ ] Restore useful npm/Bun package preparation (`USE_NODE` or a documented
   replacement). Correct old mismatched installer target names rather than copying
   them; decide whether standalone Bun installation remains supported.
-- [ ] Make entry/output/build/dist-path overrides usable; choose entry precedence
+- [x] Make entry/output/build/dist-path overrides usable; choose entry precedence
   deliberately when both TS and JS conventional entries exist.
-- [ ] Clarify actual `JS_RUNTIME` support and command aliases. Do not advertise
+- [x] Clarify actual `JS_RUNTIME` support and command aliases. Do not advertise
   runtime switching when commands always invoke Bun. Preserve useful configuration
   introspection formerly exposed through `js-info` or document its replacement.
 
@@ -243,10 +258,10 @@ Reference: Make `cljs/config.mk`, `cljs/rules.mk` use declared grouped outputs.
 
 - [ ] Restore `CLJS_CONFIG`, source selection, extension/output mapping, and useful
   build-path settings, or document explicit equivalents.
-- [ ] Track `squint.edn` (or the selected configuration) and actual output files.
+- [x] Track `squint.edn` (or the selected configuration) and actual output files.
   The current always-run `cljs-check`/`cljs-build` task does not replace Make's
   grouped outputs or checks for missing emitted files.
-- [ ] Resolve the intended JS/tool runtime dependency rather than hardcoding an
+- [x] Resolve the intended JS/tool runtime dependency rather than hardcoding an
   unrelated Bun invocation or requiring every module to be loaded.
 
 **Done when:** Changed config and missing `.mjs`/configured-extension outputs
@@ -255,11 +270,11 @@ depend on concrete compiled artifacts, and empty source sets are harmless.
 
 ### PT-11 — Shell
 
-- [ ] Preserve source-set override capability (`SH_SOURCES` / `SH_AUDIT_SOURCES` or
+- [x] Preserve source-set override capability (`SH_SOURCES` / `SH_AUDIT_SOURCES` or
   equivalents), formatter/auditor options, and correct tool preparation.
-- [ ] Keep shell tests runnable independently of selecting the source-linting
+- [x] Keep shell tests runnable independently of selecting the source-linting
   module, or document that migration explicitly: Make's std test recipe ran them.
-- [ ] Decide whether test execution remains fail-fast or collects failures. Preserve
+- [x] Decide whether test execution remains fail-fast or collects failures. Preserve
   the chosen behavior and summary without losing a nonzero final result.
 
 **Done when:** Source-only, tests-only, empty, and failing shell consumers behave
@@ -267,16 +282,16 @@ as documented; tool failures cannot produce a successful check/test result.
 
 ### PT-12 — Web assets, runtime tree, and bundles
 
-- [ ] Restore deliberate runtime-tree contributions for HTML, XML, XSLT, CSS,
+- [x] Restore deliberate runtime-tree contributions for HTML, XML, XSLT, CSS,
   JS/compiled TS, and JSON without bringing back overly broad `run/%` rules.
-- [ ] Restore distribution membership/producers for JS modules, JSON, data, static
+- [x] Restore distribution membership/producers for JS modules, JSON, data, static
   files, compiled CSS, and XML-derived pages. Define HTML/XML and authored/compiled
   CSS collision policy explicitly rather than dropping an entire source category.
 - [ ] Restore useful module/bundle distribution modes, standalone CSS generation,
   project styles, and debug page generation, or document agreed replacements.
 - [ ] Make generated page URLs match bundle/style locations. Reconcile the special
   `index.html` producer with ordinary tidied HTML ownership.
-- [ ] Accept only Tidy's documented warning status; reject fatal output even if it
+- [x] Accept only Tidy's documented warning status; reject fatal output even if it
   is nonempty. Preserve safe output publication/cleanup for failed transformations.
 - [ ] Prepare server assets before serving; honor `WWW_PATH`, `PORT`, interpreter,
   and import context in both extra and standard-server branches. Verify actual
@@ -291,7 +306,7 @@ authorization and must not be started as part of this documentation task.
 
 ### PT-13 — Terraform
 
-- [ ] Synchronize source/variable files before every operation that uses the copied
+- [x] Synchronize source/variable files before every operation that uses the copied
   workspace. Include additions/removals while preserving state and provider data.
 - [ ] Restore useful backend generation/configuration, variable-file layering,
   workspace creation/selection, and AWS endpoint/authentication context. Directory
@@ -301,7 +316,7 @@ authorization and must not be started as part of this documentation task.
   or record explicit retirements. Do not port `td-*` typos.
 - [ ] Preserve controlled logging, noninteractive policy, actionable missing-init
   errors, and bounded deliberate recovery. Logging must preserve producer failure.
-- [ ] Clarify `TF_FLAGS` placement/meaning and keep backend state separate from
+- [x] Clarify `TF_FLAGS` placement/meaning and keep backend state separate from
   source cleanup. Current `tf-clean` removes the whole workspace; old cleanup was
   narrower, so destructive behavior needs an explicit documented contract.
 
@@ -312,13 +327,13 @@ are necessary for these checks.
 
 ### PT-14 — AWS
 
-- [ ] Preserve usable SSO and static/compatible-provider shell contexts, including
+- [x] Preserve usable SSO and static/compatible-provider shell contexts, including
   session token, profile, region, endpoint, and intended identity exports.
-- [ ] Provide a clear migration from `AWS_ENV_<tenancy>_<environment>` mappings to
+- [x] Provide a clear migration from `AWS_ENV_<tenancy>_<environment>` mappings to
   explicit account/region/role settings or a supported structured mapping.
-- [ ] Connect authentication and installed CLI prerequisites where required. An
+- [x] Connect authentication and installed CLI prerequisites where required. An
   `aws-sso-auth` task that invokes `run/bin/aws` must not assume it was installed.
-- [ ] Prefer supported CLI credential/profile mechanisms over parsing cache JSON
+- [x] Prefer supported CLI credential/profile mechanisms over parsing cache JSON
   or evaluating generated exports. Do not reproduce the old static-login branch's
   early exit from the enclosing shell workflow.
 - [ ] Verify supported Linux/macOS installation, update behavior, command path,
@@ -331,12 +346,12 @@ read nor logged; any live authentication check requires separate authorization.
 
 ### PT-15 — Cloudflare
 
-- [ ] Implement the advertised Wrangler command override and consistent tool
+- [x] Implement the advertised Wrangler command override and consistent tool
   preparation, with an explicit mapping for `cloudflare-start-wrangler` to
   `cloudflare-dev`.
-- [ ] Define login as an explicit interactive operation rather than silently
+- [x] Define login as an explicit interactive operation rather than silently
   assuming a missing old login stamp means users must authenticate on every run.
-- [ ] Define whether deploy builds its inputs or requires an already prepared
+- [x] Define whether deploy builds its inputs or requires an already prepared
   directory, validate that contract, and honor the configured Pages path.
 - [ ] Verify service readiness/cleanup and port handling independently of syntax.
 
@@ -346,15 +361,15 @@ for routine parity validation. Do not recreate stale deployment-success stamps.
 
 ### PT-16 — OpenCode
 
-- [ ] Restore selected dependency-provided skills (`deps/*/docs/skills/*`) as well
+- [x] Restore selected dependency-provided skills (`deps/*/docs/skills/*`) as well
   as SDK skills, including `.opencode` and `.agents` destinations and collision
   policy. Decide how dependency skills are selected by default.
-- [ ] Account for `OPENCODE_RULES`, agents, available-item listing, and configured
+- [x] Account for `OPENCODE_RULES`, agents, available-item listing, and configured
   source roots. Validate missing selections instead of leaving dangling links.
-- [ ] Reconcile prep's old install/setup verification with the new explicit install
+- [x] Reconcile prep's old install/setup verification with the new explicit install
   task. If automatic installation is intentionally removed, document the migration
   and check the selected contract clearly.
-- [ ] Reconcile obsolete managed links only during explicit execution and only
+- [x] Reconcile obsolete managed links only during explicit execution and only
   with ownership evidence; never restore deletion during module loading.
 
 **Done when:** Disposable SDK/dependency assets produce complete selected trees,
@@ -363,9 +378,9 @@ untouched. Repeated prep is safe and CLI availability follows the declared polic
 
 ### PT-17 — Application deployment scripts
 
-- [ ] Derive sources/distribution outputs from `APPDEPLOY_SCRIPTS` rather than the
+- [x] Derive sources/distribution outputs from `APPDEPLOY_SCRIPTS` rather than the
   hardcoded env/run/check list, honoring configured source/dist roots.
-- [ ] Define missing-script and executable-permission behavior; preserve the useful
+- [x] Define missing-script and executable-permission behavior; preserve the useful
   convention without automatically distributing every shell script.
 
 **Done when:** Adding/removing a selected script changes the declared artifact set,
@@ -375,19 +390,19 @@ copies the intended file, and never silently includes an unselected script.
 
 ### PT-18 — Archives, diagnostics, shell context, and cleanup
 
-- [ ] Restore useful gzip/bzip2/xz archive selection and compression-level behavior,
+- [x] Restore useful gzip/bzip2/xz archive selection and compression-level behavior,
   including direct-format commands or documented replacements. Honor archive paths.
-- [ ] Reconcile revision-bearing archive names with stable output paths. Allow an
+- [x] Reconcile revision-bearing archive names with stable output paths. Allow an
   explicitly supplied pure revision/version value if needed; do not run Git/date
   during output registration.
-- [ ] Archive only the intended distribution set, exclude archives themselves,
+- [x] Archive only the intended distribution set, exclude archives themselves,
   preserve required permissions/link semantics, and define reproducibility beyond
   `--mtime=@0` (ordering, ownership, compression metadata). Handle empty/failing
   archive cases without accepting partial outputs or leaking temporary resources.
 - [ ] Restore useful config discovery (`help-vars` replacement), source/value
   inspection, distribution summaries, and shell runtime context. Keep native graph
   inspection/watch rather than reimplementing `print-%`, `def-%`, or `live-%`.
-- [ ] Preserve the distinction between `run` preparing files and explicit services
+- [x] Preserve the distinction between `run` preparing files and explicit services
   starting servers. Describe authored cleanup versus engine ownership cleanup.
 
 **Done when:** Each supported archive contains the expected files and permissions,
@@ -402,7 +417,7 @@ shell context match real supported configuration, not inert or removed settings.
 - [ ] Inspect documented consumer usage before declaring a helper unnecessary
   merely because the module graph does not call it. Do the same for public shell
   libraries/prompt/install support under the old `src/sh` tree.
-- [ ] Compare installed `etc` configuration, agents, skills, and other shipped
+- [x] Compare installed `etc` configuration, agents, skills, and other shipped
   data; port intentional defaults without recreating recursive accidental copying.
 
 **Done when:** Each public deliverable has a known compatibility/replacement/
@@ -411,15 +426,15 @@ checkout remains in a supposedly standalone consumer.
 
 ### PT-20 — Publish migration guidance and representative validation
 
-- [ ] Add a minimal Kame consumer example equivalent to the old hello-python
+- [x] Add a minimal Kame consumer example equivalent to the old hello-python
   example, plus JS/web and infrastructure command examples where supported.
-- [ ] Reconcile README and porting notes with actual behavior: SDK_PATH defaults,
+- [x] Reconcile README and porting notes with actual behavior: SDK_PATH defaults,
   source-relative includes, source/CLI overrides, named arguments, version policy,
   Bash boundaries, secret consumption, and platform/tool requirements.
-- [ ] Maintain an explicit feature disposition list: restored, replaced, retired,
+- [x] Maintain an explicit feature disposition list: restored, replaced, retired,
   deferred, or unverified. Link deferred language work to the improvement docs;
   do not confuse a parser failure with an intended SDK scope change.
-- [ ] Run agreed consumer acceptance checks in disposable workspaces. Add no unit
+- [x] Run agreed consumer acceptance checks in disposable workspaces. Add no unit
   tests without explicit authorization; parser success and graph plans are not
   evidence that vendor workflows work.
 

@@ -27,5 +27,5 @@ elif [[ -e "$target" ]]; then
   printf 'SDK preserves consumer-owned config: %s\n' "$target" >&2
 else
   mkdir -p -- "$(dirname -- "$target")"
-  ln -s -- "$source" "$target"
+  ln -sT -- "$source" "$target"
 fi

@@ -21,37 +21,129 @@ BUN ?= "bun"
 
 # Symbol: JS_BUNDLE_OUTPUT
 # Fallback when the js module is disabled.
-JS_BUNDLE_OUTPUT ?= (str "./dist/" PROJECT ".min.js")
+JS_BUNDLE_OUTPUT ?= (str WWW_DIST_PATH "/" PROJECT ".min.js")
+WWW_PYTHON ?= "python3"
+WWW_DIST_PATH ?= (joinpath PATH_DIST "www")
+WWW_BUNDLE ?= :false
+JS_BUILD_PATH ?= (joinpath PATH_BUILD "lib")
 
 # Symbol: HTMLTIDY
 # tidy executable. Exit 1 is a warning; a missing output file is an error.
 HTMLTIDY ?= "tidy"
+XSLTPROC ?= "xsltproc"
 
-# Symbol: BUILD_HTML
+# Symbol: WWW_BUILD_HTML
 # Tidied HTML outputs.
-BUILD_HTML = (sub ./src/html/{path:**}.html ./build/html/{path}.html SOURCES_HTML)
+WWW_BUILD_HTML ?= BUILD_HTML
+BUILD_HTML ?=
+  (sub @{PATH_SRC}/html/{path:**}.html @{PATH_BUILD}/html/{path}.html SOURCES_HTML)
 
-# Symbol: BUILD_XML
+# Symbol: WWW_BUILD_XML
 # HTML produced from XML.
-BUILD_XML = (sub ./src/xml/{path:**}.xml ./build/xml/{path}.html SOURCES_XML)
+WWW_BUILD_XML ?= BUILD_XML
+BUILD_XML ?= (sub @{PATH_SRC}/xml/{path:**}.xml @{PATH_BUILD}/xml/{path}.html SOURCES_XML)
 
-# Symbol: DIST_HTML
-# Tidied HTML in the distribution.
-DIST_HTML = (sub ./src/html/{path:**}.html ./dist/www/{path}.html SOURCES_HTML)
+# Symbol: WWW_DIST_HTML
+# Tidied HTML in the distribution. Root index.html is the bundle page.
+WWW_DIST_HTML ?= DIST_HTML
+DIST_HTML ?=
+  (sub
+    @{PATH_SRC}/html/{path:**}.html
+    @{WWW_DIST_PATH}/{path}.html
+    (if WWW_BUNDLE (filter-out ([path] (eq path (joinpath PATH_SRC "html/index.html"))) SOURCES_HTML) SOURCES_HTML))
 
-# Symbol: DIST_CSS
+# Symbol: WWW_DIST_CSS
 # CSS copied into the distribution.
-DIST_CSS = (sub ./src/css/{path:**}.css ./dist/www/lib/css/{path}.css SOURCES_CSS)
+WWW_DIST_CSS ?= DIST_CSS
+DIST_CSS ?=
+  (sub @{PATH_SRC}/css/{path:**}.css @{WWW_DIST_PATH}/lib/css/{path}.css SOURCES_CSS)
+WWW_DIST_XML = (sub @{PATH_SRC}/xml/{path:**}.xml @{WWW_DIST_PATH}/xml/{path}.html SOURCES_XML)
+WWW_DIST_COMPILED_CSS = (sub @{PATH_SRC}/css/{path:**}.js @{WWW_DIST_PATH}/lib/css/compiled/{path}.css SOURCES_CSS_JS)
+WWW_BUILD_CSS = (sub @{PATH_SRC}/css/{path:**}.js @{PATH_BUILD}/css/{path}.css SOURCES_CSS_JS)
+WWW_DIST_ASSETS = (concat
+  (sub @{PATH_SRC}/json/{path:**}.json @{WWW_DIST_PATH}/lib/json/{path}.json SOURCES_JSON)
+  (sub @{PATH_SRC}/data/{path:**} @{WWW_DIST_PATH}/data/{path} SOURCES_DATA)
+  (sub @{PATH_SRC}/static/{path:**} @{WWW_DIST_PATH}/static/{path} SOURCES_STATIC)
+  (sub @{PATH_SRC}/js/{path:**}.js @{WWW_DIST_PATH}/lib/js/{path}.js SOURCES_JS)
+  (if (sdk-module? "js") (sub @{PATH_SRC}/ts/{path:**}.ts @{WWW_DIST_PATH}/lib/ts/{path}.js SOURCES_TS) []))
+WWW_RUNTIME = (concat
+  (sub @{PATH_SRC}/html/{path:**} @{PATH_RUN}/www/html/{path} SOURCES_HTML)
+  (sub @{PATH_SRC}/xml/{path:**} @{PATH_RUN}/www/xml/{path} SOURCES_XML)
+  (sub @{PATH_SRC}/xslt/{path:**} @{PATH_RUN}/www/xslt/{path} SOURCES_XSLT)
+  (sub @{PATH_SRC}/css/{path:**}.css @{PATH_RUN}/www/css/{path}.css SOURCES_CSS)
+  (sub @{PATH_SRC}/json/{path:**} @{PATH_RUN}/www/json/{path} SOURCES_JSON)
+  (sub @{PATH_SRC}/js/{path:**} @{PATH_RUN}/www/js/{path} SOURCES_JS)
+  (if (sdk-module? "js") (sub @{PATH_SRC}/ts/{path:**}.ts @{PATH_RUN}/www/ts/{path}.js SOURCES_TS) []))
+WWW_ALL = (concat WWW_DIST_HTML WWW_DIST_CSS WWW_DIST_XML WWW_DIST_COMPILED_CSS WWW_DIST_ASSETS
+  (if WWW_BUNDLE [(joinpath WWW_DIST_PATH "index.html")] []))
 
-BUILD_ALL += BUILD_HTML
-BUILD_ALL += BUILD_XML
-DIST_ALL += DIST_HTML
-DIST_ALL += DIST_CSS
+# Unprefixed settings remain compatibility defaults; prefer WWW_* in new code.
+BUILD_ALL += WWW_BUILD_HTML
+BUILD_ALL += WWW_BUILD_XML
+BUILD_ALL += WWW_BUILD_CSS
+DIST_ALL += WWW_ALL
+RUN_ALL += WWW_RUNTIME
 
-HELP += [[name: "www-build" kind: "task" summary: "Tidy HTML and transform XML"]]
-HELP += [[name: "www-dist" kind: "task" summary: "Copy web assets into dist/www"]]
+HELP +=
+  [[name: "www-build" kind: "task" summary: "Tidy HTML and transform XML"]]
+HELP +=
+  [[name: "www-dist" kind: "task" summary: "Copy web assets into dist/www"]]
 HELP += [[name: "www-run" kind: "service" summary: "Serve the project on PORT"]]
-HELP += [[name: "www-bundle" kind: "task" summary: "Assemble a standalone dist/www page"]]
+HELP += [[name: "www-css" kind: "task" summary: "Build selected CSS-as-JS modules"]]
+HELP +=
+  [
+    [
+      name: "www-bundle"
+      kind: "task"
+      summary: "Assemble a standalone dist/www page"]]
+
+# -----------------------------------------------------------------------------
+#
+# FUNCTIONS
+#
+# -----------------------------------------------------------------------------
+
+# Function: www-bundle-script
+# Derive the URL from the configured artifact and escape its HTML attribute.
+(www-bundle-script) =
+  (let
+    [url (relpath WWW_DIST_PATH JS_BUNDLE_OUTPUT)
+     escaped
+       (sub
+         ">"
+         "&gt;"
+         (sub "<" "&lt;" (sub "\"" "&quot;" (sub "&" "&amp;" url))))]
+    (str "<script type=\"module\" src=\"" escaped "\"></script>"))
+
+# Function: www-sed-replacement
+# The dynamic replacement is data, not sed syntax.
+(www-sed-replacement text) =
+  (sub "|" "\\|" (sub "&" "\\&" (sub "\\" "\\\\" text)))
+
+# One owner per output namespace. Pattern specificity never selects a producer.
+(www-html-source path) = (let
+  [output (str WWW_DIST_PATH "/" path ".html")
+   html (has? output WWW_DIST_HTML) xml (has? output WWW_DIST_XML)]
+  (if (and WWW_BUNDLE (eq path "index")) [(joinpath PATH_SRC "html/index.html") JS_BUNDLE_OUTPUT]
+    (and html xml) (fail! "HTML/XML distribution collision")
+    xml (str PATH_BUILD "/xml/" (slice 4 path) ".html")
+    html (str PATH_BUILD "/html/" path ".html")
+    (fail! "HTML output is not selected")))
+
+(www-css-source path) = (let
+  [output (str WWW_DIST_PATH "/lib/css/" path ".css")
+   authored (has? output WWW_DIST_CSS) compiled (has? output WWW_DIST_COMPILED_CSS)]
+  (if (and authored compiled) (fail! "Authored/compiled CSS distribution collision")
+    compiled (str PATH_BUILD "/css/" (slice 9 path) ".css")
+    authored (str PATH_SRC "/css/" path ".css")
+    (fail! "CSS output is not selected")))
+
+(www-runtime-source path) = (if
+  (not (has? (str PATH_RUN "/www/" path) WWW_RUNTIME))
+    (fail! "runtime output is not selected in WWW_RUNTIME")
+  (and (sdk-module? "js") (starts? "ts/" path))
+    (str JS_BUILD_PATH "/ts/" (slice 3 path))
+  (str PATH_SRC "/" path))
 
 # -----------------------------------------------------------------------------
 #
@@ -61,23 +153,25 @@ HELP += [[name: "www-bundle" kind: "task" summary: "Assemble a standalone dist/w
 
 # Task: www-build
 # Builds tidied HTML and transformed XML.
-www-build : @{BUILD_HTML} @{BUILD_XML}
+www-build : @{PREP_ALL}, @{WWW_BUILD_HTML} @{WWW_BUILD_XML} @{WWW_BUILD_CSS}
+
+www-css : @{PREP_ALL}, @{WWW_BUILD_CSS}
 
 # Task: www-dist
 # Copies web assets into dist/www.
-www-dist : @{DIST_HTML} @{DIST_CSS}
+www-dist : @{PREP_ALL}, @{WWW_ALL}
 
 # Service: www-run
 # Serves WWW_PATH, or the project root. Uses deps/extra when that package exists.
-service www-run :
-	if test -d ./deps/extra
-		:cwd (if (std-blank? WWW_PATH) "." WWW_PATH) :PYTHONPATH ./deps/extra/src/py python3 -m extra
+service www-run : run
+	if test -d (joinpath PATH_DEPS "extra")
+		:PORT $PORT bash (std-sdk-file "src/sh/serve.sh") $PATH_SRC $PATH_DEPS $PATH_RUN $WWW_PATH $WWW_PYTHON extra $PORT
 	else
-		:cwd (if (std-blank? WWW_PATH) "." WWW_PATH) python3 -m http.server $PORT
+		bash (std-sdk-file "src/sh/serve.sh") $PATH_SRC $PATH_DEPS $PATH_RUN $WWW_PATH $WWW_PYTHON http.server $PORT
 
 # Task: www-bundle
 # Builds the standalone page and the JS bundle it references.
-www-bundle : ./dist/www/index.html @{JS_BUNDLE_OUTPUT}
+www-bundle : @{PREP_ALL}, @(if WWW_BUNDLE [(joinpath WWW_DIST_PATH "index.html")] (fail! "enable bundle mode with --set WWW_BUNDLE=:true"))
 
 # -----------------------------------------------------------------------------
 #
@@ -87,39 +181,60 @@ www-bundle : ./dist/www/index.html @{JS_BUNDLE_OUTPUT}
 
 # Artifact: tidied HTML
 # tidy exit 1 is a warning and is kept.
-./build/html/{path:**}.html : ./src/html/{path}.html
-	$...CMD $HTMLTIDY --custom-tags blocklevel -q -o (first outputs) (first inputs) ?
-	test -s (first outputs)
+@{PATH_BUILD}/html/{path:**}.html : @(str PATH_SRC "/html/" path ".html") @{SDK_SCRIPT_INPUTS}
+	bash (std-sdk-file "src/sh/tidy.sh") (first outputs) $CMD $HTMLTIDY --custom-tags blocklevel -q (first inputs)
 
 # Artifact: transformed XML
 # Uses the stylesheet processing instruction in the document.
-./build/xml/{path:**}.html : ./src/xml/{path}.xml @{SOURCES_XSLT}
-	xsltproc (first inputs) > (first outputs)
+@{PATH_BUILD}/xml/{path:**}.html : @(str PATH_SRC "/xml/" path ".xml") @{SOURCES_XSLT} @{SDK_SCRIPT_INPUTS}
+	(std-prepare-output! (first outputs))
+	$...CMD $XSLTPROC (first inputs) > (first outputs)
 
 # Artifact: CSS compiled from JS
 # Evaluates a CSS-as-JS module. Requires @uicss.js on the bun path.
-./build/css/{path:**}.css : ./src/css/{path}.js
-	$...CMD $BUN -e (str "import mod from './" (first inputs) "'; import css from '@uicss.js'; console.log([...css(mod)].join('\\n'))") > (first outputs)
+@{PATH_BUILD}/css/{path:**}.css : @(str PATH_SRC "/css/" path ".js") @{SDK_SCRIPT_INPUTS}
+	(std-prepare-output! (first outputs))
+	$...CMD $BUN -e (str "import mod from " (json (abspath (first inputs))) "; import css from '@uicss.js'; console.log([...css(mod)].join('\\n'))") > (first outputs)
 
 # Artifact: distributed HTML
 # Copies tidied HTML. XML output stays under build/xml to avoid a second producer
 # for the same dist/www path.
-./dist/www/{path:**}.html : ./build/html/{path}.html
-	cp -a (first inputs) (first outputs)
+@{WWW_DIST_PATH}/{path:**}.html : @(www-html-source path), @(std-mode-inputs (www-html-source path)) @{SDK_SCRIPT_INPUTS}
+	if (and WWW_BUNDLE (eq path "index"))
+		(std-prepare-output! (first outputs))
+		sed -e "/<script type=\"importmap\">/,/<\\/script>/d" -e "/<script type=\"module\">/,/<\\/script>/d" -e (str "s|</head>|" (www-sed-replacement (www-bundle-script)) "\\n</head>|") (first inputs) > (first outputs)
+	else
+		(std-prepare-output! (first outputs))
+		cp -L --preserve=mode -- (first inputs) (first outputs)
 
 # Artifact: distributed CSS
 # Copies authored CSS.
-./dist/www/lib/css/{path:**}.css : ./src/css/{path}.css
-	cp -a (first inputs) (first outputs)
+@{WWW_DIST_PATH}/lib/css/{path:**}.css : @(www-css-source path), @(std-mode-inputs (www-css-source path)) @{SDK_SCRIPT_INPUTS}
+	(std-prepare-output! (first outputs))
+	cp -L --preserve=mode -- (first inputs) (first outputs)
 
-# Artifact: distributed compiled CSS
-# Copies CSS compiled from JS. Different stem root from authored CSS.
-./dist/www/lib/css/compiled/{path:**}.css : ./build/css/{path}.css
-	cp -a (first inputs) (first outputs)
+@{WWW_DIST_PATH}/lib/json/{path:**}.json : @(str PATH_SRC "/json/" path ".json"), @(std-mode-inputs (str PATH_SRC "/json/" path ".json")) @{SDK_SCRIPT_INPUTS}
+	(std-prepare-output! (first outputs))
+	cp -L --preserve=mode -- (first inputs) (first outputs)
 
-# Artifact: bundle index
-# Strips import maps and module scripts, then points at the minified bundle.
-./dist/www/index.html : ./src/html/index.html @{JS_BUNDLE_OUTPUT}
-	sed -e "/<script type=\"importmap\">/,/<\\/script>/d" -e "/<script type=\"module\">/,/<\\/script>/d" -e (str "s|</head>|<script type=\"module\" src=\"./" PROJECT ".min.js\"></script>\\n</head>|") (first inputs) > (first outputs)
+@{WWW_DIST_PATH}/data/{path:**} : @(str PATH_SRC "/data/" path), @(std-mode-inputs (str PATH_SRC "/data/" path)) @{SDK_SCRIPT_INPUTS}
+	(std-prepare-output! (first outputs))
+	cp -L --preserve=mode -- (first inputs) (first outputs)
+
+@{WWW_DIST_PATH}/static/{path:**} : @(str PATH_SRC "/static/" path), @(std-mode-inputs (str PATH_SRC "/static/" path)) @{SDK_SCRIPT_INPUTS}
+	(std-prepare-output! (first outputs))
+	cp -L --preserve=mode -- (first inputs) (first outputs)
+
+@{WWW_DIST_PATH}/lib/js/{path:**}.js : @(str PATH_SRC "/js/" path ".js"), @(std-mode-inputs (str PATH_SRC "/js/" path ".js")) @{SDK_SCRIPT_INPUTS}
+	(std-prepare-output! (first outputs))
+	cp -L --preserve=mode -- (first inputs) (first outputs)
+
+@{WWW_DIST_PATH}/lib/ts/{path:**}.js : @(str JS_BUILD_PATH "/ts/" path ".js"), @(std-mode-inputs (str JS_BUILD_PATH "/ts/" path ".js")) @{SDK_SCRIPT_INPUTS}
+	(std-prepare-output! (first outputs))
+	cp -L --preserve=mode -- (first inputs) (first outputs)
+
+@{PATH_RUN}/www/{path:**} : @(www-runtime-source path), @(std-mode-inputs (www-runtime-source path)) @{SDK_SCRIPT_INPUTS}
+	(std-prepare-output! (first outputs))
+	cp -L --preserve=mode -- (first inputs) (first outputs)
 
 # EOF

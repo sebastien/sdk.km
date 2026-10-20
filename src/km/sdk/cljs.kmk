@@ -8,18 +8,37 @@
 # -----------------------------------------------------------------------------
 
 # Symbol: CLJS_RUN
-# Squint package name passed to bun x. The mise prefix is CMD.
-CLJS_RUN ?= "squint"
+# Squint package specification; its executable is named squint.
+CLJS_RUN ?= "squint-cljs"
 
 # Symbol: CLJS_BUILD_PATH
 # Output directory for compiled modules.
-CLJS_BUILD_PATH ?= ./build/lib/js
+CLJS_BUILD_PATH ?= (joinpath PATH_BUILD "lib/cljs")
+# Squint's CLI reads this conventional file; arbitrary config selection remains open.
+# CLJS_SOURCE_PATH and SOURCES_CLJS defaults live in std for shared discovery.
+CLJS_EXTENSION ?= "mjs"
+BUN ?= "bun"
+
+# Symbol: CLJS_OUTPUTS
+# Squint strips --paths from each input, preserving nested directories.
+CLJS_OUTPUTS =
+  (sub @{CLJS_SOURCE_PATH}/{path:**}.cljs @{CLJS_BUILD_PATH}/{path}.@{CLJS_EXTENSION} SOURCES_CLJS)
 
 CHECK_ALL += ["cljs-check"]
 BUILD_ALL += ["cljs-build"]
 
-HELP += [[name: "cljs-check" kind: "task" summary: "Compile ClojureScript with Squint"]]
-HELP += [[name: "cljs-build" kind: "task" summary: "Alias of cljs-check"]]
+HELP +=
+  [
+    [
+      name: "cljs-check"
+      kind: "task"
+      summary: "Check ClojureScript by building Squint modules"]]
+HELP +=
+  [
+    [
+      name: "cljs-build"
+      kind: "task"
+      summary: "Build ClojureScript modules with Squint"]]
 
 # -----------------------------------------------------------------------------
 #
@@ -28,14 +47,19 @@ HELP += [[name: "cljs-build" kind: "task" summary: "Alias of cljs-check"]]
 # -----------------------------------------------------------------------------
 
 # Task: cljs-check
-# Compiles every ClojureScript source. Make treated compilation as the check.
-cljs-check : @{SOURCES_CLJS}
-	if (gt (count SOURCES_CLJS) 0)
-		mkdir -p $CLJS_BUILD_PATH
-		$...CMD bun x $CLJS_RUN compile --output-dir $CLJS_BUILD_PATH $SOURCES_CLJS
+# Compatibility aggregate: compilation is the check.
+cljs-check : cljs-build
 
 # Task: cljs-build
-# Alias of cljs-check. Outputs land in CLJS_BUILD_PATH.
-cljs-build : cljs-check
+# Builds declared modules; an empty source set is a valid no-op.
+cljs-build : @{PREP_ALL}, @{CLJS_OUTPUTS}
+
+# Artifact: compiled ClojureScript module
+# Explicit paths/extension override squint.edn's output mapping. Raw JSX, which
+# Squint emits as .jsx, is not supported by this .mjs artifact rule.
+# Track all sources conservatively for local macro/namespace dependencies.
+@{CLJS_BUILD_PATH}/{path:**}.@{CLJS_EXTENSION} : @(str CLJS_SOURCE_PATH "/" path ".cljs") @{SOURCES_CLJS} @(filter exists? [./squint.edn]) @{SDK_SCRIPT_INPUTS}
+	(std-prepare-output! (first outputs))
+	$...CMD $BUN x --package $CLJS_RUN squint compile --paths $CLJS_SOURCE_PATH --extension (str "." CLJS_EXTENSION) --source-map false --output-dir $CLJS_BUILD_PATH (first inputs)
 
 # EOF

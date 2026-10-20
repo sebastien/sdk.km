@@ -13,13 +13,29 @@ CLOUDFLARE_WRANGLER_PORT ?= "8000"
 
 # Symbol: CLOUDFLARE_PAGES_PATH
 # Directory passed to pages deploy.
-CLOUDFLARE_PAGES_PATH ?= ./dist/www
+CLOUDFLARE_PAGES_PATH ?= (joinpath PATH_DIST "www")
 
 # Symbol: CLOUDFLARE_WRANGLER
 # Wrangler command. Override when it is installed another way.
 # Symbol: BUN
 # bun executable. The mise prefix is CMD.
 BUN ?= "bun"
+CLOUDFLARE_WRANGLER ?= (concat CMD [BUN "x" "wrangler"])
+CLOUDFLARE_PREP ?= (if (and (sdk-module? "mise") (not (= MISE_CONFIGS []))) ["mise-prep"] [])
+
+(cloudflare-command) = (if (string? CLOUDFLARE_WRANGLER) [CLOUDFLARE_WRANGLER] CLOUDFLARE_WRANGLER)
+(cloudflare-validate-pages) = (let
+  [declared (filter ([path] (std-within? CLOUDFLARE_PAGES_PATH path)) (std-dist-files))
+   actual (files (str CLOUDFLARE_PAGES_PATH "/**"))]
+  (if (and (sdk-module? "www") WWW_BUNDLE
+    (has? (joinpath WWW_DIST_PATH "index.html") declared)
+    (not (std-within? CLOUDFLARE_PAGES_PATH JS_BUNDLE_OUTPUT)))
+      (fail! "the generated Pages index requires JS_BUNDLE_OUTPUT inside CLOUDFLARE_PAGES_PATH"))
+  (if (or (= declared [])
+    (not (= (sorted (map abspath declared)) (sorted (map abspath actual))))
+    (not (= (wildcard :+symlinks (str CLOUDFLARE_PAGES_PATH "/**")) [])))
+      (fail! "Pages directory must contain exactly its declared DIST_ALL files, without symlinks"))
+  (std-require-dist-files! declared))
 
 HELP += [[name: "cloudflare-dev" kind: "service" summary: "Run wrangler dev"]]
 HELP += [[name: "cloudflare-login" kind: "task" summary: "Log in to wrangler"]]
@@ -33,17 +49,25 @@ HELP += [[name: "cloudflare-deploy-pages" kind: "task" summary: "Deploy CLOUDFLA
 
 # Service: cloudflare-dev
 # Runs wrangler dev until stopped. Make named this cloudflare-start-wrangler.
-service cloudflare-dev :
-	$...CMD $BUN x wrangler dev --ip 0.0.0.0 --port $CLOUDFLARE_WRANGLER_PORT
+service cloudflare-dev : cloudflare-prep
+	wrangler = (cloudflare-command)
+	$...wrangler dev --ip 127.0.0.1 --port $CLOUDFLARE_WRANGLER_PORT
+
+cloudflare-prep : @{CLOUDFLARE_PREP}
+	wrangler = (cloudflare-command)
+	$...wrangler --version
 
 # Task: cloudflare-login
 # Interactive login. Not part of prep.
-cloudflare-login :
-	$...CMD $BUN x wrangler login
+cloudflare-login : cloudflare-prep
+	wrangler = (cloudflare-command)
+	$...wrangler login
 
 # Task: cloudflare-deploy-pages
 # Deploys the pages directory.
-cloudflare-deploy-pages :
-	$...CMD $BUN x wrangler pages deploy $CLOUDFLARE_PAGES_PATH
+cloudflare-deploy-pages : cloudflare-prep, dist
+	(cloudflare-validate-pages)
+	wrangler = (cloudflare-command)
+	$...wrangler pages deploy $CLOUDFLARE_PAGES_PATH
 
 # EOF

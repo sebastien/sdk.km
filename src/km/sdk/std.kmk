@@ -49,36 +49,53 @@ DEFAULT_RULE ?= "help"
 # Symbol: CMD
 # Nonempty argv prefix for project-pinned CLIs. Recipes spread the whole list.
 # Use --set 'CMD=["mise" "x" "--"]', not a serialized shell command.
-CMD ?= ["mise" "x" "--"]
+CMD ?= (concat
+  ["bash" (std-sdk-file "src/sh/with-env.sh") PATH_SRC PATH_DEPS PATH_RUN]
+  (if (and (sdk-module? "mise") (not (= MISE_CONFIGS []))) [MISE_BIN "x" "--"] []))
 
 # Symbol: USE_TOOLS
 # Space-separated tools prep should install. Defined here so a module can
 # contribute before the tools file is loaded. "mise" requests the mise binary.
 USE_TOOLS ?= "multiplex"
 
-# Symbol: PATH_SRC
-# Source root.
+# Roots must be explicit project-local paths. Publication validates them again.
 PATH_SRC ?= ./src
-
-# Symbol: PATH_DEPS
-# Cloned and downloaded dependencies.
 PATH_DEPS ?= ./deps
-
-# Symbol: PATH_BUILD
-# Intermediate build outputs.
 PATH_BUILD ?= ./build
-
-# Symbol: PATH_RUN
-# Runtime files and managed tool binaries.
 PATH_RUN ?= ./run
-
-# Symbol: PATH_DIST
-# Distribution outputs.
 PATH_DIST ?= ./dist
-
-# Symbol: PATH_TESTS
-# Test root.
 PATH_TESTS ?= ./tests
+PATH_DIST_ARCHIVE ?= (joinpath PATH_DIST "archive")
+# Bash helper argv are opaque to Kame; declare their source files explicitly.
+SDK_SCRIPT_INPUTS = (map ([name] (std-sdk-file (str "src/sh/" name ".sh")))
+  ["archive" "aws-shell" "download-tool" "export-env" "github-install"
+   "link-config" "list-vars" "prepare-output" "reconcile-links" "require-dist-files" "serve"
+   "tidy" "tool-install" "with-env"])
+
+# Optional pure suffix; never invoke Git/date while registering outputs.
+REVISION ?= ""
+DIST_NAME ?= (str PROJECT (if (blank? REVISION) "" (str "-" REVISION)))
+
+# Validate lexical boundaries without filesystem effects during loading.
+(std-within? root path) = (starts? (str (abspath root) "/") (abspath path))
+(std-output-root? path) = (and
+  (string? path)
+  (starts? "./" path)
+  (not (eq path "./"))
+  (not (ends? "/" path))
+  (not (has? ".." (split "/" path)))
+  (not (has? "." (slice 1 (split "/" path))))
+  (not (includes? "//" path))
+  (not (or (eq (abspath path) (abspath PATH_SRC)) (std-within? PATH_SRC path)))
+  (not (or (eq (abspath path) (abspath PATH_DEPS)) (std-within? PATH_DEPS path)))
+  (not (or (eq (abspath path) (abspath PATH_TESTS)) (std-within? PATH_TESTS path)))
+  (not (or (eq (abspath path) (abspath ./.git)) (std-within? ./.git path)))
+  (not (or (eq (abspath path) (abspath ./.jj)) (std-within? ./.jj path))))
+
+(std-validate-roots) = (if
+  (and (std-output-root? PATH_BUILD) (std-output-root? PATH_RUN) (std-output-root? PATH_DIST)
+    (std-within? PATH_DIST PATH_DIST_ARCHIVE)) :true
+  (fail! "output roots must be explicit project-local paths outside source/dependency/test/VCS trees; archives must be inside PATH_DIST"))
 
 # Symbol: DIST_FORMATS
 # Space-separated archive formats: gz, bz2, xz.
@@ -102,67 +119,71 @@ PROJECT_VERSION ?= ""
 
 # Symbol: SOURCES_PY
 # Python sources.
-SOURCES_PY = ./src/py/**/*.py
+SOURCES_PY ?= (wildcard (str PATH_SRC "/py/**/*.py"))
 
 # Symbol: SOURCES_JS
 # JavaScript sources.
-SOURCES_JS = ./src/js/**/*.js
+SOURCES_JS ?= (wildcard (str PATH_SRC "/js/**/*.js"))
 
 # Symbol: SOURCES_TS
 # TypeScript sources.
-SOURCES_TS = ./src/ts/**/*.ts
+SOURCES_TS ?= (wildcard (str PATH_SRC "/ts/**/*.ts"))
 
 # Symbol: SOURCES_CLJS
 # ClojureScript sources.
-SOURCES_CLJS = ./src/cljs/**/*.cljs
+CLJS_SOURCE_PATH ?= (joinpath PATH_SRC "cljs")
+SOURCES_CLJS ?= (wildcard (str CLJS_SOURCE_PATH "/**/*.cljs"))
 
 # Symbol: SOURCES_SH
 # Shell sources.
-SOURCES_SH = ./src/sh/**/*.sh
+SOURCES_SH ?= (wildcard (str PATH_SRC "/sh/**/*.sh"))
 
 # Symbol: SOURCES_HTML
 # HTML sources.
-SOURCES_HTML = ./src/html/**/*.html
+SOURCES_HTML ?= (wildcard (str PATH_SRC "/html/**/*.html"))
 
 # Symbol: SOURCES_CSS
 # CSS sources.
-SOURCES_CSS = ./src/css/**/*.css
+SOURCES_CSS ?= (wildcard (str PATH_SRC "/css/**/*.css"))
 
 # Symbol: SOURCES_CSS_JS
 # CSS written as JavaScript modules.
-SOURCES_CSS_JS = ./src/css/**/*.js
+SOURCES_CSS_JS ?= (wildcard (str PATH_SRC "/css/**/*.js"))
 
 # Symbol: SOURCES_XML
 # XML sources.
-SOURCES_XML = ./src/xml/**/*.xml
+SOURCES_XML ?= (wildcard (str PATH_SRC "/xml/**/*.xml"))
 
 # Symbol: SOURCES_XSLT
 # XSLT stylesheets.
-SOURCES_XSLT = ./src/xslt/**/*.xslt
+SOURCES_XSLT ?= (wildcard (str PATH_SRC "/xslt/**/*.xslt"))
 
 # Symbol: SOURCES_JSON
 # JSON sources.
-SOURCES_JSON = ./src/json/**/*.json
+SOURCES_JSON ?= (wildcard (str PATH_SRC "/json/**/*.json"))
+SOURCES_DATA ?= (files (str PATH_SRC "/data/**"))
+SOURCES_STATIC ?= (files (str PATH_SRC "/static/**"))
 
 # Symbol: SOURCES_TF
 # Terraform sources.
-SOURCES_TF = ./src/tf/**/*.tf
+TF_SOURCE_PATH ?= (joinpath PATH_SRC "tf")
+SOURCES_TF ?= (wildcard (str TF_SOURCE_PATH "/**/*.tf"))
 
 # Symbol: TESTS_PY
 # Python tests.
-TESTS_PY = ./tests/**/*.test.py
+TESTS_PY ?= (wildcard (str PATH_TESTS "/**/*.test.py"))
 
 # Symbol: TESTS_JS
 # JavaScript tests.
-TESTS_JS = ./tests/**/*.test.js
+TESTS_JS ?= (wildcard (str PATH_TESTS "/**/*.test.js"))
 
 # Symbol: TESTS_TS
 # TypeScript tests.
-TESTS_TS = ./tests/**/*.test.ts
+TESTS_TS ?= (wildcard (str PATH_TESTS "/**/*.test.ts"))
 
 # Symbol: TESTS_SH
 # Shell tests.
-TESTS_SH = ./tests/**/*.test.sh
+TESTS_SH ?= (wildcard (str PATH_TESTS "/**/*.test.sh"))
 
 # Symbol: PREP_ALL
 # Targets and files `prep` builds.
@@ -193,20 +214,29 @@ TEST_ALL ?= []
 RUN_ALL ?= []
 
 # Symbol: DIST_ALL
-# Files and targets `dist` produces.
+# Explicit files `dist` produces and archives/releases may publish.
 DIST_ALL ?= []
+
+# Symbol: DIST_TASKS
+# Additional distribution actions, separate from the publishable file manifest.
+DIST_TASKS ?= []
 
 # Symbol: SDK_CONFIGS
 # Selected config links. Existing regular files/directories are preserved.
-SDK_CONFIGS ?= (concat ["editorconfig" "prettierrc" "biome" "opencode"] (if (gt (count SOURCES_PY) 0) ["ruff"] []))
+SDK_CONFIGS ?=
+  (concat
+    ["editorconfig" "prettierrc" "biome" "opencode"]
+    (if (gt (count SOURCES_PY) 0) ["ruff"] []))
 
 # Symbol: HELP
 # Command records contributed by modules: name, kind, summary.
 HELP ?= []
 
 PREP_ALL += ["std-prep-config"]
+TEST_ALL += ["std-test-shell"]
 
-HELP += [[name: "prep" kind: "task" summary: "Link SDK config and prepare tools"]]
+HELP +=
+  [[name: "prep" kind: "task" summary: "Link SDK config and prepare tools"]]
 HELP += [[name: "build" kind: "task" summary: "Build project outputs"]]
 HELP += [[name: "check" kind: "task" summary: "Run contributed checks"]]
 HELP += [[name: "fmt" kind: "task" summary: "Format sources"]]
@@ -214,13 +244,35 @@ HELP += [[name: "audit" kind: "task" summary: "Run contributed audits"]]
 HELP += [[name: "test" kind: "task" summary: "Run contributed tests"]]
 HELP += [[name: "run" kind: "task" summary: "Prepare runtime files"]]
 HELP += [[name: "dist" kind: "task" summary: "Produce distribution files"]]
-HELP += [[name: "dist-archive" kind: "task" summary: "Pack dist into compressed archives"]]
-HELP += [[name: "dist-info" kind: "task" summary: "Show distribution files and sizes"]]
+HELP +=
+  [
+    [
+      name: "dist-archive"
+      kind: "task"
+      summary: "Pack dist into compressed archives"]]
+HELP +=
+  [
+    [
+      name: "dist-info"
+      kind: "task"
+      summary: "Show distribution files and sizes"]]
 HELP += [[name: "info" kind: "task" summary: "Show project identity"]]
 HELP += [[name: "todo" kind: "task" summary: "List TODO and FIXME comments"]]
-HELP += [[name: "shell" kind: "task" summary: "Open a shell with project identity exported"]]
-HELP += [[name: "do clean" kind: "command" summary: "Ownership-aware cleanup on native Linux; unsupported hosts preserve files"]]
+HELP +=
+  [
+    [
+      name: "shell"
+      kind: "task"
+      summary: "Open a shell with project identity exported"]]
+HELP +=
+  [
+    [
+      name: "do clean"
+      kind: "command"
+      summary:
+        "Ownership-aware cleanup on native Linux; unsupported hosts preserve files"]]
 HELP += [[name: "help" kind: "task" summary: "Show this list"]]
+HELP += [[name: "help-vars" kind: "task" summary: "List configuration defaults and derived definitions with source locations"]]
 
 # -----------------------------------------------------------------------------
 #
@@ -230,7 +282,11 @@ HELP += [[name: "help" kind: "task" summary: "Show this list"]]
 
 # Function: std-show-dist
 # Prints the size of one distribution path, or missing.
-(std-show-dist path) = (if (exists? path) (run! "stat" "-c" "%s %n" path) (run! "printf" "missing %s\n" path))
+(std-show-dist path) =
+  (if
+    (exists? path)
+      (run! "stat" "-c" "%s %n" path)
+    (run! "printf" "missing %s\n" path))
 
 # Function: std-words
 # Splits TEXT on spaces. An empty string is an empty list, not [""].
@@ -256,23 +312,35 @@ HELP += [[name: "help" kind: "task" summary: "Show this list"]]
 # Joins REL onto SDK_PATH while preserving explicit file identity.
 (std-sdk-file rel) = (joinpath SDK_PATH rel)
 
+(std-prepare-output! path) = (run! "bash" (std-sdk-file "src/sh/prepare-output.sh") path)
+
+# Observe permissions after file prerequisites are ready, before recipe effects.
+(std-mode-inputs value) = (nop (map stat (if (list? value) value [value])) value)
+
 # Function: std-blank?
 # True for nil or an empty string. Rule arguments use this, not CLI booleans.
 (std-blank? value) = (blank? value)
 
 # Function: std-link-config
 # Explicit Bash filesystem boundary; never force-replaces unmanaged paths.
-(std-link-config src dest) = (run! "bash" (std-sdk-file "src/sh/link-config.sh") (str src) (str dest))
+(std-link-config src dest) =
+  (run! "bash" (std-sdk-file "src/sh/link-config.sh") (str src) (str dest))
 
 # Function: std-config
 # Config selection is explicit; links are task effects, not claimed file outputs.
-(std-config name) = (if
-  (eq name "editorconfig") (std-link-config (std-sdk-file "etc/_editorconfig") ./.editorconfig)
-  (eq name "prettierrc") (std-link-config (std-sdk-file "etc/_prettierrc") ./.prettierrc)
-  (eq name "biome") (std-link-config (std-sdk-file "etc/biome.jsonc") ./biome.jsonc)
-  (eq name "opencode") (std-link-config (std-sdk-file "etc/opencode.jsonc") ./opencode.jsonc)
-  (eq name "ruff") (std-link-config (std-sdk-file "etc/_ruff.toml") ./.ruff.toml)
-  (fail! "unknown SDK_CONFIGS selection"))
+(std-config name) =
+  (if
+    (eq name "editorconfig")
+      (std-link-config (std-sdk-file "etc/_editorconfig") ./.editorconfig)
+    (eq name "prettierrc")
+      (std-link-config (std-sdk-file "etc/_prettierrc") ./.prettierrc)
+    (eq name "biome")
+      (std-link-config (std-sdk-file "etc/biome.jsonc") ./biome.jsonc)
+    (eq name "opencode")
+      (std-link-config (std-sdk-file "etc/opencode.jsonc") ./opencode.jsonc)
+    (eq name "ruff")
+      (std-link-config (std-sdk-file "etc/_ruff.toml") ./.ruff.toml)
+    (fail! "unknown SDK_CONFIGS selection"))
 
 # Function: std-help-line
 # Renders one HELP record.
@@ -284,11 +352,57 @@ HELP += [[name: "help" kind: "task" summary: "Show this list"]]
 
 # Function: std-help-page
 # Banner plus command list. Printed with out!, not a shell quote.
-(std-help-page) = (str (std-paint bold "[sdk]") (if (std-blank? SDK_TITLE) "" (str " — " SDK_TITLE)) "\nprep   prepare tools and config\nbuild  produce outputs\nrun    prepare runtime files\ndist   assemble a distribution\ncheck  lint and typecheck\ntest   run tests\n\nCommands:\n" (std-help-text) "\n")
+(std-help-page) =
+  (str
+    (std-paint bold "[sdk]")
+    (if (std-blank? SDK_TITLE) "" (str " — " SDK_TITLE))
+    "\nprep   prepare tools and config\nbuild  produce outputs\nrun    prepare runtime files\ndist   assemble a distribution\ncheck  lint and typecheck\ntest   run tests\n\nCommands:\n"
+    (std-help-text)
+    "\n")
 
 # Function: std-version-text
 # PROJECT_VERSION, or the VERSION file when that symbol is blank.
-(std-version-text) = (if (std-blank? PROJECT_VERSION) (if (exists? ./VERSION) (strip (text (read ./VERSION))) "") PROJECT_VERSION)
+(std-version-text) =
+  (if
+    (std-blank? PROJECT_VERSION)
+      (if (exists? ./VERSION) (strip (text (read ./VERSION))) "")
+    PROJECT_VERSION)
+
+# Function: std-dist-file?
+# Publication members are explicit paths beneath dist, excluding the archives.
+(std-dist-file? path) =
+  (and
+    (string? path)
+    (or (starts? "./" path) (starts? "../" path) (starts? "/" path))
+    (starts? (str (abspath PATH_DIST) "/") (abspath path))
+    (not (eq (abspath path) (abspath PATH_DIST_ARCHIVE)))
+    (not (starts? (str (abspath PATH_DIST_ARCHIVE) "/") (abspath path))))
+
+# Function: std-dist-files
+# Validate and stabilize the file manifest, including additions and removals.
+(std-dist-files) =
+  (if
+    (and (list? DIST_ALL) (= (filter-out std-dist-file? DIST_ALL) []))
+      (sorted (unique DIST_ALL))
+    (fail!
+      "DIST_ALL requires explicit file paths beneath ./dist, outside ./dist/archive; put actions in DIST_TASKS"))
+
+# Function: std-require-dist-files!
+# Explicit filesystem boundary: parent metadata reads must not demand producers.
+(std-require-dist-files! paths) =
+  (run!
+    "sh"
+    (std-sdk-file "src/sh/require-dist-files.sh")
+    PATH_DIST
+    (map ([path] (relpath PATH_DIST path)) paths))
+
+# Function: std-archive-files!
+# Verify file members at execution time; never recursively scan ./dist.
+(std-archive-files!) =
+  (let
+    [paths (std-dist-files)]
+    (std-require-dist-files! paths)
+    (map ([path] (relpath PATH_DIST path)) paths))
 
 # -----------------------------------------------------------------------------
 #
@@ -308,6 +422,10 @@ prep : @{PREP_ALL}
 # Preserve consumer files without registering them as SDK-owned artifacts.
 std-prep-config : @(std-sdk-file "src/sh/link-config.sh")
 	(map std-config (sdk-list SDK_CONFIGS))
+
+# Shell tests are a std capability, independent of source linting selection.
+std-test-shell : @{PREP_ALL}, @{TESTS_SH}
+	(map ([path] (run! "bash" (std-sdk-file "src/sh/with-env.sh") PATH_SRC PATH_DEPS PATH_RUN "bash" path)) TESTS_SH)
 
 # Task: lint
 # Alias of check.
@@ -339,16 +457,20 @@ test : @{PREP_ALL}, @{TEST_ALL}
 
 # Task: dist
 # Builds DIST_ALL after prep.
-dist : @{PREP_ALL}, @{DIST_ALL}
+dist : @{PREP_ALL}, @{DIST_TASKS} @(std-dist-files)
 
 # Task: dist-archive
 # Packs ./dist into the formats listed in DIST_FORMATS.
-dist-archive : @(if (sdk-enabled? "gz" DIST_FORMATS) [./dist/archive/@{PROJECT}.tar.gz] []) @(if (sdk-enabled? "bz2" DIST_FORMATS) [./dist/archive/@{PROJECT}.tar.bz2] []) @(if (sdk-enabled? "xz" DIST_FORMATS) [./dist/archive/@{PROJECT}.tar.xz] [])
+dist-archive : @{PREP_ALL}, @{DIST_TASKS}, @(map ([format] (str PATH_DIST_ARCHIVE "/" DIST_NAME ".tar." format)) (sdk-list DIST_FORMATS))
 
 # Task: help
 # Prints the phase summary and contributed commands.
 help :
 	echo (std-help-page)
+
+help-vars :
+	sources = (concat [(std-sdk-file "src/km/sdk.kmk") (std-sdk-file "src/km/sdk/std.kmk")] (map ([name] (std-sdk-file (str "src/km/sdk/" name ".kmk"))) (sdk-list SDK_MODULES)))
+	bash (std-sdk-file "src/sh/list-vars.sh") $sources
 
 # Task: info
 # Prints identity. Revision is read here, never baked into an output path.
@@ -359,13 +481,13 @@ info :
 # Task: todo
 # Lists TODO and FIXME comments under src.
 todo :
-	if test -d ./src
-		grep -R -n -E "FIXME:|TODO:" ./src ?
+	if test -d $PATH_SRC
+		grep -R -n -E "FIXME:|TODO:" $PATH_SRC ?
 
 # Task: shell
 # Opens bash with project identity exported. No custom rcfile.
 shell :
-	:PROJECT $PROJECT :COMPONENT $COMPONENT :TENANCY $TENANCY :ENVIRONMENT $ENVIRONMENT :DEPLOYMENT $DEPLOYMENT :SDK_PATH (str SDK_PATH) bash --noprofile
+	:PROJECT $PROJECT :COMPONENT $COMPONENT :TENANCY $TENANCY :ENVIRONMENT $ENVIRONMENT :DEPLOYMENT $DEPLOYMENT :SDK_PATH (str SDK_PATH) bash (std-sdk-file "src/sh/with-env.sh") $PATH_SRC $PATH_DEPS $PATH_RUN bash --noprofile
 
 # No authored clean recipe: Kame's implicit clean uses historical ownership.
 # CLEAN_ALL is retired; arbitrary directories are not evidence of ownership.
@@ -374,7 +496,7 @@ shell :
 # Shows sizes for file members of DIST_ALL.
 dist-info :
 	echo (std-fmt-action "distribution")
-	(map std-show-dist (filter ([path] (or (starts? "./" path) (starts? "/" path))) DIST_ALL))
+	(map std-show-dist (std-dist-files))
 
 # -----------------------------------------------------------------------------
 #
@@ -383,21 +505,21 @@ dist-info :
 # -----------------------------------------------------------------------------
 
 # Artifact: gzip archive
-# Packs ./dist. mtime is epoch so the archive does not depend on the clock.
-./dist/archive/@{PROJECT}.tar.gz : @{DIST_ALL}
-	mkdir -p ./dist/archive
-	:GZIP (str "-" COMPRESS_GZ_LEVEL) tar -C ./dist --exclude archive "--mtime=@0" -czf (first outputs) .
+# Packs only declared files. mtime is epoch; stale files never leak into archives.
+@{PATH_DIST_ARCHIVE}/@{DIST_NAME}.tar.gz : @(std-dist-files), @(std-mode-inputs (std-dist-files)) @{SDK_SCRIPT_INPUTS}
+	files = (std-archive-files!)
+	bash (std-sdk-file "src/sh/archive.sh") $PATH_DIST (first outputs) gz $COMPRESS_GZ_LEVEL $files
 
 # Artifact: bzip2 archive
 # Packs ./dist with bzip2.
-./dist/archive/@{PROJECT}.tar.bz2 : @{DIST_ALL}
-	mkdir -p ./dist/archive
-	:BZIP2 (str "-" COMPRESS_BZ2_LEVEL) tar -C ./dist --exclude archive "--mtime=@0" -cjf (first outputs) .
+@{PATH_DIST_ARCHIVE}/@{DIST_NAME}.tar.bz2 : @(std-dist-files), @(std-mode-inputs (std-dist-files)) @{SDK_SCRIPT_INPUTS}
+	files = (std-archive-files!)
+	bash (std-sdk-file "src/sh/archive.sh") $PATH_DIST (first outputs) bz2 $COMPRESS_BZ2_LEVEL $files
 
 # Artifact: xz archive
 # Packs ./dist with xz.
-./dist/archive/@{PROJECT}.tar.xz : @{DIST_ALL}
-	mkdir -p ./dist/archive
-	:XZ_OPT (str "-" COMPRESS_XZ_LEVEL) tar -C ./dist --exclude archive "--mtime=@0" -cJf (first outputs) .
+@{PATH_DIST_ARCHIVE}/@{DIST_NAME}.tar.xz : @(std-dist-files), @(std-mode-inputs (std-dist-files)) @{SDK_SCRIPT_INPUTS}
+	files = (std-archive-files!)
+	bash (std-sdk-file "src/sh/archive.sh") $PATH_DIST (first outputs) xz $COMPRESS_XZ_LEVEL $files
 
 # EOF

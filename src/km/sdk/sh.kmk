@@ -25,16 +25,12 @@ SHELLCHECK_OPTS ?= []
 
 # Symbol: SH_AUDIT_SOURCES
 # Shell sources and shell tests.
-SH_AUDIT_SOURCES = (concat SOURCES_SH TESTS_SH)
-
-# Function: sh-run-test
-# Runs one shell test. The test file is bash; the recipe is Kash.
-(sh-run-test path) = (run! "bash" path)
+SH_SOURCES ?= SOURCES_SH
+SH_AUDIT_SOURCES ?= (concat SH_SOURCES TESTS_SH)
 
 CHECK_ALL += ["sh-check"]
 FMT_ALL += ["sh-fmt"]
 AUDIT_ALL += ["sh-audit"]
-TEST_ALL += ["sh-test"]
 
 HELP += [[name: "sh-check" kind: "task" summary: "Audit shell sources"]]
 HELP += [[name: "sh-audit" kind: "task" summary: "Run shellcheck"]]
@@ -53,19 +49,18 @@ sh-check : sh-audit
 
 # Task: sh-audit
 # Runs shellcheck when there are shell sources or tests.
-sh-audit : @{SH_AUDIT_SOURCES}
+sh-audit : @{PREP_ALL}, @{SH_AUDIT_SOURCES}
 	if (gt (count SH_AUDIT_SOURCES) 0)
 		$...CMD $SHELLCHECK $SHELLCHECK_OPTS $SH_AUDIT_SOURCES
 
 # Task: sh-fmt
 # Rewrites shell sources with shfmt.
-sh-fmt : @{SH_AUDIT_SOURCES}
+sh-fmt : @{PREP_ALL}, @{SH_AUDIT_SOURCES}
 	if (gt (count SH_AUDIT_SOURCES) 0)
 		$...CMD $SHFMT $SHFMT_OPTS $SH_AUDIT_SOURCES
 
 # Task: sh-test
 # Runs shell tests. Make ran these inside the std test recipe.
-sh-test : @{TESTS_SH}
-	(map sh-run-test TESTS_SH)
+sh-test : std-test-shell
 
 # EOF

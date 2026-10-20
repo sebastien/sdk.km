@@ -8,8 +8,10 @@
 # -----------------------------------------------------------------------------
 
 # Symbol: PYTHON_VERSION
-# Interpreter requested from mise. Not passed to every command.
+# Interpreter requested from uv for environment creation, checks and tests.
 PYTHON_VERSION ?= "3.14"
+PYTHON ?= "python"
+USE_PYTHON ?= []
 
 # Symbol: UV
 # uv executable. The mise prefix is CMD.
@@ -20,19 +22,39 @@ UV ?= "uv"
 BANDIT_OPTS ?= []
 
 # Symbol: PY_DIST
-# Distribution copies of project Python sources.
-PY_DIST = (sub ./src/py/{path:**}.py ./dist/lib/py/{path}.py SOURCES_PY)
+# Distribution copies of project Python sources and dependency package files.
+PY_DIST =
+  (unique
+    (concat
+      (sub @{PATH_SRC}/py/{path:**}.py @{PATH_DIST}/lib/py/{path}.py SOURCES_PY)
+      PY_DEPS_DIST))
+
+# Symbol: PY_DEPS_SOURCES
+# Regular files in dependency Python packages, including package data.
+PY_DEPS_SOURCES ?= (filter-out ([path] (or (includes? "/__pycache__/" path) (ends? ".pyc" path))) (files (str PATH_DEPS "/*/src/py/**")))
+
+# Symbol: PY_DEPS_DIST
+# Explicit dependency artifacts; conflicting destinations fail before copying.
+PY_DEPS_DIST =
+  (sub @{PATH_DEPS}/{dep:*}/src/py/{path:**} @{PATH_DIST}/lib/py/{path} PY_DEPS_SOURCES)
+
+PREP_ALL += (if (= (sdk-list USE_PYTHON) []) [] ["py-prep"])
 
 CHECK_ALL += ["py-check" "py-typecheck"]
 FMT_ALL += ["py-fmt"]
 AUDIT_ALL += ["py-audit"]
 TEST_ALL += ["py-test"]
 DIST_ALL += PY_DIST
-DIST_ALL += ["py-dist-deps"]
 
 HELP += [[name: "py-check" kind: "task" summary: "Lint Python with ruff"]]
-HELP += [[name: "py-typecheck" kind: "task" summary: "Typecheck Python with ty"]]
-HELP += [[name: "py-fmt" kind: "task" summary: "Format Python with ruff --fix and uv fmt"]]
+HELP +=
+  [[name: "py-typecheck" kind: "task" summary: "Typecheck Python with ty"]]
+HELP +=
+  [
+    [
+      name: "py-fmt"
+      kind: "task"
+      summary: "Format Python with ruff --fix and uv fmt"]]
 HELP += [[name: "py-audit" kind: "task" summary: "Audit Python with bandit"]]
 HELP += [[name: "py-test" kind: "task" summary: "Run pytest"]]
 HELP += [[name: "py-info" kind: "task" summary: "Show the Python source set"]]
@@ -43,9 +65,27 @@ HELP += [[name: "py-info" kind: "task" summary: "Show the Python source set"]]
 #
 # -----------------------------------------------------------------------------
 
-# Function: py-copy-dep
-# Copies one dependency Python tree into dist/lib/py.
-(py-copy-dep dir) = (run! "cp" "-a" (str dir "/.") "./dist/lib/py/")
+# Function: py-dist-source
+# Exactly one project or dependency file may produce a distribution path.
+# ponytail: lookup scans package files per output; generate rules if planning large trees becomes slow.
+(py-dist-source path) =
+  (let
+    [output (joinpath PATH_DIST "lib/py" path)
+     sources (concat SOURCES_PY PY_DEPS_SOURCES)
+     matches
+       (filter
+         ([source]
+           (eq
+             output
+             (sub
+                @{PATH_DEPS}/{dep:*}/src/py/{path:**}
+                @{PATH_DIST}/lib/py/{path}
+                (sub @{PATH_SRC}/py/{path:**}.py @{PATH_DIST}/lib/py/{path}.py source))))
+         sources)]
+    (if
+      (= (count matches) 1)
+        (first matches)
+      (fail! (str "expected one Python distribution source for " output))))
 
 # -----------------------------------------------------------------------------
 #
@@ -55,34 +95,41 @@ HELP += [[name: "py-info" kind: "task" summary: "Show the Python source set"]]
 
 # Task: py-check
 # Lints Python sources with ruff. No-op when there are none.
-py-check : @{SOURCES_PY}
+py-check : @{PREP_ALL}, @{SOURCES_PY}
 	if (gt (count SOURCES_PY) 0)
-		$...CMD $UV run ruff check $SOURCES_PY
+		$...CMD $UV run --python $PYTHON_VERSION ruff check $SOURCES_PY
 
 # Task: py-typecheck
 # Typechecks with ty. The Make recipe called this a lint; it is a typecheck.
-py-typecheck : @{SOURCES_PY}
+py-typecheck : @{PREP_ALL}, @{SOURCES_PY}
 	if (gt (count SOURCES_PY) 0)
-		$...CMD $UV run ty check $SOURCES_PY
+		$...CMD $UV run --python $PYTHON_VERSION ty check $SOURCES_PY
 
 # Task: py-fmt
 # Fixes lint and formats. Make defined `uv fmt` but py-fmt never called it.
-py-fmt : @{SOURCES_PY}
+py-fmt : @{PREP_ALL}, @{SOURCES_PY}
 	if (gt (count SOURCES_PY) 0)
-		$...CMD $UV run ruff check --fix $SOURCES_PY
+		$...CMD $UV run --python $PYTHON_VERSION ruff check --fix $SOURCES_PY
 		$...CMD $UV fmt $SOURCES_PY
 
 # Task: py-audit
 # Security audit with bandit.
-py-audit : @{SOURCES_PY}
+py-audit : @{PREP_ALL}, @{SOURCES_PY}
 	if (gt (count SOURCES_PY) 0)
-		$...CMD $UV run bandit -r $SOURCES_PY $BANDIT_OPTS
+		$...CMD $UV run --python $PYTHON_VERSION bandit -r $SOURCES_PY $BANDIT_OPTS
 
 # Task: py-test
 # Runs pytest on TESTS_PY.
-py-test : @{TESTS_PY}
+py-test : @{PREP_ALL}, @{TESTS_PY}
 	if (gt (count TESTS_PY) 0)
-		$...CMD $UV run --with pytest python -m pytest $TESTS_PY
+		$...CMD $UV run --python $PYTHON_VERSION --with pytest $PYTHON -m pytest $TESTS_PY
+
+# Explicit package requirements, e.g. ["requests==2.32.3" "rich>=13"].
+py-prep :
+	if (not (= (sdk-list USE_PYTHON) []))
+		(std-prepare-output! ./.venv/.sdk-venv-check)
+		$...CMD $UV venv --allow-existing --python $PYTHON_VERSION ./.venv
+		$...CMD $UV pip install --python ./.venv (sdk-list USE_PYTHON)
 
 # Task: py-info
 # Prints the resolved Python source list.
@@ -90,10 +137,8 @@ py-info :
 	printf "%s\n" $SOURCES_PY
 
 # Task: py-dist-deps
-# Copies Python packages from deps into dist. One task, not a generated rule per dep.
-py-dist-deps :
-	mkdir -p ./dist/lib/py
-	(map py-copy-dep ./deps/*/src/py)
+# Compatibility aggregate for the declared dependency package files.
+py-dist-deps : @{PREP_ALL}, @{PY_DEPS_DIST}
 
 # -----------------------------------------------------------------------------
 #
@@ -102,8 +147,9 @@ py-dist-deps :
 # -----------------------------------------------------------------------------
 
 # Artifact: python distribution copy
-# Copies one project Python source into dist/lib/py.
-./dist/lib/py/{path:**}.py : ./src/py/{path}.py
-	cp -a (first inputs) (first outputs)
+# Copies one project source or dependency package file into dist/lib/py.
+@{PATH_DIST}/lib/py/{path:**} : @(py-dist-source path), @(std-mode-inputs (py-dist-source path)) @{SDK_SCRIPT_INPUTS}
+	(std-prepare-output! (first outputs))
+	cp -L --preserve=mode -- (first inputs) (first outputs)
 
 # EOF

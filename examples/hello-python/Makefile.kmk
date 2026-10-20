@@ -1,0 +1,9 @@
+SDK_PATH = ../../
+SDK_MODULES = ["py"]
+SDK_CONFIGS = []
+PROJECT = "hello"
+
+(include ../../src/km/sdk.kmk)
+
+hello : prep
+	$...CMD $UV run --python $PYTHON_VERSION $PYTHON -m hello

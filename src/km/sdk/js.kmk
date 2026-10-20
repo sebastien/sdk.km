@@ -8,12 +8,12 @@
 # -----------------------------------------------------------------------------
 
 # Symbol: JS_RUNTIME
-# Runtime name used in messages. Commands below are overridable.
+# Compatibility selector. Only bun is supported; commands below are overridable.
 JS_RUNTIME ?= "bun"
 
 # Symbol: BUN
 # bun executable. The mise prefix is CMD.
-BUN ?= "bun"
+BUN ?= (if (eq JS_RUNTIME "bun") "bun" (fail! "only JS_RUNTIME=bun is supported; BUN/CMD override invocation, not runtime semantics"))
 
 # Symbol: JS_BUNDLE_EXTERNAL
 # Module names passed to bun as --external. Empty adds no flags.
@@ -21,38 +21,102 @@ JS_BUNDLE_EXTERNAL ?= []
 
 # Symbol: JS_BUNDLE_ENTRY
 # First existing conventional entry, or empty.
-JS_BUNDLE_ENTRY = (filter exists? [(str "./src/ts/" PROJECT "/index.ts") (str "./src/js/" PROJECT "/index.js")])
+JS_BUNDLE_ENTRY ?=
+  (filter-out
+    :nil
+    [
+      (first
+        (filter
+          exists?
+          [
+            (str PATH_SRC "/ts/" PROJECT "/index.ts")
+            (str PATH_SRC "/js/" PROJECT "/index.js")]))])
 
 # Symbol: JS_SERVER_ENTRY
 # First existing server entry, or empty.
-JS_SERVER_ENTRY = (filter exists? [(str "./src/ts/" PROJECT "/server/index.ts") (str "./src/js/" PROJECT "/server/index.js")])
+JS_SERVER_ENTRY ?=
+  (filter-out
+    :nil
+    [
+      (first
+        (filter
+          exists?
+          [
+            (str PATH_SRC "/ts/" PROJECT "/server/index.ts")
+            (str PATH_SRC "/js/" PROJECT "/server/index.js")]))])
 
 # Symbol: JS_BUNDLE_OUTPUT
 # Minified browser bundle.
-JS_BUNDLE_OUTPUT = (str "./dist/" PROJECT ".min.js")
+JS_BUNDLE_OUTPUT ?= (str (if (sdk-module? "www") WWW_DIST_PATH PATH_DIST) "/" PROJECT ".min.js")
 
 # Symbol: JS_BUNDLE_DEBUG_OUTPUT
 # Unminified browser bundle.
-JS_BUNDLE_DEBUG_OUTPUT = (str "./dist/" PROJECT ".js")
+JS_BUNDLE_DEBUG_OUTPUT ?= (str (if (sdk-module? "www") WWW_DIST_PATH PATH_DIST) "/" PROJECT ".js")
 
 # Symbol: JS_SERVER_OUTPUT
 # Compiled server executable.
-JS_SERVER_OUTPUT = (str "./dist/bin/" PROJECT "-server")
+JS_SERVER_OUTPUT ?= (str PATH_DIST "/bin/" PROJECT "-server")
+JS_BUILD_PATH ?= (joinpath PATH_BUILD "lib")
+JS_DIST_PATH ?= (joinpath PATH_DIST "lib")
+USE_NODE ?= []
+JS_MODULE_OUTPUTS = (concat
+  (sub @{PATH_SRC}/js/{path:**}.js @{JS_BUILD_PATH}/js/{path}.js SOURCES_JS)
+  (sub @{PATH_SRC}/ts/{path:**}.ts @{JS_BUILD_PATH}/ts/{path}.js SOURCES_TS))
+JS_MODULE_DIST = (concat
+  (sub @{PATH_SRC}/js/{path:**}.js @{JS_DIST_PATH}/js/{path}.js SOURCES_JS)
+  (sub @{PATH_SRC}/ts/{path:**}.ts @{JS_DIST_PATH}/ts/{path}.js SOURCES_TS))
+
+# Symbol: JS_BUILD_CONFIGS
+# Existing package/tool/compiler settings read by the build commands.
+JS_BUILD_CONFIGS ?= (concat SDK_SCRIPT_INPUTS
+  (filter
+    exists?
+    [
+      ./package.json
+      ./bun.lock
+      ./bun.lockb
+      ./tsconfig.json
+      ./jsconfig.json
+      ./mise.toml
+      ./.mise.toml]))
 
 CHECK_ALL += ["js-check"]
 FMT_ALL += ["js-fmt"]
 TEST_ALL += ["js-test"]
 BUILD_ALL += (if (gt (count JS_BUNDLE_ENTRY) 0) [JS_BUNDLE_OUTPUT] [])
 BUILD_ALL += (if (gt (count JS_SERVER_ENTRY) 0) [JS_SERVER_OUTPUT] [])
+BUILD_ALL += JS_MODULE_OUTPUTS
+DIST_ALL += JS_MODULE_DIST
+DIST_ALL += (if (gt (count JS_BUNDLE_ENTRY) 0) [JS_BUNDLE_OUTPUT] [])
+DIST_ALL += (if (gt (count JS_SERVER_ENTRY) 0) [JS_SERVER_OUTPUT] [])
+PREP_ALL += (if (= (sdk-list USE_NODE) []) [] ["js-prep"])
 
-HELP += [[name: "js-check" kind: "task" summary: "Lint JS and TS with biome, then tsc when tsconfig.json exists"]]
-HELP += [[name: "js-typecheck" kind: "task" summary: "Typecheck TypeScript with tsc"]]
-HELP += [[name: "js-fmt" kind: "task" summary: "Format JS and TS with biome --fix"]]
+HELP +=
+  [
+    [
+      name: "js-check"
+      kind: "task"
+      summary: "Lint JS and TS with biome, then tsc when tsconfig.json exists"]]
+HELP +=
+  [[name: "js-typecheck" kind: "task" summary: "Typecheck TypeScript with tsc"]]
+HELP +=
+  [[name: "js-fmt" kind: "task" summary: "Format JS and TS with biome --fix"]]
 HELP += [[name: "js-test" kind: "task" summary: "Run bun tests"]]
-HELP += [[name: "js-bundle" kind: "task" summary: "Build the minified browser bundle"]]
-HELP += [[name: "js-bundle-debug" kind: "task" summary: "Build the unminified browser bundle"]]
+HELP +=
+  [
+    [
+      name: "js-bundle"
+      kind: "task"
+      summary: "Build the minified browser bundle"]]
+HELP +=
+  [
+    [
+      name: "js-bundle-debug"
+      kind: "task"
+      summary: "Build the unminified browser bundle"]]
 HELP += [[name: "js-server" kind: "task" summary: "Compile the server entry"]]
-HELP += [[name: "js-info" kind: "task" summary: "Show the JS and TS source set"]]
+HELP +=
+  [[name: "js-info" kind: "task" summary: "Show the JS and TS source set"]]
 
 # -----------------------------------------------------------------------------
 #
@@ -68,6 +132,10 @@ HELP += [[name: "js-info" kind: "task" summary: "Show the JS and TS source set"]
 # Turns module names into repeated --external flags.
 (js-external-flags names) = (flatmap ([name] ["--external" name]) names)
 
+(js-entries value) = (if (string? value) (if (blank? value) [] [value]) (sdk-list value))
+(js-entry value) = (let [entries (js-entries value)]
+  (if (= (count entries) 1) (first entries) (fail! "select exactly one JS entry path")))
+
 # -----------------------------------------------------------------------------
 #
 # RULES
@@ -76,7 +144,7 @@ HELP += [[name: "js-info" kind: "task" summary: "Show the JS and TS source set"]
 
 # Task: js-check
 # Lints sources and typechecks when tsconfig.json exists.
-js-check : @{SOURCES_JS} @{SOURCES_TS}
+js-check : @{PREP_ALL}, @{SOURCES_JS} @{SOURCES_TS}
 	if (gt (count SOURCES_JS) 0)
 		$...CMD $BUN x "@biomejs/biome" lint --config-path=(js-biome-config) $SOURCES_JS
 	if (gt (count SOURCES_TS) 0)
@@ -86,43 +154,47 @@ js-check : @{SOURCES_JS} @{SOURCES_TS}
 
 # Task: js-typecheck
 # Typechecks. Make's comment called this a lint.
-js-typecheck : @{SOURCES_TS}
+js-typecheck : @{PREP_ALL}, @{SOURCES_TS}
 	if test -f ./tsconfig.json
 		$...CMD $BUN x tsc --noEmit
 
 # Task: js-fmt
 # Applies biome fixes.
-js-fmt : @{SOURCES_JS} @{SOURCES_TS}
+js-fmt : @{PREP_ALL}, @{SOURCES_JS} @{SOURCES_TS}
 	if (gt (count (concat SOURCES_JS SOURCES_TS)) 0)
 		$...CMD $BUN x "@biomejs/biome" check --write --config-path=(js-biome-config) $SOURCES_JS $SOURCES_TS
 
 # Task: js-test
 # Runs bun's test runner.
-js-test : @{TESTS_JS} @{TESTS_TS}
+js-test : @{PREP_ALL}, @{TESTS_JS} @{TESTS_TS}
 	if (gt (count (concat TESTS_JS TESTS_TS)) 0)
 		$...CMD $BUN test $TESTS_JS $TESTS_TS
 
 # Task: js-bundle
 # Builds the minified bundle.
-js-bundle : @{JS_BUNDLE_OUTPUT}
+js-bundle : @{PREP_ALL}, @{JS_BUNDLE_OUTPUT}
 
 # Task: js-bundle-debug
 # Builds the debug bundle.
-js-bundle-debug : @{JS_BUNDLE_DEBUG_OUTPUT}
+js-bundle-debug : @{PREP_ALL}, @{JS_BUNDLE_DEBUG_OUTPUT}
 
 # Task: js-server
 # Builds the server executable.
-js-server : @{JS_SERVER_OUTPUT}
+js-server : @{PREP_ALL}, @{JS_SERVER_OUTPUT}
 
 # Task: js-info
 # Prints entries and source counts.
 js-info :
-	printf "entry=%s\nserver=%s\njs=%s\nts=%s\n" $JS_BUNDLE_ENTRY $JS_SERVER_ENTRY (count SOURCES_JS) (count SOURCES_TS)
+	printf "runtime=%s\nentry=%s\nserver=%s\njs=%s\nts=%s\n" $JS_RUNTIME (join " " (js-entries JS_BUNDLE_ENTRY)) (join " " (js-entries JS_SERVER_ENTRY)) (count SOURCES_JS) (count SOURCES_TS)
 
 # Task: js-install
 # Installs one npm package. Replaces the install-node-module-% stamp rule.
 js-install {name} :
 	$...CMD $BUN add $name
+
+js-prep :
+	if (not (= (sdk-list USE_NODE) []))
+		$...CMD $BUN add (sdk-list USE_NODE)
 
 # -----------------------------------------------------------------------------
 #
@@ -132,50 +204,58 @@ js-install {name} :
 
 # Artifact: minified bundle
 # Browser bundle. Fails with a clear message when no entry exists.
-@{JS_BUNDLE_OUTPUT} : @{JS_BUNDLE_ENTRY} @{SOURCES_TS} @{SOURCES_JS}
+@{JS_BUNDLE_OUTPUT} : @{JS_BUNDLE_ENTRY} @{SOURCES_TS} @{SOURCES_JS} @{JS_BUILD_CONFIGS}
 	if (gt (count JS_BUNDLE_ENTRY) 0)
-		mkdir -p (dirname (first outputs))
+		(std-prepare-output! (first outputs))
 		flags = (js-external-flags JS_BUNDLE_EXTERNAL)
-		$...CMD $BUN build (first JS_BUNDLE_ENTRY) --bundle --minify --target=browser --format=esm (str "--outdir=" (dirname (first outputs))) (str "--entry-naming=" (basename (first outputs))) $flags
+		$...CMD $BUN build (js-entry JS_BUNDLE_ENTRY) --bundle --minify --target=browser --format=esm (str "--outdir=" (dirname (first outputs))) (str "--entry-naming=" (basename (first outputs))) $flags
 	else
 		echo (std-fmt-error "set a bundle entry at src/ts/PROJECT/index.ts or override JS_BUNDLE_ENTRY")
 		false
 
 # Artifact: debug bundle
 # Same graph as the minified bundle, without --minify.
-@{JS_BUNDLE_DEBUG_OUTPUT} : @{JS_BUNDLE_ENTRY} @{SOURCES_TS} @{SOURCES_JS}
+@{JS_BUNDLE_DEBUG_OUTPUT} : @{JS_BUNDLE_ENTRY} @{SOURCES_TS} @{SOURCES_JS} @{JS_BUILD_CONFIGS}
 	if (gt (count JS_BUNDLE_ENTRY) 0)
-		mkdir -p (dirname (first outputs))
+		(std-prepare-output! (first outputs))
 		flags = (js-external-flags JS_BUNDLE_EXTERNAL)
-		$...CMD $BUN build (first JS_BUNDLE_ENTRY) --bundle --target=browser --format=esm (str "--outdir=" (dirname (first outputs))) (str "--entry-naming=" (basename (first outputs))) $flags
+		$...CMD $BUN build (js-entry JS_BUNDLE_ENTRY) --bundle --target=browser --format=esm (str "--outdir=" (dirname (first outputs))) (str "--entry-naming=" (basename (first outputs))) $flags
 	else
 		echo (std-fmt-error "set a bundle entry at src/ts/PROJECT/index.ts or override JS_BUNDLE_ENTRY")
 		false
 
 # Artifact: server executable
 # Standalone bun compile of the server entry.
-@{JS_SERVER_OUTPUT} : @{JS_SERVER_ENTRY} @{SOURCES_TS}
+@{JS_SERVER_OUTPUT} : @{JS_SERVER_ENTRY} @{SOURCES_TS} @{SOURCES_JS} @{JS_BUILD_CONFIGS}
 	if (gt (count JS_SERVER_ENTRY) 0)
-		mkdir -p (dirname (first outputs))
-		$...CMD $BUN build --compile --outfile (first outputs) (first JS_SERVER_ENTRY)
+		(std-prepare-output! (first outputs))
+		$...CMD $BUN build --compile --outfile (first outputs) (js-entry JS_SERVER_ENTRY)
 		chmod +x (first outputs)
 	else
 		echo (std-fmt-error "set a server entry at src/ts/PROJECT/server/index.ts")
 		false
 
 # Artifact: built TypeScript module
-# Compiles one TypeScript module into build/lib/js.
-./build/lib/js/{path:**}.js : ./src/ts/{path}.ts
+# Compiles one TypeScript module. Separate tree from the JavaScript copy:
+# one output path cannot have two producers.
+@{JS_BUILD_PATH}/ts/{path:**}.js : @(str PATH_SRC "/ts/" path ".ts") @{JS_BUILD_CONFIGS}
+	(std-prepare-output! (first outputs))
 	$...CMD $BUN build --external "*" (first inputs) > (first outputs)
 
 # Artifact: built JavaScript module
 # Copies one JavaScript module into build/lib/js.
-./build/lib/js/{path:**}.js : ./src/js/{path}.js
-	cp -a (first inputs) (first outputs)
+@{JS_BUILD_PATH}/js/{path:**}.js : @(str PATH_SRC "/js/" path ".js"), @(std-mode-inputs (str PATH_SRC "/js/" path ".js")) @{SDK_SCRIPT_INPUTS}
+	(std-prepare-output! (first outputs))
+	cp -L --preserve=mode -- (first inputs) (first outputs)
 
 # Artifact: distributed TypeScript module
 # Minifies one TypeScript module into dist/lib/js.
-./dist/lib/js/{path:**}.js : ./src/ts/{path}.ts
+@{JS_DIST_PATH}/ts/{path:**}.js : @(str PATH_SRC "/ts/" path ".ts") @{JS_BUILD_CONFIGS}
+	(std-prepare-output! (first outputs))
 	$...CMD $BUN build --minify --external "*" (first inputs) > (first outputs)
+
+@{JS_DIST_PATH}/js/{path:**}.js : @(str PATH_SRC "/js/" path ".js"), @(std-mode-inputs (str PATH_SRC "/js/" path ".js")) @{SDK_SCRIPT_INPUTS}
+	(std-prepare-output! (first outputs))
+	cp -L --preserve=mode -- (first inputs) (first outputs)
 
 # EOF

@@ -14,17 +14,30 @@ TF_CLI ?= "terraform"
 
 # Symbol: TERRAFORM_WORKSPACE
 # Default workspace. Computed, so it cannot be an argument default.
-TERRAFORM_WORKSPACE = (join "-" [PROJECT COMPONENT ENVIRONMENT DEPLOYMENT])
+TERRAFORM_WORKSPACE ?= (join "-" [PROJECT COMPONENT ENVIRONMENT DEPLOYMENT])
 
 # Symbol: TF_FLAGS
-# Extra flags inserted before the subcommand.
+# Extra subcommand flags. Global flags have their own typed list.
 TF_FLAGS ?= []
+TF_GLOBAL_FLAGS ?= []
+TF_RUN_PATH ?= (joinpath PATH_RUN "terraform")
+TF_BACKEND_CONFIG ?= []
+TF_VAR_FILES ?= []
+TF_ENV ?= (merge)
+
+(tf-var-flags) = (map ([path] (str "-var-file=" (abspath path))) TF_VAR_FILES)
+(tf-input-flags) = (if (or (= NO_INTERACTIVE :true) (eq NO_INTERACTIVE "1")) ["-input=false"] [])
 
 # Symbol: TERRAFORM_DYNAMODB_NAME
 # Lock table name. The SDK does not create the table.
 TERRAFORM_DYNAMODB_NAME ?= "sdk-terraform-locking"
 
-HELP += [[name: "tf-init" kind: "task" summary: "Copy src/tf into the workspace and terraform init"]]
+HELP +=
+  [
+    [
+      name: "tf-init"
+      kind: "task"
+      summary: "Copy src/tf into the workspace and terraform init"]]
 HELP += [[name: "tf-plan" kind: "task" summary: "Plan the workspace"]]
 HELP += [[name: "tf-apply" kind: "task" summary: "Apply the workspace"]]
 HELP += [[name: "tf-destroy" kind: "task" summary: "Destroy the workspace"]]
@@ -33,7 +46,12 @@ HELP += [[name: "tf-lint" kind: "task" summary: "terraform fmt -check"]]
 HELP += [[name: "tf-refresh" kind: "task" summary: "Refresh state"]]
 HELP += [[name: "tf-list" kind: "task" summary: "List state"]]
 HELP += [[name: "tf-output" kind: "task" summary: "Print outputs"]]
-HELP += [[name: "tf-shell" kind: "task" summary: "Open a shell in the workspace directory"]]
+HELP +=
+  [
+    [
+      name: "tf-shell"
+      kind: "task"
+      summary: "Open a shell in the workspace directory"]]
 
 # -----------------------------------------------------------------------------
 #
@@ -43,7 +61,77 @@ HELP += [[name: "tf-shell" kind: "task" summary: "Open a shell in the workspace 
 
 # Function: tf-ws
 # Resolves a workspace argument. auto means TERRAFORM_WORKSPACE.
-(tf-ws given) = (if (eq given "auto") TERRAFORM_WORKSPACE given)
+(tf-ws given) =
+  (let
+    [name (if (eq given "auto") TERRAFORM_WORKSPACE given)]
+    (if
+      (match? "{name:~[A-Za-z0-9][A-Za-z0-9_.-]*}" name)
+        name
+      (fail! "Terraform workspace must be a simple name, not a path")))
+
+# Function: tf-source-path?
+# Never manage runtime state, provider caches, or the ownership manifest.
+(tf-source-path? path) =
+  (and
+    (string? path)
+    (not (blank? path))
+    (not (starts? "/" path))
+    (not (includes? "\\" path))
+    (not (has? ".." (split "/" path)))
+    (not (has? "." (split "/" path)))
+    (not (has? "" (split "/" path)))
+    (not (has? ".terraform" (split "/" path)))
+    (not (includes? ".tfstate" path))
+    (ne path ".sdk-sources.json"))
+
+# Function: tf-sync-path
+# Refuse symlink parents: copying/deleting must stay inside this workspace.
+(tf-sync-path root path) =
+  (if
+    (and (std-output-root? root) (tf-source-path? path))
+      (nop
+        (reduce
+          ([parent part]
+            (let
+              [next (str parent "/" part)]
+              (if
+                (has? next (wildcard :+symlinks (str (dirname next) "/*")))
+                  (fail!
+                    "Terraform source destination must not contain symlinks")
+                next)))
+          "."
+          (split "/" (str (slice 2 root) "/" path)))
+        (str root "/" path))
+    (fail! "Invalid Terraform source manifest path"))
+
+# Function: tf-sync
+# Run on every operation, not only init. Only manifest-owned files are removed;
+# pre-existing copies from before manifest tracking are deliberately left alone.
+# ponytail: failed copies may remain untracked; a successful retry adopts them.
+tf-sync =
+  (kash
+    """
+ws = (tf-ws args.0)
+root = (joinpath TF_RUN_PATH ws)
+manifest = (str root "/.sdk-sources.json")
+sources = (filter tf-source-path? (map ([path] (relpath TF_SOURCE_PATH path)) (files (str TF_SOURCE_PATH "/**"))))
+previous = (if (exists? manifest) (parse-json (text (read manifest))) [])
+if test -d $TF_SOURCE_PATH
+    (tf-sync-path root "source-check")
+else
+    (fail! "src/tf is missing or not a directory")
+if (not (eq [] (filter tf-source-path? (map ([path] (relpath TF_SOURCE_PATH path)) (wildcard :+symlinks (str TF_SOURCE_PATH "/**"))))))
+    (fail! "Terraform source symlinks are not supported; use regular files")
+if (has? manifest (wildcard :+symlinks (str root "/*")))
+    (fail! "Terraform source manifest must not be a symlink")
+if (not (list? previous))
+    (fail! "Invalid Terraform source manifest")
+(map ([path] (tf-sync-path root path)) (unique (concat previous sources)))
+mkdir -p $root
+(map ([path] (run! "rm" "-f" "--" (tf-sync-path root path))) (filter-out ([path] (has? path sources)) previous))
+(map ([path] (nop (run! "test" "!" "-d" (tf-sync-path root path)) (run! "mkdir" "-p" "--" (dirname (tf-sync-path root path))) (run! "cp" "-a" "--" (joinpath TF_SOURCE_PATH path) (tf-sync-path root path)))) sources)
+printf %s (json sources) > $manifest
+""")
 
 # -----------------------------------------------------------------------------
 #
@@ -52,72 +140,93 @@ HELP += [[name: "tf-shell" kind: "task" summary: "Open a shell in the workspace 
 # -----------------------------------------------------------------------------
 
 # Task: tf-init
-# Copies src/tf into run/terraform/WORKSPACE and runs init.
+# Synchronizes src/tf into run/terraform/WORKSPACE and runs init.
 # Make retried init from inside plan. This port does not. Re-run tf-init.
-tf-init {workspace=auto} :
+tf-init {workspace=auto} : @{SOURCES_TF}
 	ws = (tf-ws workspace)
-	if test -d ./src/tf
-		mkdir -p (str "./run/terraform/" ws)
-		cp -a ./src/tf/. (str "./run/terraform/" ws "/")
-		$TF_CLI (str "-chdir=./run/terraform/" ws) init $TF_FLAGS
-	else
-		echo (std-fmt-error "src/tf is missing")
-		false
+	(tf-sync ws)
+	:env $TF_ENV $TF_CLI $TF_GLOBAL_FLAGS (str "-chdir=" (joinpath TF_RUN_PATH ws)) init (tf-input-flags) (map ([config] (str "-backend-config=" config)) TF_BACKEND_CONFIG) $TF_FLAGS
+	:env $TF_ENV $TF_CLI $TF_GLOBAL_FLAGS (str "-chdir=" (joinpath TF_RUN_PATH ws)) workspace select -or-create $ws
 
 # Task: tf-plan
 # Plans the workspace. Does not init on failure.
-tf-plan {workspace=auto} : @{SOURCES_TF}
+tf-plan {workspace=auto} : @{SOURCES_TF} @{TF_VAR_FILES}
 	ws = (tf-ws workspace)
-	$TF_CLI (str "-chdir=./run/terraform/" ws) plan $TF_FLAGS
+	(tf-sync ws)
+	:env $TF_ENV $TF_CLI $TF_GLOBAL_FLAGS (str "-chdir=" (joinpath TF_RUN_PATH ws)) workspace select $ws
+	:env $TF_ENV $TF_CLI $TF_GLOBAL_FLAGS (str "-chdir=" (joinpath TF_RUN_PATH ws)) plan (tf-input-flags) (tf-var-flags) $TF_FLAGS
 
 # Task: tf-apply
 # Applies the workspace.
-tf-apply {workspace=auto} : @{SOURCES_TF}
+tf-apply {workspace=auto} : @{SOURCES_TF} @{TF_VAR_FILES}
 	ws = (tf-ws workspace)
-	$TF_CLI (str "-chdir=./run/terraform/" ws) apply $TF_FLAGS
+	(tf-sync ws)
+	:env $TF_ENV $TF_CLI $TF_GLOBAL_FLAGS (str "-chdir=" (joinpath TF_RUN_PATH ws)) workspace select $ws
+	:env $TF_ENV $TF_CLI $TF_GLOBAL_FLAGS (str "-chdir=" (joinpath TF_RUN_PATH ws)) apply (tf-input-flags) (tf-var-flags) $TF_FLAGS
 
 # Task: tf-destroy
 # Destroys the workspace.
-tf-destroy {workspace=auto} :
+tf-destroy {workspace=auto} : @{SOURCES_TF} @{TF_VAR_FILES}
 	ws = (tf-ws workspace)
-	$TF_CLI (str "-chdir=./run/terraform/" ws) destroy $TF_FLAGS
+	(tf-sync ws)
+	:env $TF_ENV $TF_CLI $TF_GLOBAL_FLAGS (str "-chdir=" (joinpath TF_RUN_PATH ws)) workspace select $ws
+	:env $TF_ENV $TF_CLI $TF_GLOBAL_FLAGS (str "-chdir=" (joinpath TF_RUN_PATH ws)) destroy (tf-input-flags) (tf-var-flags) $TF_FLAGS
 
 # Task: tf-fmt
 # Formats sources in the project tree, not a copy.
 tf-fmt : @{SOURCES_TF}
-	$TF_CLI fmt -recursive ./src/tf
+	$TF_CLI $TF_GLOBAL_FLAGS fmt -recursive $TF_SOURCE_PATH
 
 # Task: tf-lint
 # Fails when formatting is stale.
 tf-lint : @{SOURCES_TF}
-	$TF_CLI fmt -check -recursive ./src/tf
+	$TF_CLI $TF_GLOBAL_FLAGS fmt -check -recursive $TF_SOURCE_PATH
 
 # Task: tf-refresh
 # Refreshes state.
-tf-refresh {workspace=auto} :
+tf-refresh {workspace=auto} : @{SOURCES_TF} @{TF_VAR_FILES}
 	ws = (tf-ws workspace)
-	$TF_CLI (str "-chdir=./run/terraform/" ws) refresh $TF_FLAGS
+	(tf-sync ws)
+	:env $TF_ENV $TF_CLI $TF_GLOBAL_FLAGS (str "-chdir=" (joinpath TF_RUN_PATH ws)) workspace select $ws
+	:env $TF_ENV $TF_CLI $TF_GLOBAL_FLAGS (str "-chdir=" (joinpath TF_RUN_PATH ws)) refresh (tf-input-flags) (tf-var-flags) $TF_FLAGS
 
 # Task: tf-list
 # Lists state addresses.
 tf-list {workspace=auto} :
 	ws = (tf-ws workspace)
-	$TF_CLI (str "-chdir=./run/terraform/" ws) state list
+	(tf-sync ws)
+	:env $TF_ENV $TF_CLI $TF_GLOBAL_FLAGS (str "-chdir=" (joinpath TF_RUN_PATH ws)) workspace select $ws
+	:env $TF_ENV $TF_CLI $TF_GLOBAL_FLAGS (str "-chdir=" (joinpath TF_RUN_PATH ws)) state list
 
 # Task: tf-output
 # Prints outputs.
 tf-output {workspace=auto} :
 	ws = (tf-ws workspace)
-	$TF_CLI (str "-chdir=./run/terraform/" ws) output
+	(tf-sync ws)
+	:env $TF_ENV $TF_CLI $TF_GLOBAL_FLAGS (str "-chdir=" (joinpath TF_RUN_PATH ws)) workspace select $ws
+	:env $TF_ENV $TF_CLI $TF_GLOBAL_FLAGS (str "-chdir=" (joinpath TF_RUN_PATH ws)) output
 
 # Task: tf-shell
 # Opens a shell in the workspace directory.
 tf-shell {workspace=auto} :
-	:cwd (str "./run/terraform/" (tf-ws workspace)) bash --noprofile
+	ws = (tf-ws workspace)
+	(tf-sync ws)
+	:env $TF_ENV :cwd (joinpath TF_RUN_PATH ws) bash --noprofile
 
 # Task: tf-clean
-# Removes one workspace directory.
+# Removes only manifest-owned copied sources, never state/providers or the tree.
 tf-clean {workspace=auto} :
-	rm -rf (str "./run/terraform/" (tf-ws workspace))
+	root = (joinpath TF_RUN_PATH (tf-ws workspace))
+	(tf-sync-path root "source-check")
+	owned = (str root "/.sdk-sources.json")
+	if test -L $owned
+		(fail! "Terraform source manifest must not be a symlink")
+	if test -f $owned
+		previous = (parse-json (text (read owned)))
+		if (not (list? previous))
+			(fail! "Invalid Terraform source manifest")
+		(map ([path] (tf-sync-path root path)) previous)
+		(map ([path] (run! "rm" "-f" "--" (tf-sync-path root path))) previous)
+		rm -f -- $owned
 
 # EOF
