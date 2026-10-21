@@ -1,0 +1,202 @@
+#!/usr/bin/env python3
+"""Module: sdk-collate — Extract translation strings or convert CSV files to JSON."""
+
+from __future__ import annotations
+
+import argparse
+import csv
+import io
+import json
+import logging
+from pathlib import Path
+import sys
+import xml.etree.ElementTree as ET
+
+
+# -----------------------------------------------------------------------------
+# DEFINITIONS
+# -----------------------------------------------------------------------------
+
+HEADER = ("ID", "Source", "Type", "Value", "Translation")
+LOG = logging.getLogger("collate")
+
+
+# -----------------------------------------------------------------------------
+# OPERATIONS
+# -----------------------------------------------------------------------------
+
+def loadObject(path: Path, optional: bool = False) -> dict:
+	"""Read a JSON object, allowing absent conventional configuration files."""
+	if optional and not path.exists():
+		return {}
+	with path.open(encoding="utf-8") as stream:
+		value = json.load(stream)
+	if not isinstance(value, dict):
+		raise ValueError(f"expected a JSON object: {path}")
+	return value
+
+
+def textValues(value: object, label: str) -> list[str]:
+	if not isinstance(value, list) or any(not isinstance(item, str) for item in value):
+		raise ValueError(f"expected a list of strings: {label}")
+	return value
+
+
+def selectValues(value: object, keys: list[str], path: list[str]) -> list[tuple[str, list[str]]]:
+	"""Select JSON strings using dotted keys, list indices, `*`, `.` and `@`."""
+	if not keys or keys[0] == "@":
+		if not isinstance(value, str):
+			raise ValueError(f"selected JSON value is not a string: {'.'.join(path)}")
+		return [(value, path)]
+	key, *rest = keys
+	if key == "." and not rest:
+		if not isinstance(value, dict):
+			raise ValueError(f"expected an object for key extraction: {'.'.join(path)}")
+		return [(name, path) for name in value]
+	if key == "*":
+		if isinstance(value, dict):
+			items = value.items()
+		elif isinstance(value, list):
+			items = enumerate(value)
+		else:
+			raise ValueError(f"expected an object or list: {'.'.join(path)}")
+		return [item for name, child in items for item in selectValues(child, rest, path + [str(name)])]
+	if isinstance(value, dict):
+		return selectValues(value[key], rest, path + [key]) if key in value else []
+	if isinstance(value, list):
+		if not key.isdecimal() or int(key) >= len(value):
+			raise ValueError(f"invalid list index at {'.'.join(path)}: {key}")
+		return selectValues(value[int(key)], rest, path + [key])
+	if value is None:
+		return []
+	raise ValueError(f"cannot traverse JSON value: {'.'.join(path)}")
+
+
+def extractStrings(components: Path, data: Path, config: dict, templates: dict) -> str:
+	"""Collect strings deterministically and render one deduplicated CSV document."""
+	rows: list[tuple[str, str, str, str, str]] = []
+
+	def add(source: str, value: str, kind: str = "text", identifier: str = "*") -> None:
+		rows.append((identifier, source, kind, value, ""))
+
+	if components.exists():
+		if not components.is_dir():
+			raise ValueError(f"expected a components directory: {components}")
+		for path in sorted(components.rglob("*")):
+			if path.name.endswith((".xml", ".xml.paml")) and path.is_file():
+				LOG.info("Extracting %s", path)
+				source = path.relative_to(components).parts[0]
+				for text in ET.parse(path).getroot().itertext():
+					value = " ".join(text.split())
+					if value:
+						add(source, value)
+	groups = config.get("strings", {})
+	selections = config.get("json", {})
+	if not isinstance(groups, dict) or not isinstance(selections, dict):
+		raise ValueError("configuration strings/json must be objects")
+	for name, values in groups.items():
+		for value in textValues(values, f"strings.{name}"):
+			add(name, value)
+	if data.exists():
+		if not data.is_dir():
+			raise ValueError(f"expected a data directory: {data}")
+		for path in sorted(data.glob("*.json")):
+			with path.open(encoding="utf-8") as stream:
+				value = json.load(stream)
+			name = path.stem
+			if name == "collate" or name.startswith("strings-"):
+				continue
+			if name not in selections:
+				LOG.warning("Data file not configured: %s", path)
+				continue
+			selectors = selections[name]
+			if not isinstance(selectors, list):
+				raise ValueError(f"expected a selector list: json.{name}")
+			selected: dict[str, str] = {}
+			for selector in selectors:
+				keys = selector.split(".") if isinstance(selector, str) else textValues(selector, f"json.{name}")
+				for text, parts in selectValues(value, keys, [name]):
+					selected.setdefault(text, ".".join(parts))
+			for text in sorted(selected):
+				add(selected[text], text)
+	for name, values in templates.items():
+		if name != "templates":
+			for value in textValues(values, f"templates.{name}"):
+				add(f"templates.{name}", value)
+	rules = templates.get("templates", {})
+	if not isinstance(rules, dict):
+		raise ValueError("template rules must be an object")
+	for name, rule in rules.items():
+		if not isinstance(rule, dict) or not isinstance(rule.get("template", ""), str):
+			raise ValueError(f"invalid template rule: {name}")
+		add(f"templates.{name}", rule.get("template", ""), "template")
+		group = rule.get("values")
+		if group is not None:
+			if not isinstance(group, str) or group not in templates:
+				raise ValueError(f"unknown template value group: {name}")
+			for value in textValues(templates[group], f"templates.{group}"):
+				identifier = f"{name}-{value}"
+				add(f"templates.{name}", identifier, "template", identifier)
+	output = io.StringIO(newline="")
+	writer = csv.writer(output, quoting=csv.QUOTE_ALL)
+	writer.writerow(HEADER)
+	seen: set[str] = set()
+	for row in rows:
+		if row[3] not in seen:
+			writer.writerow(row)
+			seen.add(row[3])
+	return output.getvalue()
+
+
+def generateTranslations(paths: list[str], default: str | None) -> str:
+	"""Merge translation CSV files in order; the last included value wins."""
+	result: dict[str, str] = {}
+	for path in paths:
+		with open(path, encoding="utf-8-sig", newline="") as stream:
+			reader = csv.reader(stream, strict=True)
+			if next(reader, [])[:5] != list(HEADER):
+				raise ValueError(f"invalid translation CSV header: {path}")
+			for row in reader:
+				if not row:
+					continue
+				if len(row) < 5:
+					raise ValueError(f"short translation CSV row: {path}:{reader.line_num}")
+				value, translation = row[3:5]
+				if translation or default is not None:
+					result[value] = translation if translation else default
+	return json.dumps(result, ensure_ascii=False) + "\n"
+
+
+# -----------------------------------------------------------------------------
+# API
+# -----------------------------------------------------------------------------
+
+def command() -> int:
+	parser = argparse.ArgumentParser(description="Extract translation CSV or merge translated CSV files into one JSON object.")
+	parser.add_argument("files", nargs="*", metavar="FILE", help="translation CSV files, relative to the caller")
+	parser.add_argument("-d", "--default", help="fallback for untranslated rows (including an explicit empty string)")
+	parser.add_argument("-v", "--verbose", action="count", default=0)
+	parser.add_argument("--components", default="components", type=Path, help="XML source directory")
+	parser.add_argument("--data", default="data", type=Path, help="JSON source directory")
+	parser.add_argument("--config", type=Path, help="JSON extraction configuration (default: src/data/collate.json, optional)")
+	parser.add_argument("--templates", type=Path, help="template configuration (default: src/data/string-templates.json, optional)")
+	args = parser.parse_args()
+	logging.basicConfig(level=logging.WARNING - min(args.verbose, 2) * 10, format="%(name)s: %(message)s")
+	try:
+		if args.files:
+			output = generateTranslations(args.files, args.default)
+		else:
+			config = loadObject(args.config or Path("src/data/collate.json"), optional=args.config is None)
+			templates = loadObject(args.templates or Path("src/data/string-templates.json"), optional=args.templates is None)
+			output = extractStrings(args.components, args.data, config, templates)
+		sys.stdout.write(output)
+		return 0
+	except (OSError, UnicodeError, ValueError, csv.Error, ET.ParseError) as error:
+		print(f"sdk-collate: {error}", file=sys.stderr)
+		return 1
+
+
+if __name__ == "__main__":
+	raise SystemExit(command())
+
+# EOF

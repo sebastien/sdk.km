@@ -12,8 +12,8 @@
 CLOUDFLARE_WRANGLER_PORT ?= "8000"
 
 # Symbol: CLOUDFLARE_PAGES_PATH
-# Directory passed to pages deploy.
-CLOUDFLARE_PAGES_PATH ?= (joinpath PATH_DIST "www")
+# Follow the selected web output root unless explicitly overridden.
+CLOUDFLARE_PAGES_PATH ?= (if (sdk-module? "www") WWW_DIST_PATH (joinpath PATH_DIST "www"))
 
 # Symbol: CLOUDFLARE_WRANGLER
 # Wrangler command. Override when it is installed another way.
@@ -31,6 +31,16 @@ CLOUDFLARE_PREP ?= (if (and (sdk-module? "mise") (not (= MISE_CONFIGS []))) ["mi
     (has? (joinpath WWW_DIST_PATH "index.html") declared)
     (not (std-within? CLOUDFLARE_PAGES_PATH JS_BUNDLE_OUTPUT)))
       (fail! "the generated Pages index requires JS_BUNDLE_OUTPUT inside CLOUDFLARE_PAGES_PATH"))
+  (if (and (sdk-module? "www") WWW_BUNDLE
+    (not (= (filter-out ([path] (std-within? CLOUDFLARE_PAGES_PATH path)) (www-bundle-styles :false)) [])))
+      (fail! "the generated Pages index requires WWW_BUNDLE_STYLES inside CLOUDFLARE_PAGES_PATH"))
+  (if (and (sdk-module? "www") WWW_BUNDLE_DEBUG
+    (has? (joinpath WWW_DIST_PATH "index.debug.html") declared)
+    (not (std-within? CLOUDFLARE_PAGES_PATH JS_BUNDLE_DEBUG_OUTPUT)))
+      (fail! "the generated Pages debug index requires JS_BUNDLE_DEBUG_OUTPUT inside CLOUDFLARE_PAGES_PATH"))
+  (if (and (sdk-module? "www") WWW_BUNDLE_DEBUG
+    (not (= (filter-out ([path] (std-within? CLOUDFLARE_PAGES_PATH path)) (www-bundle-styles :true)) [])))
+      (fail! "the generated Pages debug index requires WWW_BUNDLE_DEBUG_STYLES inside CLOUDFLARE_PAGES_PATH"))
   (if (or (= declared [])
     (not (= (sorted (map abspath declared)) (sorted (map abspath actual))))
     (not (= (wildcard :+symlinks (str CLOUDFLARE_PAGES_PATH "/**")) [])))

@@ -1,5 +1,8 @@
 # Project: sdk.km
+# License: BSD-3
 # This repository, built by the SDK it ships.
+# Created: 2026-10-17
+# Updated: 2026-10-17
 
 SDK_PATH = ./
 SDK_TITLE = "sdk.km"

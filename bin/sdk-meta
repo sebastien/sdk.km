@@ -1,0 +1,228 @@
+#!/usr/bin/env python3
+"""Module: sdk-meta — Refresh tracked source headers from project license and Git history."""
+
+from __future__ import annotations
+
+import argparse
+from dataclasses import dataclass
+import os
+from pathlib import Path
+import re
+import shutil
+import stat
+import subprocess
+import sys
+import tempfile
+
+
+# -----------------------------------------------------------------------------
+# DEFINITIONS
+# -----------------------------------------------------------------------------
+
+@dataclass(slots=True)
+class Edit:
+	path: Path
+	original: bytes
+	output: bytes
+	snapshot: tuple[int, ...]
+
+
+HASH_SUFFIXES = {".mk", ".km", ".kmk", ".kash", ".ksh", ".sh", ".bash", ".py"}
+SLASH_SUFFIXES = {".js", ".mjs", ".cjs", ".jsx", ".ts", ".tsx", ".mts", ".cts"}
+
+
+# -----------------------------------------------------------------------------
+# OPERATIONS
+# -----------------------------------------------------------------------------
+
+def gitOutput(binary: str, root: Path, *args: str, allowMissing: bool = False) -> bytes:
+	result = subprocess.run([binary, "--literal-pathspecs", "-C", str(root), *args], capture_output=True)
+	if allowMissing and result.returncode == 1:
+		return b""
+	if result.returncode:
+		raise ValueError(f"Git {args[0]} failed: {result.stderr.decode('utf-8', errors='replace').strip()}")
+	return result.stdout
+
+
+def licenseName(value: str) -> str:
+	if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9.+-]*", value):
+		raise ValueError("license must be a literal identifier, not an expression")
+	return value
+
+
+def projectLicense(root: Path) -> str:
+	"""Prefer license text; otherwise read a literal Make/Kame LICENSE setting."""
+	for name in ("LICENSE", "LICENSE.md"):
+		path = root / name
+		if path.is_file():
+			text = " ".join(path.read_text(encoding="utf-8").lower().split())
+			for marker, identifier in (
+				("apache license version 2.0", "Apache-2.0"),
+				("permission is hereby granted, free of charge, to any person obtaining a copy", "MIT"),
+				("isc license", "ISC"),
+				("permission to use, copy, modify, and/or distribute this software for any purpose with or without fee is hereby granted", "ISC"),
+				("redistribution and use in source and binary forms, with or without modification, are permitted", "BSD-3"),
+			):
+				if marker in text:
+					return identifier
+			raise ValueError(f"cannot infer license from {path}; supply --license explicitly")
+	for name in ("Makefile.kmk", "make.kmk", "src/kmk/main.kmk", "Makefile"):
+		path = root / name
+		if not path.is_file():
+			continue
+		matches = re.findall(r"^\s*LICENSE\s*[:?+]?=\s*(.*?)\s*(?:#.*)?$", path.read_text(encoding="utf-8"), re.MULTILINE)
+		if matches:
+			value = matches[-1].strip()
+			if value.startswith(("\"", "'")):
+				if len(value) < 2 or value[-1] != value[0]:
+					raise ValueError(f"invalid literal LICENSE setting: {path}")
+				value = value[1:-1]
+			return licenseName(value)
+	raise ValueError("cannot resolve project license from LICENSE[.md] or a literal Make/Kame LICENSE setting")
+
+
+def safePath(root: Path, path: Path) -> None:
+	"""Reject links anywhere below the repository root before reading/writing sources."""
+	try:
+		parts = path.relative_to(root).parts
+	except ValueError:
+		raise ValueError(f"path is outside repository root: {path}") from None
+	current = root
+	for part in parts:
+		current /= part
+		if current.is_symlink():
+			raise ValueError(f"source path must not contain symlinks: {path}")
+
+
+def snapshot(path: Path) -> tuple[int, ...]:
+	info = path.lstat()
+	if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
+		raise ValueError(f"expected a regular, singly linked source: {path}")
+	return (info.st_dev, info.st_ino, info.st_mode, info.st_size, info.st_mtime_ns, info.st_ctime_ns)
+
+
+def renderHeader(original: bytes, prefix: str, license: str, created: str, updated: str) -> bytes:
+	"""Rewrite recognized leading metadata only; preserve the rest of the file."""
+	text = original.decode("utf-8")
+	lines = text.splitlines(keepends=True)
+	start = int(bool(lines and lines[0].startswith("#!")))
+	comment = re.compile(r"^\s*" + re.escape(prefix))
+	field = re.compile(r"^\s*" + re.escape(prefix) + r"\s*(Project|Author|License|Created|Updated|Modified):")
+	if start >= len(lines) or not comment.match(lines[start]):
+		return original
+	end = start
+	while end < len(lines) and (not lines[end].strip() or comment.match(lines[end])):
+		end += 1
+	header = [line.rstrip("\r\n") for line in lines[start:end]]
+	if not any(field.match(line) for line in header):
+		return original
+	blanks: list[str] = []
+	while header and not header[-1].strip():
+		blanks.insert(0, header.pop())
+	hasAuthor = any((match := field.match(line)) and match[1] == "Author" for line in header)
+	output: list[str] = []
+	licenseEmitted = False
+	datesEmitted = False
+	dates = ([f"{prefix} Created: {created}"] if created else []) + ([f"{prefix} Updated: {updated}"] if updated else [])
+	for line in header:
+		match = field.match(line)
+		kind = match[1] if match else ""
+		if kind in {"License", "Updated", "Modified"}:
+			continue
+		if kind == "Created":
+			if not datesEmitted:
+				output.extend(dates)
+				datesEmitted = True
+			continue
+		output.append(line)
+		if not licenseEmitted and (kind == "Author" or (kind == "Project" and not hasAuthor)):
+			output.append(f"{prefix} License: {license}")
+			licenseEmitted = True
+	if not licenseEmitted:
+		output.append(f"{prefix} License: {license}")
+	if not datesEmitted:
+		output.extend(dates)
+	newline = "\r\n" if lines[start].endswith("\r\n") else "\n"
+	return ("".join(lines[:start]) + newline.join(output + blanks) + newline + "".join(lines[end:])).encode("utf-8")
+
+
+def verifyEdit(root: Path, edit: Edit) -> None:
+	safePath(root, edit.path)
+	if snapshot(edit.path) != edit.snapshot or edit.path.read_bytes() != edit.original:
+		raise ValueError(f"source changed during metadata update: {edit.path}")
+
+
+def publish(root: Path, edit: Edit) -> None:
+	fd, name = tempfile.mkstemp(prefix=".sdk-meta-", dir=edit.path.parent)
+	try:
+		with os.fdopen(fd, "wb") as stream:
+			stream.write(edit.output)
+			os.fchmod(stream.fileno(), stat.S_IMODE(edit.snapshot[2]))
+		verifyEdit(root, edit)
+		os.replace(name, edit.path)
+	finally:
+		Path(name).unlink(missing_ok=True)
+
+
+# -----------------------------------------------------------------------------
+# API
+# -----------------------------------------------------------------------------
+
+def command() -> int:
+	parser = argparse.ArgumentParser(description="Refresh tracked source metadata from the project license and committed Git dates.")
+	parser.add_argument("paths", nargs="*", help="tracked files/directories, relative to the caller (default: repository-wide)")
+	parser.add_argument("--license", help="explicit literal license identifier; bypass inference")
+	parser.add_argument("--git", default="git", help="Git executable path, not a shell prefix")
+	parser.add_argument("--check", action="store_true", help="list needed updates without writing; exit 1 when changes are needed")
+	args = parser.parse_args()
+	try:
+		binary = shutil.which(args.git)
+		if not binary:
+			raise ValueError(f"Git executable not found: {args.git}")
+		binary = str(Path(binary).absolute())
+		root = Path(os.fsdecode(gitOutput(binary, Path.cwd(), "rev-parse", "--show-toplevel")).removesuffix("\n")).resolve()
+		license = licenseName(args.license) if args.license is not None else projectLicense(root)
+		selected: list[str] = []
+		for value in args.paths:
+			path = Path(os.path.abspath(value))
+			safePath(root, path)
+			if not path.exists():
+				raise ValueError(f"path does not exist: {path}")
+			selected.append(path.relative_to(root).as_posix() or ".")
+		files = gitOutput(binary, root, "ls-files", "--cached", "--deduplicate", "-z", "--", *selected).split(b"\0")
+		hasHistory = bool(gitOutput(binary, root, "rev-parse", "--verify", "--quiet", "HEAD", allowMissing=True))
+		edits: list[Edit] = []
+		for raw in files:
+			if not raw:
+				continue
+			relative = os.fsdecode(raw)
+			path = root / relative
+			prefix = "#" if path.name == "Makefile" or path.suffix in HASH_SUFFIXES else "//" if path.suffix in SLASH_SUFFIXES else ""
+			if not prefix:
+				continue
+			safePath(root, path)
+			if not path.exists():
+				continue
+			info = snapshot(path)
+			original = path.read_bytes()
+			created = gitOutput(binary, root, "log", "--diff-filter=A", "--follow", "--format=%cs", "--", relative).decode().splitlines() if hasHistory else []
+			updated = gitOutput(binary, root, "log", "-1", "--format=%cs", "--", relative).decode().strip() if hasHistory else ""
+			output = renderHeader(original, prefix, license, created[-1] if created else "", updated)
+			if output != original:
+				edits.append(Edit(path, original, output, info))
+		for edit in edits:
+			verifyEdit(root, edit)
+		for edit in edits:
+			if not args.check:
+				publish(root, edit)
+			print(edit.path.relative_to(root))
+		return int(args.check and bool(edits))
+	except (OSError, UnicodeError, ValueError) as error:
+		print(f"sdk-meta: {error}", file=sys.stderr)
+		return 1
+
+
+if __name__ == "__main__":
+	raise SystemExit(command())
+
+# EOF

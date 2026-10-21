@@ -141,8 +141,8 @@ HELP +=
           "RELEASE_DEPLOY_FILES must be a nonempty typed list of DIST_ALL files"))
     (if
       (not (= (filter-out release-path? RELEASE_DEPLOY_FILES) []))
-        (fail!
-          "release files must be explicit file members of DIST_ALL beneath ./dist"))
+        (fail! (str
+          "release files must be explicit file members of DIST_ALL beneath " PATH_DIST)))
     (nop $(git remote get-url --push -- $RELEASE_REMOTE))
     (nop $(bash -c "command -v rsync"))
     version))

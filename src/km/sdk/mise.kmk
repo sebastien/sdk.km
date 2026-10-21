@@ -14,7 +14,20 @@ MISE_VERSION ?= "v2026.1.5"
 # Symbol: MISE_BIN
 # Installed binary.
 MISE_BIN ?= (joinpath PATH_RUN "bin/mise")
-MISE_CONFIGS ?= (filter exists? [./mise.toml ./.mise.toml ./mise.local.toml ./.mise.local.toml ./.config/mise/config.toml])
+# Conservative project-local inventory, not mise's active-config selection.
+# Environment variants are included without reading MISE_ENV; mise owns precedence.
+(mise-config-files root name) = (wildcard
+  (joinpath root (str name ".toml")) (joinpath root (str name ".*.toml")))
+# Guard each directory level: an executable named ./mise is not a config tree.
+# Directory symlinks are not traversed by default; inventory them explicitly if needed.
+(mise-config-dirs) = (concat (dirs ./mise ./.mise)
+  (flatmap ([root] (dirs (joinpath root "mise"))) (dirs ./.config)))
+MISE_CONFIGS ?= (sorted (unique (concat
+  (mise-config-files ./ "mise") (mise-config-files ./ ".mise") (wildcard "./.tool-versions")
+  (flatmap ([root] (mise-config-files root "mise")) (dirs ./.config))
+  (flatmap ([root] (concat (mise-config-files root "config")
+    (flatmap ([directory] (wildcard (joinpath directory "*.toml")))
+      (dirs (joinpath root "conf.d"))))) (mise-config-dirs)))))
 
 PREP_ALL +=
   (if
@@ -23,7 +36,8 @@ PREP_ALL +=
     [])
 
 HELP +=
-  [[name: "mise-prep" kind: "task" summary: "Install the pinned mise binary"]]
+  [[name: "mise-prep" kind: "task" summary: "Prepare managed mise and configured tools"]]
+HELP += [[name: "mise-trust" kind: "task" summary: "Explicitly approve reviewed mise configuration"]]
 
 # -----------------------------------------------------------------------------
 #
@@ -37,7 +51,7 @@ mise-prep : @{MISE_BIN} @{MISE_CONFIGS}
 	if (not (= MISE_CONFIGS []))
 		$MISE_BIN install
 
-# Trust is deliberately interactive/explicit, never a prep side effect.
+# The SDK calls trust only explicitly; mise's own install/exec policy is version-specific.
 mise-trust : @{MISE_BIN}
 	$MISE_BIN trust
 
@@ -52,10 +66,8 @@ prep-mise : mise-prep
 # -----------------------------------------------------------------------------
 
 # Artifact: mise binary
-# Installs mise with the upstream script. The pipe is the installer's protocol,
-# not something this SDK hides.
+# Explicit Bash boundary stages the upstream installer protocol before publication.
 @{PATH_RUN}/bin/mise : @(std-sdk-file "src/km/sdk/mise.kmk") @{SDK_SCRIPT_INPUTS}
-	(std-prepare-output! (first outputs))
-	curl -fsSL https://mise.run | :MISE_VERSION $MISE_VERSION :MISE_INSTALL_PATH (abspath (first outputs)) sh
+	bash (std-sdk-file "src/sh/install-mise.sh") (first outputs) $MISE_VERSION
 
 # EOF

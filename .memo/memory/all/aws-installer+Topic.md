@@ -1,0 +1,1 @@
+AWS CLI installer/update behavior, platform portability, and failure safety

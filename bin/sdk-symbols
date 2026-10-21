@@ -1,0 +1,129 @@
+#!/usr/bin/env python3
+"""Module: sdk-symbols — List sorted public symbol rows using installed Universal Ctags."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+from pathlib import Path
+import re
+import subprocess
+import sys
+
+IDENTIFIER = r"[A-Za-z_$][\w$]*"
+
+
+# -----------------------------------------------------------------------------
+# OPERATIONS
+# -----------------------------------------------------------------------------
+
+def collect(path: Path, explicit: bool = False) -> set[Path]:
+	if path.is_symlink():
+		if explicit:
+			raise ValueError(f"explicit symlink inputs are not supported: {path}")
+		return set()
+	if path.is_file():
+		return {path} if "." in path.name else set()
+	if not path.is_dir():
+		raise ValueError(f"input is missing or not a regular file/directory: {path}")
+	files = set()
+	for child in sorted(path.iterdir()):
+		if not child.name.startswith("."):
+			files.update(collect(child))
+	return files
+
+
+def specifiers(text: str) -> list[str]:
+	values = []
+	for part in text.split(","):
+		match = re.fullmatch(rf"\s*(?:type\s+)?({IDENTIFIER})(?:\s+as\s+({IDENTIFIER}))?\s*", part)
+		if match:
+			values.append(match[2] or match[1])
+	return values
+
+
+def moduleTags(path: Path) -> list[tuple[str, str]]:
+	if not re.search(r"\.[cm]?[jt]sx?$", path.name):
+		return []
+	text = path.read_text(encoding="utf-8")
+	tags = []
+	# ponytail: supplement common declarations with regex, not a full JS/TS parser.
+	for match in re.finditer(r"^[ \t]*import\s+(?:type\s+)?([A-Za-z_${*][^;]*?)\s+from\s+['\"][^'\"]+['\"]", text, re.MULTILINE):
+		clause = match[1].strip()
+		default = re.match(rf"^({IDENTIFIER})(?:\s*,|\s*$)", clause)
+		if default:
+			tags.append(("import", default[1]))
+		namespace = re.search(rf"\*\s+as\s+({IDENTIFIER})", clause)
+		if namespace:
+			tags.append(("import", namespace[1]))
+		named = re.search(r"\{([^{}]*)\}", clause)
+		if named:
+			tags.extend(("import", name) for name in specifiers(named[1]))
+	for match in re.finditer(rf"^[ \t]*export\s+(?:type\s+)?\*\s+as\s+({IDENTIFIER})\s+from\s+['\"]", text, re.MULTILINE):
+		tags.append(("export", match[1]))
+	for match in re.finditer(r"^[ \t]*export\s+(?:type\s+)?\{([^{}]*)\}", text, re.MULTILINE):
+		tags.extend(("export", name) for name in specifiers(match[1]))
+	return tags
+
+
+def readTags(binary: str, path: Path) -> list[tuple[str, str]]:
+	result = subprocess.run([binary, "--output-format=json", "--fields=+Kne", "--extras=+q", "-f", "-", str(path)],
+		stdout=subprocess.PIPE, encoding="utf-8", check=True)
+	tags = []
+	for line in result.stdout.splitlines():
+		if not line.strip():
+			continue
+		entry = json.loads(line)
+		if isinstance(entry, dict) and entry.get("_type") == "ptag":
+			continue
+		if not isinstance(entry, dict) or entry.get("_type") != "tag" or not all(isinstance(entry.get(key), str) and entry[key] for key in ("kind", "name")):
+			raise ValueError("ctags returned an invalid tag record")
+		kind, name = entry["kind"], entry["name"]
+		if kind in {"local", "parameter"} or (kind == "method" and "." not in name):
+			continue
+		tags.append((kind, name))
+	return tags
+
+
+# -----------------------------------------------------------------------------
+# API
+# -----------------------------------------------------------------------------
+
+def command() -> int:
+	parser = argparse.ArgumentParser(description="List PATH;TYPE;NAME rows with installed JSON-capable Universal Ctags; defaults to dotted files beneath src/.")
+	parser.add_argument("files", nargs="*", help="files/directories to scan instead of src/")
+	parser.add_argument("--ctags", default=os.environ.get("SDK_CTAGS", "ctags"), help="ctags executable path, not shell command text")
+	args = parser.parse_args()
+	try:
+		files = set()
+		for value in args.files or ["src"]:
+			path = Path(value).absolute()
+			if not args.files and not path.exists():
+				continue
+			files.update(collect(path, explicit=True))
+		rows = set()
+		for path in sorted(files):
+			relative = os.path.relpath(path)
+			if any(character in relative for character in ";\r\n"):
+				raise ValueError("input path cannot be represented in PATH;TYPE;NAME rows")
+			for kind, name in readTags(args.ctags, path) + moduleTags(path):
+				if any(character in kind + name for character in ";\r\n"):
+					raise ValueError("symbol cannot be represented in PATH;TYPE;NAME rows")
+				rows.add(";".join((relative, kind, name)))
+		# Publish only after every file succeeds; never emit a partial success list.
+		if rows:
+			print("\n".join(sorted(rows)))
+		return 0
+	except subprocess.CalledProcessError as error:
+		print("sdk-symbols: ctags failed", file=sys.stderr)
+		return error.returncode if error.returncode >= 0 else 128 - error.returncode
+	except (OSError, UnicodeError, ValueError, RecursionError) as error:
+		print(f"sdk-symbols: {error}", file=sys.stderr)
+		return 1
+
+
+if __name__ == "__main__":
+	raise SystemExit(command())
+
+# EOF

@@ -12,6 +12,10 @@
 PYTHON_VERSION ?= "3.14"
 PYTHON ?= "python"
 USE_PYTHON ?= []
+# Authored ownership helper uses system Python, not the project's managed interpreter.
+PY_DIST_PYTHON ?= "python3"
+# Persistent project-private receipts, independent of transient PATH_RUN overrides.
+PY_DIST_OWNERSHIP ?= ./.sdk/py-dist
 
 # Symbol: UV
 # uv executable. The mise prefix is CMD.
@@ -30,8 +34,8 @@ PY_DIST =
       PY_DEPS_DIST))
 
 # Symbol: PY_DEPS_SOURCES
-# Regular files in dependency Python packages, including package data.
-PY_DEPS_SOURCES ?= (filter-out ([path] (or (includes? "/__pycache__/" path) (ends? ".pyc" path))) (files (str PATH_DEPS "/*/src/py/**")))
+# Dereferenced file inventory, including package data and linked development trees.
+PY_DEPS_SOURCES ?= (flatmap py-source-files (py-dependency-roots))
 
 # Symbol: PY_DEPS_DIST
 # Explicit dependency artifacts; conflicting destinations fail before copying.
@@ -58,12 +62,52 @@ HELP +=
 HELP += [[name: "py-audit" kind: "task" summary: "Audit Python with bandit"]]
 HELP += [[name: "py-test" kind: "task" summary: "Run pytest"]]
 HELP += [[name: "py-info" kind: "task" summary: "Show the Python source set"]]
+HELP += [[name: "py-dist-prune" kind: "task" summary: "Remove recorded unchanged stale Python copies; preserve conflicts"]]
 
 # -----------------------------------------------------------------------------
 #
 # FUNCTIONS
 #
 # -----------------------------------------------------------------------------
+
+# Resolve the final link for classification, retaining the authored path in outputs.
+# ponytail: cyclic/deep link graphs fail at Kame's evaluation limit; add canonical
+# cycle diagnosis if needed. Ordinary directory depth uses native globbing.
+(py-file-source path) = (if
+  (not (= (files path) [])) path
+  (not (= (wildcard :+symlinks path) []))
+    (if (not (exists? path)) (fail! (str "Python source is dangling: " path))
+      (let [target (readlink path)]
+        (py-file-source (if (starts? "/" target) target (joinpath (dirname path) target)))))
+  (fail! (str "Python source is dangling or not a regular file: " path)))
+
+(py-source-kind path) = (if
+  (not (= (files path) [])) "file"
+  (not (= (dirs path) [])) "dir"
+  (not (= (wildcard :+symlinks path) []))
+    (if (not (exists? path)) (fail! (str "Python source is dangling: " path))
+      (get "dir" (stat path)) "dir"
+      (nop (py-file-source path) "file"))
+  (fail! (str "Python source is dangling or not a regular file/directory: " path)))
+
+(py-source-files root) =
+  (flatmap ([path]
+    (if (or (eq (basename path) "__pycache__") (includes? "/__pycache__/" path) (ends? ".pyc" path)) []
+      (eq (py-source-kind path) "dir") (py-source-files path)
+      [path]))
+    (wildcard :+files :+symlinks (str root "/**")))
+
+(py-subdirectory root name) = (let [path (joinpath root name)]
+  (if (not (= (wildcard :+dir :+symlinks path) []))
+    (if (eq (py-source-kind path) "dir") [path] []) []))
+
+(py-dependency-roots) = (flatmap ([dependency]
+  (if (and (exists? dependency) (get "dir" (stat dependency)))
+    (flatmap ([source] (py-subdirectory source "py")) (py-subdirectory dependency "src")) []))
+  (wildcard :+dir :+symlinks (str PATH_DEPS "/*")))
+
+(py-project-sources) = (filter ([path] (ends? ".py" path))
+  (flatmap py-source-files (py-subdirectory PATH_SRC "py")))
 
 # Function: py-dist-source
 # Exactly one project or dependency file may produce a distribution path.
@@ -84,14 +128,21 @@ HELP += [[name: "py-info" kind: "task" summary: "Show the Python source set"]]
          sources)]
     (if
       (= (count matches) 1)
-        (first matches)
+        (py-file-source (first matches))
       (fail! (str "expected one Python distribution source for " output))))
+
+(py-ownership-dir) = (if (std-output-root? PY_DIST_OWNERSHIP) PY_DIST_OWNERSHIP
+  (fail! "PY_DIST_OWNERSHIP must be a project-local output path outside source/dependency/test/VCS trees"))
 
 # -----------------------------------------------------------------------------
 #
 # RULES
 #
 # -----------------------------------------------------------------------------
+
+# Explicit deletion boundary. Current manifest members are protected, not rebuilt.
+py-dist-prune : @{PREP_ALL}, @(std-sdk-file "src/sh/py-dist.py")
+	$PY_DIST_PYTHON (std-sdk-file "src/sh/py-dist.py") prune $PATH_DIST (py-ownership-dir) $PY_DIST
 
 # Task: py-check
 # Lints Python sources with ruff. No-op when there are none.
@@ -125,7 +176,7 @@ py-test : @{PREP_ALL}, @{TESTS_PY}
 		$...CMD $UV run --python $PYTHON_VERSION --with pytest $PYTHON -m pytest $TESTS_PY
 
 # Explicit package requirements, e.g. ["requests==2.32.3" "rich>=13"].
-py-prep :
+py-prep : @(if (= (sdk-list USE_PYTHON) []) [] (std-tool-prep))
 	if (not (= (sdk-list USE_PYTHON) []))
 		(std-prepare-output! ./.venv/.sdk-venv-check)
 		$...CMD $UV venv --allow-existing --python $PYTHON_VERSION ./.venv
@@ -148,8 +199,7 @@ py-dist-deps : @{PREP_ALL}, @{PY_DEPS_DIST}
 
 # Artifact: python distribution copy
 # Copies one project source or dependency package file into dist/lib/py.
-@{PATH_DIST}/lib/py/{path:**} : @(py-dist-source path), @(std-mode-inputs (py-dist-source path)) @{SDK_SCRIPT_INPUTS}
-	(std-prepare-output! (first outputs))
-	cp -L --preserve=mode -- (first inputs) (first outputs)
+@{PATH_DIST}/lib/py/{path:**} : @(py-dist-source path), @(std-mode-inputs (py-dist-source path)) @{SDK_SCRIPT_INPUTS} @(std-sdk-file "src/sh/py-dist.py")
+	$PY_DIST_PYTHON (std-sdk-file "src/sh/py-dist.py") copy $PATH_DIST (py-ownership-dir) (first inputs) (first outputs)
 
 # EOF

@@ -35,7 +35,7 @@ AUDIT_ALL += ["sh-audit"]
 HELP += [[name: "sh-check" kind: "task" summary: "Audit shell sources"]]
 HELP += [[name: "sh-audit" kind: "task" summary: "Run shellcheck"]]
 HELP += [[name: "sh-fmt" kind: "task" summary: "Format shell with shfmt"]]
-HELP += [[name: "sh-test" kind: "task" summary: "Run tests/*.test.sh"]]
+HELP += [[name: "sh-test" kind: "task" summary: "Run selected shell tests"]]
 
 # -----------------------------------------------------------------------------
 #

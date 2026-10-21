@@ -1,0 +1,74 @@
+#!/usr/bin/env python3
+"""Module: sdk-typecheck — Check a project or selected TypeScript roots without emitting."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tempfile
+
+
+# -----------------------------------------------------------------------------
+# OPERATIONS
+# -----------------------------------------------------------------------------
+
+def check(binary: str, project: Path) -> int:
+	status = subprocess.call([binary, "x", "--no-install", "--package", "typescript", "tsc",
+		"--project", str(project), "--noEmit"], cwd=project.parent)
+	return status if status >= 0 else 128 - status
+
+
+def checkFiles(binary: str, project: Path, files: list[Path]) -> int:
+	fd, name = tempfile.mkstemp(prefix=".sdk-typecheck-", suffix=".json", dir=project.parent)
+	temporary = Path(name)
+	try:
+		with os.fdopen(fd, "w", encoding="utf-8") as stream:
+			json.dump({"extends": str(project), "files": [str(path) for path in files],
+				"include": [], "exclude": []}, stream)
+		status = check(binary, temporary)
+		print("EOK" if status == 0 else "EFAIL")
+		return status
+	finally:
+		temporary.unlink(missing_ok=True)
+
+
+# -----------------------------------------------------------------------------
+# API
+# -----------------------------------------------------------------------------
+
+def command() -> int:
+	parser = argparse.ArgumentParser(description="Typecheck a project or selected TS/TSX/MTS/CTS roots using installed TypeScript through Bun; never emit or auto-install packages.")
+	parser.add_argument("files", nargs="*", help="source files (relative to the caller)")
+	parser.add_argument("-p", "--project", default="tsconfig.json", help="project config or directory (default: ./tsconfig.json)")
+	parser.add_argument("--bun", default=os.environ.get("BUN", "bun"), help="Bun executable path, not shell command text")
+	args = parser.parse_args()
+	try:
+		project = Path(args.project).absolute()
+		if project.is_dir():
+			project /= "tsconfig.json"
+		if not project.is_file():
+			raise ValueError(f"project config not found: {project}")
+		files = list(dict.fromkeys(Path(value).absolute() for value in args.files))
+		for path in files:
+			if path.suffix not in {".ts", ".tsx", ".mts", ".cts"} or not path.is_file():
+				raise ValueError(f"expected an existing TS/TSX/MTS/CTS file: {path}")
+		binary = shutil.which(args.bun)
+		if not binary:
+			print(f"sdk-typecheck: Bun executable not found: {args.bun}", file=sys.stderr)
+			return 127
+		binary = str(Path(binary).absolute())
+		return checkFiles(binary, project, files) if files else check(binary, project)
+	except (OSError, ValueError) as error:
+		print(f"sdk-typecheck: {error}", file=sys.stderr)
+		return 1
+
+
+if __name__ == "__main__":
+	raise SystemExit(command())
+
+# EOF

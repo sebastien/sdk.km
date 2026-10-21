@@ -1,0 +1,1 @@
+Standalone sdk-collate contract, deterministic extraction, validation and acceptance boundaries

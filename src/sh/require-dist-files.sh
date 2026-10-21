@@ -3,7 +3,7 @@
 set -eu
 
 fail() {
-    printf 'Distribution member must be a regular file beneath ./dist without symlinks: %s\n' "$1" >&2
+    printf 'Distribution member must be a regular file beneath %s without symlinks: %s\n' "$root" "$1" >&2
     exit 1
 }
 

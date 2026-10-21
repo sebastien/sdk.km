@@ -1,0 +1,1 @@
+Standalone sdk-typecheck behavior, safety boundaries, and verified acceptance

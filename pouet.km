@@ -1,2 +1,0 @@
-SDK_MODULES_AVAILABLE = (sub ./src/km/sdk/{name}.kmk "{name}" ./src/km/sdk/*.kmk)
-

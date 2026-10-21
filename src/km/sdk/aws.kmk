@@ -44,6 +44,7 @@ AWS_PROFILE ?= ""
 AWS_ENV ?= (merge)
 AWS_CLI ?= (joinpath PATH_RUN "bin/aws")
 AWS_SHELL ?= ["bash" "--noprofile"]
+AWS_INSTALL_INPUTS = [(std-sdk-file "src/sh/install-aws.sh") (std-sdk-file "src/sh/prepare-output.sh")]
 
 # Credentials are environment data only. Static mode retains the CLI provider
 # chain; SSO mode's subprocess boundary clears inherited static credentials.
@@ -76,7 +77,8 @@ HELP +=
     [
       name: "aws-install"
       kind: "task"
-      summary: "Install the AWS CLI into run/bin"]]
+      summary: "Ensure AWS_CLI is available"]]
+HELP += [[name: "aws-update" kind: "task" summary: "Explicitly download and update the managed Linux CLI"]]
 
 # -----------------------------------------------------------------------------
 #
@@ -97,6 +99,15 @@ HELP +=
 # Task: aws-install
 # Installs the CLI into run/bin.
 aws-install : @{AWS_CLI}
+
+# Explicitly refresh the unpinned vendor archive, rather than hiding network I/O
+# behind a successful installation stamp. External CLI paths remain user-managed.
+aws-update : @{AWS_INSTALL_INPUTS}
+	if (not (eq AWS_CLI (joinpath PATH_RUN "bin/aws")))
+		(fail! "AWS_CLI is externally managed; update it outside the SDK")
+	archive = (joinpath PATH_RUN "tmp/awscliv2.zip")
+	bash (std-sdk-file "src/sh/install-aws.sh") download $archive $PATH_RUN
+	bash (std-sdk-file "src/sh/install-aws.sh") install $archive $PATH_RUN
 
 # Task: aws-shell
 # Exports the selected account, region, and role, then opens bash.
@@ -144,28 +155,13 @@ aws-sso-auth {account=auto} {role=auto} : @(if (eq AWS_AUTH_MODE "sso") [AWS_CLI
 # -----------------------------------------------------------------------------
 
 # Artifact: AWS CLI installer
-# Linux x86_64 zip. macOS is a brew message, not a silent download.
-@{PATH_RUN}/tmp/awscliv2.zip : @(std-sdk-file "src/km/sdk/aws.kmk")
-	if (not (eq (strip $(uname -s)) "Linux"))
-		(fail! "managed AWS installation supports Linux; supply AWS_CLI on other hosts")
-	arch = (strip $(uname -m))
-	if (not (has? arch ["x86_64" "aarch64"]))
-		(fail! "unsupported AWS CLI architecture; supply AWS_CLI")
-	(std-prepare-output! (first outputs))
-	curl -fsSL -o (first outputs) (str "https://awscli.amazonaws.com/awscli-exe-linux-" arch ".zip")
+# Linux x86_64/aarch64 zip. Other hosts must supply an installed AWS_CLI.
+@{PATH_RUN}/tmp/awscliv2.zip : @(std-sdk-file "src/km/sdk/aws.kmk") @{AWS_INSTALL_INPUTS}
+	bash (std-sdk-file "src/sh/install-aws.sh") download (first outputs) $PATH_RUN
 
-# Artifact: AWS CLI
-# Installs the unzipped CLI into run/bin.
-@{PATH_RUN}/bin/aws : @{PATH_RUN}/tmp/awscliv2.zip
-	if (eq (strip $(uname)) "Darwin")
-		echo (std-fmt-error "on macOS install awscli with brew, then link it to run/bin/aws")
-		false
-	else
-		(std-prepare-output! (joinpath PATH_RUN "tmp/aws/install"))
-		(std-prepare-output! (joinpath PATH_RUN "share/aws-cli/.sdk-install-check"))
-		(std-prepare-output! (joinpath PATH_RUN "bin/.sdk-install-check"))
-		unzip -o -qq (first inputs) -d (joinpath PATH_RUN "tmp")
-		installer = (joinpath PATH_RUN "tmp/aws/install")
-		$installer --update --bin-dir (abspath (joinpath PATH_RUN "bin")) --install-dir (abspath (joinpath PATH_RUN "share/aws-cli"))
+# Artifact: AWS CLI and its completion helper.
+# The installer publishes both links into run/bin.
+@{PATH_RUN}/bin/aws @{PATH_RUN}/bin/aws_completer : @{PATH_RUN}/tmp/awscliv2.zip @{AWS_INSTALL_INPUTS}
+	bash (std-sdk-file "src/sh/install-aws.sh") install (first inputs) $PATH_RUN
 
 # EOF

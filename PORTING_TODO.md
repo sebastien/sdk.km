@@ -29,7 +29,8 @@ port on speculative language extensions. Bash is an acceptable authored boundary
 not a silent fallback for unsupported Kash.
 
 Checked items below have implementation and representative acceptance evidence
-in `automation/acceptance.sh` (native C 0.3.1, `e947f018b8a5`). Unchecked items
+in `automation/acceptance.sh` (native C 0.3.2, `8b2c2fba4410`; earlier evidence
+used `e947f018b8a5`, reported as 0.3.1 and 0.3.2). Unchecked items
 include incomplete validation, not only missing code. No whole-module parity or
 retirement is inferred from an individual checkmark; see `VALIDATION.md` for scope.
 
@@ -42,19 +43,19 @@ the linked validation document distinguishes fake-tool checks from live workflow
 | Area | Current gap or verification needed | Work items |
 | --- | --- | --- |
 | Bootstrap / consumer API | Compatible Kame installation, honest overrides, project extension migration | PT-04, PT-05, PT-20 |
-| `std` | Preparation ordering, environment composition, help/config discovery, archive and cleanup contracts | PT-02, PT-05, PT-06, PT-18 |
-| `tools` | Whitelist prep validated; manifest, installer/platform and integrity matrix remains | PT-07 |
-| `mise` | Managed invocation validated; installer, trust and config-selection matrix remains | PT-07 |
-| `github` | Prep and preservation validated with fake Git; real revision fixtures remain | PT-07 |
-| `py` | Import paths and declared copies restored; installation, symlinks and stale-file reconciliation remain | PT-08 |
-| `js` | Module/bundle membership restored; emitted sidecars and real package/compiler validation remain | PT-09 |
+| `std` | Full path/symbol audit, prep-created config freshness, terminal cancellation/platform recovery | PT-02, PT-05, PT-06, PT-18 |
+| `tools` | Whitelist and manifest SDK protocol validated with fakes; real git-deps, installer/platform and integrity matrix remains | PT-07 |
+| `mise` | Local config inventory, explicit trust calls and atomic installer boundary validated with fakes; real platform/vendor security behavior remains | PT-07 |
+| `github` | Fake provisioning and real local revision/preservation fixtures validated; manifest-driven cases remain | PT-07 |
+| `py` | Declared copies, source links and explicit receipt-based stale-file pruning validated; real package interoperability and broader recovery remain | PT-08 |
+| `js` | Explicit sidecar groups and fail-closed staged emission validated with fakes; dynamic names and real package/compiler validation remain | PT-09 |
 | `cljs` | Outputs/config reuse and source/extension overrides validated with fake compiler; arbitrary config selection remains | PT-10 |
-| `sh` | Source override migration, tool prerequisites, explicit failure-reporting policy | PT-11 |
-| `www` | Runtime/categories, collisions, bundle pages and Tidy statuses validated; complete bundle/styles and lifecycle remain | PT-12 |
-| `tf` | Fresh workspace sources, backend/variables/authentication, operational targets | PT-13 |
-| `aws` | SSO/static shell behavior, credential/endpoint context, installer completeness | PT-14 |
-| `cloudflare` | Actual command override, tool preparation and deploy-input contract | PT-15 |
-| `opencode` | Dependency skills, rules, prep/setup behavior and owned-link reconciliation | PT-16 |
+| `sh` | Selection, prep ordering and fail-fast policy validated with fake tools; real tool interoperability remains | PT-11 |
+| `www` | Runtime/categories, collisions, production/debug pages, declared CSS/project-style links and Tidy statuses validated; standalone CSS/vendor closure and lifecycle remain | PT-12 |
+| `tf` | Typed operations, ordered context, private exports and opt-in logs validated with fakes; backend generation/vendor interoperability/concurrency remain | PT-13 |
+| `aws` | Credential/endpoint contexts and Linux installer boundaries validated with fakes; real vendor/macOS/recovery remain | PT-14 |
+| `cloudflare` | Command overrides, prep and deploy inputs validated with fakes; service lifecycle remains | PT-15 |
+| `opencode` | Dependency assets and owned-link reconciliation validated; broader permission/platform/live-loading cases remain | PT-16 |
 | `appdeploy` | Selected membership, missing scripts, roots and permissions validated | PT-17 |
 | `release` | Core gates/revision/version policy validated; broader mutation/cancellation cases remain | PT-01 |
 | `secrets` | Typed fake-value transport and private Bash export validated; real retrieval intentionally untested | PT-03 |
@@ -131,14 +132,24 @@ diagnostics/argv do not disclose values. No real secrets are fetched for validat
 
 ### PT-04 — Pin an executable baseline and remove accidental language blockers
 
-- [ ] State the supported Kame build/backend and bootstrap instructions. The
-  reviewed baseline is `0.3.0 (e8c214f00fd0; development; release; C)`.
+- [x] State the acceptance-validated native C builds: the full suite now passes
+  with `0.3.3 (96c318a358ad; development; release; C)` and previously passed with
+  `0.3.2 (8b2c2fba4410; development; release; C)` and `e947f018b8a5` (reported
+  as 0.3.1 and 0.3.2).
+  README links upstream installation instructions and states host requirements.
+  Consumer setup now uses a separately installed Kame and `Makefile.kmk`;
+  no Make bootstrap is shipped. The exact README consumer has a disposable
+  smoke check on `8b2c2fba4410`; neither acceptance run verifies a fresh
+  installation.
+- [ ] Independently verify reproducible installation of the selected native build;
+  released APE/npm/WASM builds are not validated by the native acceptance run.
 - [x] Replace three-index `CMD` expansion with arbitrary argv-prefix composition
   supported by that baseline, or explicitly pin a build implementing the documented
-  `$...CMD` form. Do not assume it works: the reviewed binary rejects it.
+  `$...CMD` form. The historical 0.3.0 binary rejected it; current acceptance
+  exercises one-, three- and default-length command prefixes.
 - [x] Use correct per-rule metadata placement, `target : ; [...]`, where needed.
-  Parser support is verified; environment and shell behavior still need execution
-  validation. Avoid carrying the earlier incorrect before-colon syntax as a blocker.
+  Per-rule environment metadata executes in acceptance. Avoid carrying the earlier
+  incorrect before-colon syntax as a blocker.
 - [x] Keep argv, environment, and document generation typed. Where logging/cleanup
   needs an external script today, author that boundary explicitly and track it.
 
@@ -155,9 +166,15 @@ Reference: Make `sdk.mk`, `std/config.mk`, `std/lib.mk`; Kame `sdk.kmk`, `std.km
   explicitly. Reconcile package/archive/module-specific path settings as well.
 - [ ] Audit every public symbol: use `?=` for source-configurable defaults, document
   derived values, remove inert options, and explain literal-string CLI overrides.
-- [ ] Provide the useful equivalent of dependency bin/Python/module path composition
-  (`DEPS_*`, `ENV_PATH`, `ENV_PYTHONPATH`) for consumers that rely on it. Define which
-  identity/context values child commands and interactive shells receive.
+- [x] Honor `TOOLS_MANAGER` for direct whitelist installation as well as prep,
+  preserving explicit manager/auto overrides. Let the default Pages root follow
+  selected `WWW_DIST_PATH`, retaining explicit override and standalone fallback.
+  Fake-manager/Wrangler fixtures cover configured/CLI defaults, nondefault roots,
+  invalid managers, no-effect dry-runs and stale-member refusal.
+- [x] Provide dependency executable/Python/Node path composition through the typed
+  default `CMD` and authored `with-env.sh` boundary. Document explicit shell
+  identity exports versus ordinary child inheritance; import paths have acceptance
+  evidence. Interactive shell checks remain under PT-18.
 - [x] Define required module dependencies and usable standalone configurations:
   std-only, Python, JS, www without JS, cljs without JS, mise without tools, and
   secrets with an explicitly supplied binary. Diagnose unknown module names.
@@ -173,15 +190,37 @@ advertised option either works or has an explicit migration/retirement entry.
 
 ### PT-06 — Fix phase ordering and incremental dependencies
 
-- [ ] Encode real tool/config prerequisites directly, and use sequence groups for
-  true prep-before-work barriers. Flat sibling prerequisites do not imply order.
+- [x] Give direct JS/TS bundle/server/module, Squint and web transformation outputs
+  selected tool prerequisites; Bun producers also wait for selected JS package
+  preparation. Python/JS package tasks wait for selected tool/runtime setup.
+  Order-only edges preserve artifact reuse without depending on all of `PREP_ALL`.
+- [ ] Finish the module-wide prerequisite/config audit, including remaining
+  prep-generated configuration outside the covered Bun pipeline. Bun, Tidy,
+  `xsltproc`, and archive utility snapshots now fingerprint reported version text.
+  Trailing order-only prep guarantees recipe ordering, not deferred source/config
+  discovery; sequence groups are necessary for actual barriers.
+- [x] Observe JS package/compiler configuration after package prep for direct TS
+  build/dist, browser/debug/server, CSS-as-JS and Squint producers. A shared private
+  path/digest artifact separates intentional prep tasks from compiler freshness.
+  Parallel fake-package fixtures cover clean config creation, unchanged repeats,
+  preserved-timestamp edits, additions/removals, Squint-only changes, failed prep
+  and missing/linked state. No unrelated `PREP_ALL` action is demanded.
 - [x] Make source/dependency discovery happen after prerequisite provisioning where
   needed; a first clean invocation must not require a second run to find new inputs.
+  Fake GitHub provisioning confirms both Python distribution membership and default
+  OpenCode skill discovery observe a newly cloned dependency in the same invocation.
 - [ ] Track relevant manifests, lockfiles, configuration, scripts, source membership,
-  and produced siblings. Do not treat mise/Bun subprocesses as automatically tracked.
-- [ ] Replace opaque bulk copies or stamps with declared artifacts where practical.
-  Verify managed downloads/installations react to pin changes and do not needlessly
-  repeat on every prep under the chosen freshness contract.
+  and produced siblings. The default JS inventory tracks `bunfig.toml`, `.npmrc`,
+  and root `tsconfig*.json`/`jsconfig*.json`; standalone Squint/CSS-as-JS also track
+  Bun project settings. The AWS install artifact groups its CLI/completer links.
+  Audit remaining producers and prep-generated config. Bun, Tidy, `xsltproc`, and
+  archive utilities are fingerprinted by reported version text, not executable
+  bytes; managed downloads/installations continue to use explicit pins.
+- [ ] Replace remaining opaque bulk copies or stamps with declared artifacts where
+  practical.
+- [x] Verify managed downloads/installations react to pin changes without
+  needlessly repeating on prep: fake mise/tool fixtures cover pin changes and
+  unchanged reuse; AWS updates remain explicitly requested.
 - [x] Keep loading, graph inspection, and dry-run free of install, deletion, secret,
   and publication effects.
 
@@ -195,17 +234,33 @@ Reference: Make `tools/`, `mise/`, `github/`; Kame matching modules.
 
 - [x] Make `USE_TOOLS` prepare requested whitelist packages as well as the three
   vendored binaries; preserve package-manager and alias selection with useful errors.
-- [ ] Restore manifest-triggered git-deps provisioning and missing-dependency
-  checkout for `.gitdeps` / `.jjdeps`. Preserve dirty, detached, symlinked, or
-  development checkouts instead of forcing revision changes.
+- [x] Wire manifest-triggered `checkout --missing` through a compatible pin and
+  fail-closed capability check. Fake tools cover `.gitdeps`/`.jjdeps` precedence,
+  explicit manifest/binary overrides, edits/removal, first-invocation discovery,
+  no-op download reuse, preservation of existing paths, and failure propagation.
+  The help probe uses an empty manifest; never fall back to ordinary checkout.
+- [ ] Validate real pinned git-deps Git/JJ interoperability and dirty, detached,
+  symlinked/development checkout preservation. Fake path fixtures validate the SDK
+  boundary, not actual vendor checkout semantics.
 - [x] Restore automatic GitHub provisioning through `USE_GITHUB` or a documented
   replacement contribution. Keep the explicit `github-install spec=...` command.
 - [x] Define safe revision pinning for new and existing GitHub checkouts. The old
   rule parsed revisions without applying them; do not copy that bug or force a
   checkout over user work. Diagnose conflicting repositories sharing a destination.
-- [ ] Make the managed mise binary discoverable by actual recipe invocation; separate
-  installing mise from trusting/installing project-configured tools. Cover supported
-  config filenames and document any explicit trust step.
+- [x] Use managed/overridden mise for actual recipes; separate binary installation,
+  project tool installation and explicit `mise-trust`. Fake managed installation
+  and direct-artifact execution validate ordering and reuse.
+- [x] Cover project-local root/dot/local/environment/directory/fragment config and
+  `.tool-versions` discovery, inherited environment selection, disabled inventory,
+  explicit trust calls/failures, and prep alias with fake mise. Compiler inputs
+  track inventoried config content, including preserved-timestamp edits.
+- [x] Stage managed mise installation before atomic publication. Fake installers
+  cover pin forwarding/change/reuse, failed download/partial installer, empty,
+  nonexecutable and symlink output while preserving a good binary without temp leaks.
+- [ ] Validate real mise configuration precedence/trust, interpreter/platform
+  installers and downloaded binary versions/integrity independently of fake CLI
+  evidence. Newer mise may trust implicitly during install/exec; the SDK's lack
+  of an automatic `trust` call is not an enforced vendor security policy.
 - [ ] Honor version settings and supported command overrides. Check downloads,
   failures, aliases, executable permissions, and platform support without pretending
   that a pin alone is an integrity check.
@@ -214,6 +269,13 @@ Reference: Make `tools/`, `mise/`, `github/`; Kame matching modules.
 honors pins, and resolves aliases. Disposable checkout fixtures prove repeat prep
 preserves user work and provisions only missing dependencies.
 
+**Existing evidence:** Real local Git fixtures cover fresh tag pinning, dirty,
+detached and symlinked checkout preservation, remote/pin mismatch, failed clones,
+and nested directories that are not repository roots. Manifest-driven git-deps
+coverage is separate: SDK protocol fixtures are fake; real vendor integration
+remains open. The published pin's source was inspected for `--missing` support;
+pinning and source inspection are not download-integrity verification.
+
 ## P1 — Complete language and asset modules
 
 ### PT-08 — Python
@@ -221,10 +283,22 @@ preserves user work and provisions only missing dependencies.
 - [x] Restore the useful `USE_PYTHON` installation workflow with supported package
   and version syntax, not the old broken stamp/parser details.
 - [x] Preserve source/dependency import paths for tests, checks, and shells.
-- [ ] Replace `py-dist-deps`' untracked tree copy with complete dependency-file
-  inventory/output ownership, collision policy, and handling of removed sources.
-- [ ] Reconcile symlink semantics: Make's Python copies dereference sources, while
-  `cp -a` can preserve links into an unavailable development checkout.
+- [x] Inventory dependency files/package data as declared artifacts; reject
+  project/dependency destination collisions. Removed files leave `DIST_ALL` and
+  archives; no untracked recursive tree copy is used by `py-dist-deps`.
+- [x] Provide explicit `py-dist-prune` using receipts recorded at copy creation.
+  Unchanged stale files are removed; modified/replaced/unmanaged files, links,
+  linked parents and other roots are preserved. Conflicts return nonzero;
+  malformed records prevent all pruning. Native `do clean` is unchanged and
+  historical copies without receipts are never adopted automatically.
+- [ ] Extend crash/interruption, concurrent non-SDK edits and platform recovery
+  coverage; validate real uv/pytest/package-install interoperability. Quarantined
+  user changes and interrupted unrecorded outputs require explicit review.
+- [x] Dereference file/link-chain, package-directory and development-checkout
+  sources into regular copies. Real Python imports/data work with source trees
+  unavailable; no-op copies reuse and target content/mode edits are observed.
+  Dangling/nonregular links fail; cyclic/deep directory links fail at Kame/host
+  limits rather than yielding a successful incomplete inventory.
 - [x] Retain Ruff, ty, Bandit, pytest, and the corrected formatting behavior; ensure
   supported options/interpreter settings actually control commands.
 
@@ -237,11 +311,24 @@ reflected, and an empty Python project does not install/run irrelevant tooling.
 - [x] Restore individual module contributions to build and distribution phases,
   including the missing plain-JS distribution producer. Do not require a bundle
   entry to distribute a module library.
-- [ ] Add bundle/server outputs to the intended distribution set. Preserve debug
-  bundle commands and external-module flags; declare or discover emitted sidecars.
-- [ ] Restore useful npm/Bun package preparation (`USE_NODE` or a documented
-  replacement). Correct old mismatched installer target names rather than copying
-  them; decide whether standalone Bun installation remains supported.
+- [x] Include bundle/server outputs in distribution and retain direct debug bundle
+  commands/external flags. Fake tools validate all three direct producers.
+- [x] Declare bundle/debug/server sidecars as grouped outputs. Fake CLI fixtures
+  cover CSS/maps/assets, archive membership, missing-sibling regeneration, reuse,
+  asset input edits, collisions and failed/extra/missing/nonregular staged output.
+  Exact declared-set validation precedes publication; unknown emitted files fail.
+- [ ] Validate real Bun emission/naming/source-map/server interoperability and
+  dynamic hash-named output workflows. Extend publication I/O/cancellation cases;
+  staging validation is not a transactional whole-group replacement. Physical
+  stale sidecars remain until reviewed; archive exclusion is not deletion.
+- [x] Provide `USE_NODE` Bun package preparation with typed scoped/versioned specs,
+  empty-selection no-op and failure propagation before consumers.
+- [ ] Validate real Bun package interoperability and document the disposition of
+  standalone Bun installation; selected mise or a supplied Bun is supported today.
+- [x] Select the actual `typescript` package for both project typecheck entry
+  points instead of an unqualified `bun x tsc`. Strict fake CLI fixtures cover
+  wrappers, Biome ordering/failure, compiler failure blocking a check gate,
+  prep-created config, failed prep, empty/configless cases and pure inspection.
 - [x] Make entry/output/build/dist-path overrides usable; choose entry precedence
   deliberately when both TS and JS conventional entries exist.
 - [x] Clarify actual `JS_RUNTIME` support and command aliases. Do not advertise
@@ -256,8 +343,12 @@ missing sidecars invalidate the right work; dist does not depend on a prior buil
 
 Reference: Make `cljs/config.mk`, `cljs/rules.mk` use declared grouped outputs.
 
-- [ ] Restore `CLJS_CONFIG`, source selection, extension/output mapping, and useful
-  build-path settings, or document explicit equivalents.
+- [x] Restore legacy `CLJS_SOURCES` selection alongside shared `SOURCES_CLJS`, with
+  configured source/build roots and one mapping for dotted/bare extensions.
+  Fake CLI fixtures cover selection precedence, spaced/nested inputs, empty sets,
+  selected/unselected edits, invalid roots/extensions and unchanged reuse.
+- [ ] Restore arbitrary `CLJS_CONFIG` selection or document an agreed equivalent;
+  the current CLI integration reads the conventional `squint.edn` only.
 - [x] Track `squint.edn` (or the selected configuration) and actual output files.
   The current always-run `cljs-check`/`cljs-build` task does not replace Make's
   grouped outputs or checks for missing emitted files.
@@ -287,10 +378,18 @@ as documented; tool failures cannot produce a successful check/test result.
 - [x] Restore distribution membership/producers for JS modules, JSON, data, static
   files, compiled CSS, and XML-derived pages. Define HTML/XML and authored/compiled
   CSS collision policy explicitly rather than dropping an entire source category.
-- [ ] Restore useful module/bundle distribution modes, standalone CSS generation,
-  project styles, and debug page generation, or document agreed replacements.
-- [ ] Make generated page URLs match bundle/style locations. Reconcile the special
-  `index.html` producer with ordinary tidied HTML ownership.
+- [x] Link declared bundle CSS and explicit published project styles into bundle
+  pages. `WWW_BUNDLE_STYLES` rejects undeclared files; minified/server sidecars
+  join distribution, while debug bundles stay explicitly requested.
+- [x] Restore an explicit `www-bundle-debug` page mode, reusing the source index,
+  unminified group and selected styles. Fake tools cover opt-in distribution/
+  archive membership, simultaneous page modes, missing sidecar regeneration,
+  unchanged reuse, compiler failure, authored-page preservation and Pages roots.
+- [ ] Finish remaining distribution modes and real standalone CSS/bundle compiler
+  integration, or document agreed replacements.
+- [x] Derive bundle/style page URLs from configured artifacts with one index
+  producer. Fake Pages checks require all selected styles inside the deployment
+  root; source category/group collisions fail rather than override ownership.
 - [x] Accept only Tidy's documented warning status; reject fatal output even if it
   is nonempty. Preserve safe output publication/cleanup for failed transformations.
 - [ ] Prepare server assets before serving; honor `WWW_PATH`, `PORT`, interpreter,
@@ -308,17 +407,26 @@ authorization and must not be started as part of this documentation task.
 
 - [x] Synchronize source/variable files before every operation that uses the copied
   workspace. Include additions/removals while preserving state and provider data.
-- [ ] Restore useful backend generation/configuration, variable-file layering,
-  workspace creation/selection, and AWS endpoint/authentication context. Directory
-  naming alone is not Terraform workspace selection.
-- [ ] Account for `tf-workspace`, `tf-reinit`, `tf-unlock`, `tf-import`, destroy-plan,
-  schema/info, and generated JSON/shell outputs: implement supported equivalents
-  or record explicit retirements. Do not port `td-*` typos.
-- [ ] Preserve controlled logging, noninteractive policy, actionable missing-init
-  errors, and bounded deliberate recovery. Logging must preserve producer failure.
+- [x] Support ordered tracked backend files/raw configuration, variable-file
+  layering, actual workspace creation/selection and explicit AWS environment
+  context through `TF_ENV`, without automatic tenancy mapping or login.
+- [ ] Complete backend generation/provisioning parity or record its retirement;
+  current consumers declare backend blocks and provide configuration explicitly.
+- [x] Implement `tf-workspace`, `tf-reinit`, `tf-unlock`, `tf-import`, destroy-plan,
+  schema/info and JSON output mode. Do not port `td-*` typos.
+- [x] Provide explicit always-refresh `tf-export` for private output JSON/quoted
+  shell files and `kind=schema` for provider JSON. Sensitive outputs are omitted
+  from shell exports; JSON retains them. Per-file publication is not transactional.
+- [x] Preserve noninteractive policy, explicit unlock confirmation, actionable
+  missing-init errors and failure statuses; no implicit retries or approvals.
+- [x] Provide private opt-in operation logging with phase/status metadata, streamed
+  stdout/stderr and preserved producer failure. Reject invalid log destinations;
+  never log export-file payloads. Default behavior remains unlogged.
+- [ ] Complete broader logging I/O/cancellation/recovery/concurrency validation.
+  Log retention/rotation is consumer-managed, not an SDK guarantee.
 - [x] Clarify `TF_FLAGS` placement/meaning and keep backend state separate from
-  source cleanup. Current `tf-clean` removes the whole workspace; old cleanup was
-  narrower, so destructive behavior needs an explicit documented contract.
+  source cleanup. `tf-clean` removes only manifest-owned copied sources, preserving
+  state, providers and unrelated files.
 
 **Done when:** A fake Terraform CLI records current copied sources, selected
 workspace/backend, variables, endpoint context, flags, and statuses for each
@@ -336,9 +444,13 @@ are necessary for these checks.
 - [x] Prefer supported CLI credential/profile mechanisms over parsing cache JSON
   or evaluating generated exports. Do not reproduce the old static-login branch's
   early exit from the enclosing shell workflow.
-- [ ] Verify supported Linux/macOS installation, update behavior, command path,
-  cleanup, and failure reporting; unsupported hosts should not download an
-  unrelated installer before reporting the problem.
+- [x] Fake-check Linux x86_64/aarch64 installation, explicit `aws-update`, command
+  links/version checks, staged archive failure preservation and extraction cleanup.
+  Reject unsupported hosts/architectures before download and preserve unmanaged
+  executable paths. External `AWS_CLI` paths remain user-managed.
+- [ ] Validate real vendor installation/runtime/integrity, broader partial-update
+  recovery/concurrency, and managed macOS installation. Current macOS use requires
+  an externally installed `AWS_CLI`; it never downloads a Linux installer.
 
 **Done when:** Fake AWS commands verify both authentication modes, exported
 nonsecret context, and tool preparation. Real credential/cache contents are neither
@@ -399,9 +511,16 @@ copies the intended file, and never silently includes an unselected script.
   preserve required permissions/link semantics, and define reproducibility beyond
   `--mtime=@0` (ordering, ownership, compression metadata). Handle empty/failing
   archive cases without accepting partial outputs or leaking temporary resources.
-- [ ] Restore useful config discovery (`help-vars` replacement), source/value
-  inspection, distribution summaries, and shell runtime context. Keep native graph
-  inspection/watch rather than reimplementing `print-%`, `def-%`, or `live-%`.
+- [x] Validate `help-vars` source/default listing across std, selected typed/text
+  module lists and CLI overrides without evaluating consumer/secret definitions.
+- [x] Make `dist-info` observe current files/missing/link/non-file members without
+  prep or producer demand. Validate literal project/dependency/import shell paths,
+  identity overrides, CMD/mise wrapping, failure propagation and real Bash startup
+  in an isolated pseudo-terminal. The default terminal boundary needs POSIX Python;
+  scripted `PROJECT_SHELL` overrides remain possible without a controlling terminal.
+- [ ] Broaden terminal/platform/cancellation and suspended-job recovery checks.
+  Keep native graph/value inspection/watch rather than reimplementing Make targets;
+  never evaluate secret-bearing definitions for diagnostics.
 - [x] Preserve the distinction between `run` preparing files and explicit services
   starting servers. Describe authored cleanup versus engine ownership cleanup.
 
@@ -411,9 +530,44 @@ shell context match real supported configuration, not inert or removed settings.
 
 ### PT-19 — Audit standalone public helpers and installed data
 
-- [ ] Inventory `bin/sdk-meta`, `sdk-symbols`, `sdk-symbols.sh`, `sdk-typecheck`,
+- [x] Restore standalone `bin/sdk-font-web` with configured source/destination/CSS
+  paths, explicit-file CSS mode and a native-argv FontForge boundary. Fake-vendor
+  fixtures cover complete batch staging, CSS formats/escaping/URLs, selected-only
+  membership, failures, links/collisions, no-op publication and independent use.
+  Existing EOT CSS is retained; unsupported EOT generation is not copied as a
+  successful default. Real conversion/rendering/platform recovery remains open.
+- [x] Restore standalone `bin/sdk-meta` without the old shell loader, retaining
+  license/committed-date headers and literal Make settings while adding Kame/Kash
+  source/settings support and a non-writing check. Real local Git fixtures cover
+  staged/unborn and existing history, path selection, preserved bodies/modes,
+  idempotence, unsafe/invalid inputs, failures and simulated source edits. No
+  commits are created; broader crash/concurrency/platform recovery stays open.
+- [x] Restore standalone `bin/sdk-collate` with XML/JSON/template extraction,
+  configurable caller-relative paths and one merged JSON result for CSV inputs.
+  Real Python CLI fixtures cover Unicode/quoting, selectors, template IDs, stable
+  deduplication, malformed/late inputs, source preservation and copied use.
+  Large corpora, concurrent edits and non-POSIX platforms remain unverified.
+- [x] Restore standalone `bin/sdk-symbols` with stable sorted rows, explicit ctags
+  execution, common import/export aliases and fail-closed publication. Disposable
+  CLI fixtures cover recursive/deduplicated selection, links and failures; real
+  ctags/complex-syntax interoperability stays open.
+- [x] Restore `bin/sdk-symbols.sh` as a compatibility entry point colocated with
+  `sdk-symbols`, without a second parser or legacy shell loader. Copied-pair and
+  symlink fixtures cover identical argv/output/status, missing companions, legacy
+  executable overrides and rejection of serialized shell prefixes. The primary
+  helper's selection and unverified vendor/platform limits apply to both names.
+- [x] Restore standalone `bin/sdk-typecheck` with caller-relative inputs, explicit
+  project/Bun overrides, private selected-root configuration and preserved compiler
+  failures. Fake-compiler checks cover quoting, cleanup and independent copied use;
+  real Bun/TypeScript/project-reference interoperability remains unverified.
+- [x] Restore standalone `bin/sdk-font-anonymize` with legacy naming/CLI behavior,
+  WOFF2 discovery, disposable binary-font/CSS fixtures, conflict/link preservation
+  and no sibling-checkout runtime dependency. Font internals/rendering and broader
+  platform/concurrent-edit behavior remain unverified; other helpers stay deferred.
+- [x] Inventory `bin/sdk-meta`, `sdk-symbols`, `sdk-symbols.sh`, `sdk-typecheck`,
   `sdk-font-anonymize`, `sdk-font-web`, and `sdk-collate`. Decide separately whether
-  to ship them unchanged, adapt them, or explicitly retire them.
+  to ship them unchanged, adapt them, or explicitly retire them. All seven are
+  available adaptations in `bin/`; the symbols wrapper installs with its primary.
 - [ ] Inspect documented consumer usage before declaring a helper unnecessary
   merely because the module graph does not call it. Do the same for public shell
   libraries/prompt/install support under the old `src/sh` tree.

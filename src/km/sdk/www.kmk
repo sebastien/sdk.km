@@ -22,9 +22,18 @@ BUN ?= "bun"
 # Symbol: JS_BUNDLE_OUTPUT
 # Fallback when the js module is disabled.
 JS_BUNDLE_OUTPUT ?= (str WWW_DIST_PATH "/" PROJECT ".min.js")
+JS_BUNDLE_DEBUG_OUTPUT ?= (str WWW_DIST_PATH "/" PROJECT ".js")
 WWW_PYTHON ?= "python3"
 WWW_DIST_PATH ?= (joinpath PATH_DIST "www")
 WWW_BUNDLE ?= :false
+# Symbol: WWW_BUNDLE_DEBUG
+# Reserve index.debug.html and publish the unminified bundle group; typed boolean.
+WWW_BUNDLE_DEBUG ?= :false
+# Explicit published styles; bundle-emitted CSS is linked by default.
+WWW_BUNDLE_STYLES ?= (if (sdk-module? "js") (filter ([path] (ends? ".css" path)) JS_BUNDLE_FILES) [])
+# Symbol: WWW_BUNDLE_DEBUG_STYLES
+# Declared published styles linked by the debug page, defaulting to its emitted CSS.
+WWW_BUNDLE_DEBUG_STYLES ?= (if (sdk-module? "js") (filter ([path] (ends? ".css" path)) JS_BUNDLE_DEBUG_FILES) [])
 JS_BUILD_PATH ?= (joinpath PATH_BUILD "lib")
 
 # Symbol: HTMLTIDY
@@ -44,13 +53,15 @@ WWW_BUILD_XML ?= BUILD_XML
 BUILD_XML ?= (sub @{PATH_SRC}/xml/{path:**}.xml @{PATH_BUILD}/xml/{path}.html SOURCES_XML)
 
 # Symbol: WWW_DIST_HTML
-# Tidied HTML in the distribution. Root index.html is the bundle page.
+# Tidied HTML; enabled bundle modes reserve index.html / index.debug.html.
 WWW_DIST_HTML ?= DIST_HTML
 DIST_HTML ?=
   (sub
     @{PATH_SRC}/html/{path:**}.html
     @{WWW_DIST_PATH}/{path}.html
-    (if WWW_BUNDLE (filter-out ([path] (eq path (joinpath PATH_SRC "html/index.html"))) SOURCES_HTML) SOURCES_HTML))
+    (filter-out ([path] (or
+      (and WWW_BUNDLE (eq path (joinpath PATH_SRC "html/index.html")))
+      (and WWW_BUNDLE_DEBUG (eq path (joinpath PATH_SRC "html/index.debug.html"))))) SOURCES_HTML))
 
 # Symbol: WWW_DIST_CSS
 # CSS copied into the distribution.
@@ -75,19 +86,21 @@ WWW_RUNTIME = (concat
   (sub @{PATH_SRC}/js/{path:**} @{PATH_RUN}/www/js/{path} SOURCES_JS)
   (if (sdk-module? "js") (sub @{PATH_SRC}/ts/{path:**}.ts @{PATH_RUN}/www/ts/{path}.js SOURCES_TS) []))
 WWW_ALL = (concat WWW_DIST_HTML WWW_DIST_CSS WWW_DIST_XML WWW_DIST_COMPILED_CSS WWW_DIST_ASSETS
-  (if WWW_BUNDLE [(joinpath WWW_DIST_PATH "index.html")] []))
+  (if WWW_BUNDLE [(joinpath WWW_DIST_PATH "index.html")] [])
+  (if WWW_BUNDLE_DEBUG [(joinpath WWW_DIST_PATH "index.debug.html")] []))
 
 # Unprefixed settings remain compatibility defaults; prefer WWW_* in new code.
 BUILD_ALL += WWW_BUILD_HTML
 BUILD_ALL += WWW_BUILD_XML
 BUILD_ALL += WWW_BUILD_CSS
 DIST_ALL += WWW_ALL
+DIST_ALL += (if WWW_BUNDLE_DEBUG (www-bundle-files :true) [])
 RUN_ALL += WWW_RUNTIME
 
 HELP +=
   [[name: "www-build" kind: "task" summary: "Tidy HTML and transform XML"]]
 HELP +=
-  [[name: "www-dist" kind: "task" summary: "Copy web assets into dist/www"]]
+  [[name: "www-dist" kind: "task" summary: "Copy web assets into WWW_DIST_PATH"]]
 HELP += [[name: "www-run" kind: "service" summary: "Serve the project on PORT"]]
 HELP += [[name: "www-css" kind: "task" summary: "Build selected CSS-as-JS modules"]]
 HELP +=
@@ -95,7 +108,8 @@ HELP +=
     [
       name: "www-bundle"
       kind: "task"
-      summary: "Assemble a standalone dist/www page"]]
+      summary: "Assemble a standalone page under WWW_DIST_PATH"]]
+HELP += [[name: "www-bundle-debug" kind: "task" summary: "Assemble an unminified bundle page"]]
 
 # -----------------------------------------------------------------------------
 #
@@ -105,15 +119,26 @@ HELP +=
 
 # Function: www-bundle-script
 # Derive the URL from the configured artifact and escape its HTML attribute.
-(www-bundle-script) =
-  (let
-    [url (relpath WWW_DIST_PATH JS_BUNDLE_OUTPUT)
-     escaped
-       (sub
-         ">"
-         "&gt;"
-         (sub "<" "&lt;" (sub "\"" "&quot;" (sub "&" "&amp;" url))))]
-    (str "<script type=\"module\" src=\"" escaped "\"></script>"))
+(www-bundle-script debug) =
+  (str "<script type=\"module\" src=\"" (www-html-attribute (relpath WWW_DIST_PATH (if debug JS_BUNDLE_DEBUG_OUTPUT JS_BUNDLE_OUTPUT))) "\"></script>")
+
+(www-bundle-files debug) = (if (sdk-module? "js")
+  (if debug JS_BUNDLE_DEBUG_FILES JS_BUNDLE_FILES)
+  [(if debug JS_BUNDLE_DEBUG_OUTPUT JS_BUNDLE_OUTPUT)])
+
+(www-bundle-page? path) = (or
+  (and WWW_BUNDLE (eq path "index"))
+  (and WWW_BUNDLE_DEBUG (eq path "index.debug")))
+
+(www-html-attribute text) = (sub ">" "&gt;" (sub "<" "&lt;" (sub "\"" "&quot;" (sub "&" "&amp;" text))))
+
+(www-bundle-styles debug) = (let [styles (sdk-list (if debug WWW_BUNDLE_DEBUG_STYLES WWW_BUNDLE_STYLES))]
+  (if (= (filter-out ([path] (has? path (std-dist-files))) styles) []) styles
+    (fail! (str (if debug "WWW_BUNDLE_DEBUG_STYLES" "WWW_BUNDLE_STYLES") " must be declared DIST_ALL files"))))
+
+(www-bundle-tags debug) = (join "" (concat
+  (map ([path] (str "<link rel=\"stylesheet\" href=\"" (www-html-attribute (relpath WWW_DIST_PATH path)) "\">")) (www-bundle-styles debug))
+  [(www-bundle-script debug)]))
 
 # Function: www-sed-replacement
 # The dynamic replacement is data, not sed syntax.
@@ -124,7 +149,8 @@ HELP +=
 (www-html-source path) = (let
   [output (str WWW_DIST_PATH "/" path ".html")
    html (has? output WWW_DIST_HTML) xml (has? output WWW_DIST_XML)]
-  (if (and WWW_BUNDLE (eq path "index")) [(joinpath PATH_SRC "html/index.html") JS_BUNDLE_OUTPUT]
+  (if (www-bundle-page? path) (concat [(joinpath PATH_SRC "html/index.html")]
+    (www-bundle-files (eq path "index.debug")) (www-bundle-styles (eq path "index.debug")))
     (and html xml) (fail! "HTML/XML distribution collision")
     xml (str PATH_BUILD "/xml/" (slice 4 path) ".html")
     html (str PATH_BUILD "/html/" path ".html")
@@ -173,6 +199,8 @@ service www-run : run
 # Builds the standalone page and the JS bundle it references.
 www-bundle : @{PREP_ALL}, @(if WWW_BUNDLE [(joinpath WWW_DIST_PATH "index.html")] (fail! "enable bundle mode with --set WWW_BUNDLE=:true"))
 
+www-bundle-debug : @{PREP_ALL}, @(if WWW_BUNDLE_DEBUG [(joinpath WWW_DIST_PATH "index.debug.html")] (fail! "enable debug bundle mode with --set WWW_BUNDLE_DEBUG=:true"))
+
 # -----------------------------------------------------------------------------
 #
 # ARTIFACTS
@@ -181,18 +209,30 @@ www-bundle : @{PREP_ALL}, @(if WWW_BUNDLE [(joinpath WWW_DIST_PATH "index.html")
 
 # Artifact: tidied HTML
 # tidy exit 1 is a warning and is kept.
-@{PATH_BUILD}/html/{path:**}.html : @(str PATH_SRC "/html/" path ".html") @{SDK_SCRIPT_INPUTS}
+@{PATH_BUILD}/html/{path:**}.html : @(str PATH_SRC "/html/" path ".html") @{PATH_RUN}/.sdk/tidy-version.txt @{SDK_SCRIPT_INPUTS} @(std-command-configs) | @(std-tool-prep)
 	bash (std-sdk-file "src/sh/tidy.sh") (first outputs) $CMD $HTMLTIDY --custom-tags blocklevel -q (first inputs)
 
 # Artifact: transformed XML
 # Uses the stylesheet processing instruction in the document.
-@{PATH_BUILD}/xml/{path:**}.html : @(str PATH_SRC "/xml/" path ".xml") @{SOURCES_XSLT} @{SDK_SCRIPT_INPUTS}
+@{PATH_BUILD}/xml/{path:**}.html : @(str PATH_SRC "/xml/" path ".xml") @{PATH_RUN}/.sdk/xsltproc-version.txt @{SOURCES_XSLT} @{SDK_SCRIPT_INPUTS} @(std-command-configs) | @(std-tool-prep)
 	(std-prepare-output! (first outputs))
 	$...CMD $XSLTPROC (first inputs) > (first outputs)
 
 # Artifact: CSS compiled from JS
 # Evaluates a CSS-as-JS module. Requires @uicss.js on the bun path.
-@{PATH_BUILD}/css/{path:**}.css : @(str PATH_SRC "/css/" path ".js") @{SDK_SCRIPT_INPUTS}
+# Artifact: selected HTML Tidy version
+www-tidy-version-check : @(std-tool-prep)
+
+www-xsltproc-version-check : @(std-tool-prep)
+
+@{PATH_RUN}/.sdk/tidy-version.txt : www-tidy-version-check @(std-sdk-file "src/sh/tool-version.sh")
+	bash (std-sdk-file "src/sh/tool-version.sh") (first outputs) $CMD $HTMLTIDY -version
+
+# Artifact: selected xsltproc version
+@{PATH_RUN}/.sdk/xsltproc-version.txt : www-xsltproc-version-check @(std-sdk-file "src/sh/tool-version.sh")
+	bash (std-sdk-file "src/sh/tool-version.sh") (first outputs) $CMD $XSLTPROC --version
+
+@{PATH_BUILD}/css/{path:**}.css : @(str PATH_SRC "/css/" path ".js") @(std-bun-config-state) @(std-bun-version-state), @(std-bun-project-configs) @{SDK_SCRIPT_INPUTS} @(std-command-configs) | @(std-bun-prep)
 	(std-prepare-output! (first outputs))
 	$...CMD $BUN -e (str "import mod from " (json (abspath (first inputs))) "; import css from '@uicss.js'; console.log([...css(mod)].join('\\n'))") > (first outputs)
 
@@ -200,9 +240,9 @@ www-bundle : @{PREP_ALL}, @(if WWW_BUNDLE [(joinpath WWW_DIST_PATH "index.html")
 # Copies tidied HTML. XML output stays under build/xml to avoid a second producer
 # for the same dist/www path.
 @{WWW_DIST_PATH}/{path:**}.html : @(www-html-source path), @(std-mode-inputs (www-html-source path)) @{SDK_SCRIPT_INPUTS}
-	if (and WWW_BUNDLE (eq path "index"))
+	if (www-bundle-page? path)
 		(std-prepare-output! (first outputs))
-		sed -e "/<script type=\"importmap\">/,/<\\/script>/d" -e "/<script type=\"module\">/,/<\\/script>/d" -e (str "s|</head>|" (www-sed-replacement (www-bundle-script)) "\\n</head>|") (first inputs) > (first outputs)
+		sed -e "/<script type=\"importmap\">/,/<\\/script>/d" -e "/<script type=\"module\">/,/<\\/script>/d" -e (str "s|</head>|" (www-sed-replacement (www-bundle-tags (eq path "index.debug"))) "\\n</head>|") (first inputs) > (first outputs)
 	else
 		(std-prepare-output! (first outputs))
 		cp -L --preserve=mode -- (first inputs) (first outputs)

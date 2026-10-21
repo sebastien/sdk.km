@@ -1,0 +1,198 @@
+# Integrations
+
+Integration modules provide explicit command boundaries for external tools and
+services. Configure account identity and credentials in the project or the
+vendor's normal environment; the SDK does not ship credentials.
+
+## AWS
+
+AWS static shells use the vendor credential/profile chain, including inherited
+session tokens. SSO shells clear static credentials. `AWS_ENV` and `TF_ENV` accept
+explicit environment records; never pass credentials as command flags. Supply
+`AWS_CLI` on non-Linux hosts. `AWS_SHELL` is a typed argv override.
+
+`aws-install` prepares the configured CLI path. The default managed path is
+`PATH_RUN/bin/aws`, with the vendor tree in `PATH_RUN/share/aws-cli`. Managed
+installation supports Linux `x86_64` and `aarch64`, requires `curl`/`unzip` and
+the vendor's Linux runtime dependencies, and never uses `sudo`. Unsupported
+hosts/architectures fail before downloading. Installation paths must not contain
+whitespace (a vendor installer restriction); otherwise supply an installed
+`AWS_CLI` path. macOS managed installation remains deferred; an external CLI is
+supported without downloading a Linux package.
+
+The archive is cached under `PATH_RUN/tmp/awscliv2.zip`; repeated `aws-install`
+does not check for upstream releases. Use `kame aws-update` to explicitly fetch
+the latest unpinned archive and invoke the vendor installer with `--update`.
+External `AWS_CLI` overrides remain user-managed, so `aws-update` refuses them.
+Fresh downloads are staged and ZIP-tested before replacing the cached archive.
+Extraction uses a disposable directory cleaned on success/failure. Existing
+managed executable links can be updated; conflicting unmanaged CLI/completer
+paths are preserved. The resulting vendor links and `aws --version` are checked.
+
+Download/archive/extraction failures do not invoke the vendor installer. Once
+invoked, the vendor installer mutates its own tree: there is no transactional
+rollback or concurrent-update guarantee. ZIP validation is not signature
+verification, and releases are not pinned. Real vendor installation, runtime
+compatibility and archive integrity/authenticity remain unverified by the fake
+acceptance checks. No installation operation logs in or reads credentials.
+
+## Terraform
+
+Terraform selects the actual workspace, not only a directory. Workspace commands
+accept `workspace=staging`; names must be simple names, not paths. Operations
+synchronize regular files from `TF_SOURCE_PATH` into `TF_RUN_PATH/<workspace>`.
+`tf-clean` removes only manifest-owned copied sources, preserving state, providers
+and unrelated files.
+
+`TF_FLAGS` follow the subcommand; `TF_GLOBAL_FLAGS` precede it. `TF_VAR_FILES`
+are tracked project-relative paths passed as absolute paths in declared order.
+Source `.auto.tfvars` files are copied normally. `TF_BACKEND_FILES` are tracked
+project-relative files passed to `init` as absolute `-backend-config` paths, in
+order, followed by raw `TF_BACKEND_CONFIG` entries such as `bucket=...`. Later
+entries override earlier ones. Declare the backend in source configuration; the
+SDK does not generate it or provision a bucket/lock table.
+
+`TF_ENV` supplies explicit provider/profile/region/endpoint and `TF_VAR_*`
+environment values. There is no automatic AWS tenancy mapping or login. The SDK
+clears `TF_WORKSPACE` after command wrappers so inherited or mise-provided values
+cannot override `workspace=`.
+
+| Command | Behavior |
+| --- | --- |
+| `tf-init`, `tf-workspace` | Initialize, then select/create the workspace. |
+| `tf-reinit` | Initialize with `-reconfigure`, without migrating state. |
+| `tf-plan`, `tf-destroy-plan` | Plan normally or with `-destroy`. |
+| `tf-apply`, `tf-destroy` | Apply or destroy; no implicit approval. |
+| `tf-refresh` | `apply -refresh-only`, not the deprecated auto-approved refresh command. |
+| `tf-import` | Import explicit `address=` and `id=` operands. |
+| `tf-unlock` | Unlock `lock=`; `force=yes` is required under `NO_INTERACTIVE=1`. |
+| `tf-list`, `tf-output` | List state or print outputs; output accepts `format=json`. |
+| `tf-schema`, `tf-info` | Print provider schema JSON or CLI version; info needs no workspace/source. |
+| `tf-export` | Write private `outputs.json`/`outputs.sh`; `kind=schema` writes `providers.json`. |
+| `tf-fmt`, `tf-lint` | Format/check sources without selecting a workspace. |
+| `tf-shell` | Select the workspace, then start typed `TF_SHELL` argv there (default `["bash" "--noprofile"]`). |
+
+For import values containing spaces or rich quoting, use a typed record rather
+than named target arguments:
+
+```bash
+kame --set 'TF_IMPORT=[address: "example_object.item[\"key\"]" id: "id with spaces"]' tf-import workspace=staging
+```
+
+The shell receives the selected `TF_WORKSPACE` and project environment. Normal
+operations never retry initialization or login. Selection failures preserve the
+CLI status and suggest explicit initialization. `NO_INTERACTIVE=1` adds
+`-input=false` where supported, not `-auto-approve`. Deliberate state migration
+can be requested through `tf-init` flags; it is never automatic.
+
+Schema/JSON display tasks use normal task output, not a clean JSON-file API. Use
+explicit live-state exports for files (requires Python 3.10+):
+
+```bash
+kame tf-export workspace=staging
+kame tf-export workspace=staging kind=schema
+```
+
+Files live in `TF_RUN_PATH/<workspace>` and have mode `0600`. **`outputs.json`
+contains sensitive values in plaintext**, as Terraform's JSON command does; do
+not commit, log or publish it. `outputs.sh` omits outputs marked sensitive and
+contains quoted `export TF_OUTPUT_<name>=...` assignments. Strings are preserved;
+other values use compact JSON. Non-sensitive names must be ASCII shell identifiers
+and strings must be NUL-free; JSON numbers that cannot round-trip through Python's
+numeric representation are rejected rather than silently rounded. Invalid values
+fail the whole export. Values are
+never evaluated during generation. Source the file explicitly in Bash only when
+needed; sourcing it does not unset exports left by an older file.
+
+Exports select the workspace, capture only operation stdout, validate JSON, and
+stage privately before replacement. Producer/selection/validation failures leave
+previous files intact. Destination symlinks, hard links and nonregular files are
+rejected. Publication is atomic per file, not a transactional pair or a guarantee
+against concurrent edits/crashes. The explicit command replaces existing regular
+export files; it is never automatically run by apply or shell startup. The three
+export filenames are reserved at the copied workspace root and excluded from
+source synchronization and `tf-clean`. Old source manifests owning such names
+require manual review. Concurrent workspace coordination remains unimplemented.
+
+### Optional operation logs
+
+Logging is off by default. Set `TF_LOG_OPERATIONS=1` or typed
+`--set 'TF_LOG_OPERATIONS=:true'` to append workspace operations to
+`TF_RUN_PATH/<workspace>/.sdk-operations.log`. This requires POSIX Python 3.10+.
+The file is created/restricted to mode `0600`; symlinks, hard links and nonregular
+log destinations are rejected before invoking the CLI. Source synchronization and
+`tf-clean` preserve this reserved filename.
+
+The SDK records phase/status metadata and streams combined command stdout/stderr
+to the log and console, without recording argv or environment itself. **Vendor
+output is not redacted and may contain secrets.** Do not commit or publish logs;
+manage retention/size outside the SDK. Logging failures fail the task rather than
+accepting an unlogged success, and Terraform failures retain their actual status;
+there are no retries or implicit approvals.
+
+Initialization, workspace selection and copied-workspace operations are covered.
+`tf-shell` logs selection only, not commands later entered in the shell.
+`tf-info`, `tf-fmt` and `tf-lint` have no copied-workspace operation log.
+`tf-export` always bypasses operation logging, even when enabled, to avoid copying
+JSON export payloads into another file. Default-off operations preserve separate
+stdout/stderr; enabled operation logging merges them. Logging has no rotation,
+transactional snapshot, concurrent-writer or crash-recovery guarantee.
+
+## Cloudflare
+
+`CLOUDFLARE_WRANGLER` accepts an executable or argv list. Pages deployment builds
+`dist`, then refuses empty, symlinked or undeclared directory members. Login is
+explicit. The former `cloudflare-start-wrangler` command is now
+`cloudflare-dev`; starting a web service remains a separate operation.
+
+`CLOUDFLARE_PAGES_PATH` defaults to `WWW_DIST_PATH` when `www` is selected, so a
+custom web distribution root needs no second override. Without `www`, it defaults
+to `PATH_DIST/www` for a project-provided distribution. An explicit Pages path
+always wins and still undergoes the same declared-membership and bundle/style
+root validation.
+
+## Secrets
+
+`SECRETS_ENV` is a lazy typed record. A consumer uses `:env $SECRETS_ENV` after
+depending on `secrets-prep`. Set an executable-path `SECRETS_BIN`, or select
+`tools` for the managed binary. Producer output is the value plus exactly one
+framing LF; only that LF is removed. Environment values must be UTF-8 and
+NUL-free. Do not inspect or print this record.
+
+Optional `secrets-export` writes a private Bash-only `SECRETS_FILE`, consumed
+with `source` inside an explicit Bash process, not Kash. Remove it when finished.
+For the default path:
+
+```bash
+kame secrets-export
+bash -c 'set +x; trap "rm -f -- ./run/secrets.env" EXIT; source ./run/secrets.env; your-command'
+```
+
+Adapt the cleanup path if `SECRETS_FILE` is overridden.
+
+## OpenCode
+
+OpenCode prep checks `OPENCODE_BIN` but does not install it automatically. Run
+`opencode-install` explicitly, or set typed `OPENCODE_REQUIRE_CLI=:false` for
+assets-only setup. Dependency `docs/skills/*/SKILL.md` skills are selected by
+default; duplicate skill names fail. Existing unmanaged content is preserved.
+`OPENCODE_LINKS_FILE` records only links created by prep in this project.
+Deselection removes an owned link only if its exact target is unchanged;
+pre-existing or user-replaced paths are not adopted or deleted. Source relocation
+conflicts need manual review.
+
+The SDK's default config already includes `.opencode/rules/*` as instructions.
+A consumer-owned config must opt in itself, for example:
+
+```json
+{"instructions": [".opencode/rules/YOUR_RULE.md"]}
+```
+
+Prep never rewrites consumer configuration.
+
+## Managed config links
+
+Config links to the same source are reused and automatically expose updated
+source contents. Regular user files are preserved; a conflicting link fails.
+Moving a managed source requires reviewing/removing its old link explicitly, not
+silently adopting a different destination or deleting user content.
