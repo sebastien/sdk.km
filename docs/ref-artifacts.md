@@ -16,25 +16,25 @@ otherwise beneath `PATH_DIST`.
 `tsconfig.json` exists. `js-typecheck` runs only that conditional typecheck. Both
 invoke `bun x --package typescript tsc --noEmit`: `tsc` is the executable from
 the `typescript` package, not an unqualified package guess. They honor `CMD` and
-`BUN`, wait for selected preparation, and fail when the compiler fails. With no
+`JS_BIN`, wait for selected preparation, and fail when the compiler fails. With no
 config they skip TypeScript. Unlike standalone `sdk-typecheck`, module tasks retain
 Bun's normal package-resolution/install policy; they are not an offline or
 `--no-install` interface. Real compiler/package resolution remains unverified.
 
 ClojureScript compiles to declared `.mjs` outputs under `PATH_BUILD/lib/cljs`,
 preserving paths relative to `CLJS_SOURCE_PATH` (default `PATH_SRC/cljs`).
-`CLJS_BUILD_PATH` changes the output root. `CLJS_SOURCES` selects the module's
-source set and defaults to shared `SOURCES_CLJS`; an explicit module selection
-wins when both are configured. It accepts typed path lists or space-separated
-text, and an empty list is a valid no-op. Paths must be explicit `.cljs` files
-beneath the configured source root. Use typed lists for filenames with spaces.
+`CLJS_BUILD_PATH` changes the output root. `SOURCES_CLJS` is the source set.
+It accepts typed path lists or space-separated text, and an empty list is a
+valid no-op. Paths must be explicit `.cljs` files beneath the configured source
+root. Use typed lists for filenames with spaces.
 `CLJS_EXTENSION` accepts both legacy `.mjs`/`.js` and bare `mjs`/`js` spellings;
 one normalized suffix controls declarations and the compiler's extension flag.
 Empty, path-like or nonstring extensions fail before invoking a compiler.
-`CLJS_RUN` selects the Squint
+`CLJS_PACKAGE` selects the Squint
 package specification (default `squint-cljs`); the command is
-`bun x --package PACKAGE squint compile ...`. Squint reads conventional
-`./squint.edn`; arbitrary config-file selection is not exposed. `cljs-check`
+`bun x --package PACKAGE squint compile ...`. `CLJS_CONFIG` declares the tracked
+configuration file (default `./squint.edn`); Squint itself reads the project-root
+file, so arbitrary config-file selection is not exposed. `cljs-check`
 checks by requesting those artifacts. Raw JSX output is unsupported.
 
 `APPDEPLOY_SCRIPTS` selects script basenames (typed list or legacy text). Missing
@@ -68,7 +68,7 @@ declaration excludes a file from archives but does not delete its old copy.
 ## Web outputs
 
 Web settings include `WWW_BUILD_HTML`, `WWW_BUILD_XML`, `WWW_DIST_HTML` and
-`WWW_DIST_CSS`; unprefixed names remain compatibility defaults. Web distributions
+`WWW_DIST_CSS`. Web distributions
 include authored HTML/CSS, JS/TS modules, JSON, data, static files and compiled
 CSS. XML pages use `www/xml/`; compiled CSS uses `www/lib/css/compiled/`.
 Conflicting authored destinations fail rather than silently dropping a category.
@@ -90,6 +90,12 @@ Both bundle modes can be enabled together. With debug mode disabled, an authored
 `html/index.debug.html` remains ordinary tidied HTML, and debug bundle files are
 not published unless explicitly contributed. Old physical debug files are not
 deleted on deselection; Pages' exact-directory check will reject stale members.
+
+The legacy `WWW_DIST_MODE` (`js:module` / `js:bundle`) is retired: JS modules are
+always distributed, and bundle files join the distribution only through the two
+typed flags. `WWW_BUNDLE_UICSS` and `WWW_BUNDLE_CSS` become `WWW_BUNDLE_STYLES`;
+`WWW_BUNDLE_INDEX` / `WWW_BUNDLE_DEBUG_INDEX` become the flags plus
+`JS_BUNDLE_OUTPUT` / `JS_BUNDLE_DEBUG_OUTPUT`.
 
 Example for `PROJECT=demo` with `js` and `www`, where a bundle imports CSS and
 emits an external source map:

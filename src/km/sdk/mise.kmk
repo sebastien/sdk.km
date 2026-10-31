@@ -22,6 +22,8 @@ MISE_BIN ?= (joinpath PATH_RUN "bin/mise")
 # Directory symlinks are not traversed by default; inventory them explicitly if needed.
 (mise-config-dirs) = (concat (dirs ./mise ./.mise)
   (flatmap ([root] (dirs (joinpath root "mise"))) (dirs ./.config)))
+# Symbol: MISE_CONFIGS
+# Project-local mise config files. Empty disables managed exec.
 MISE_CONFIGS ?= (sorted (unique (concat
   (mise-config-files ./ "mise") (mise-config-files ./ ".mise") (wildcard "./.tool-versions")
   (flatmap ([root] (mise-config-files root "mise")) (dirs ./.config))
@@ -55,10 +57,6 @@ mise-prep : @{MISE_BIN} @{MISE_CONFIGS}
 mise-trust : @{MISE_BIN}
 	$MISE_BIN trust
 
-# Task: prep-mise
-# Compatibility alias; new commands follow module-action naming.
-prep-mise : mise-prep
-
 # -----------------------------------------------------------------------------
 #
 # ARTIFACTS
@@ -68,6 +66,6 @@ prep-mise : mise-prep
 # Artifact: mise binary
 # Explicit Bash boundary stages the upstream installer protocol before publication.
 @{PATH_RUN}/bin/mise : @(std-sdk-file "src/km/sdk/mise.kmk") @{SDK_SCRIPT_INPUTS}
-	bash (std-sdk-file "src/sh/install-mise.sh") (first outputs) $MISE_VERSION
+	bash (std-sdk-file "src/km/sdk/mise/install-mise.sh") (first outputs) $MISE_VERSION
 
 # EOF

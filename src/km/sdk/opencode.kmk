@@ -8,17 +8,30 @@
 # -----------------------------------------------------------------------------
 
 # Symbol: OPENCODE_SKILLS
-# Space-separated skill directory names under etc/opencode/skills.
+# Skill directory names resolved against OPENCODE_SKILL_ROOTS. Defaults to
+# dependency-provided skills; add SDK skill names such as "review-ts" explicitly.
 OPENCODE_SKILLS ?= (sorted (unique (map ([path] (basename (dirname path))) (wildcard (str PATH_DEPS "/*/docs/skills/*/SKILL.md")))))
 
 # Symbol: OPENCODE_AGENTS
 # Space-separated agent names, without the .md suffix.
 OPENCODE_AGENTS ?= ""
+# Symbol: OPENCODE_RULES
+# Rule file names to link.
 OPENCODE_RULES ?= []
+# Symbol: OPENCODE_ASSETS_PATH
+# SDK OpenCode asset root.
 OPENCODE_ASSETS_PATH ?= (std-sdk-file "etc/opencode")
+# Symbol: OPENCODE_SKILL_ROOTS
+# Directories scanned for skills.
 OPENCODE_SKILL_ROOTS ?= (concat [(joinpath OPENCODE_ASSETS_PATH "skills")] (wildcard (str PATH_DEPS "/*/docs/skills")))
+# Symbol: OPENCODE_BIN
+# OpenCode executable.
 OPENCODE_BIN ?= "opencode"
+# Symbol: OPENCODE_REQUIRE_CLI
+# Fail prep when the CLI is missing. Typed boolean.
 OPENCODE_REQUIRE_CLI ?= :true
+# Symbol: OPENCODE_LINKS_FILE
+# Private record of links this prep created.
 OPENCODE_LINKS_FILE ?= (joinpath PATH_RUN "opencode-links.tsv")
 
 PREP_ALL += ["opencode-prep"]
@@ -64,7 +77,7 @@ HELP += [[name: "opencode-install" kind: "task" summary: "Install the OpenCode C
 # Links selected skills and agents into .opencode and .agents.
 opencode-prep : @{SDK_SCRIPT_INPUTS} @(if OPENCODE_REQUIRE_CLI ["opencode-check"] []) @(if (sdk-module? "github") ["github-prep"] []) @(if (and (sdk-module? "tools") (or (exists? ./.gitdeps) (exists? ./.jjdeps))) ["tools-gitdeps"] [])
 	links = (concat (flatmap opencode-skill-links (sdk-list OPENCODE_SKILLS)) (flatmap opencode-agent-links (sdk-list OPENCODE_AGENTS)) (flatmap opencode-rule-links (sdk-list OPENCODE_RULES)))
-	bash (std-sdk-file "src/sh/reconcile-links.sh") $OPENCODE_LINKS_FILE $links
+	bash (std-sdk-file "src/km/sdk/opencode/reconcile-links.sh") $OPENCODE_LINKS_FILE $links
 
 # Task: opencode-check
 # Fails when the CLI is missing.

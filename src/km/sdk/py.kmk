@@ -7,23 +7,31 @@
 #
 # -----------------------------------------------------------------------------
 
-# Symbol: PYTHON_VERSION
+# Symbol: PY_VERSION
 # Interpreter requested from uv for environment creation, checks and tests.
-PYTHON_VERSION ?= "3.14"
-PYTHON ?= "python"
+PY_VERSION ?= "3.14"
+# Symbol: PY_BIN
+# Project interpreter name passed to uv.
+PY_BIN ?= "python"
+# Symbol: USE_PYTHON
+# Requirement strings installed into .venv.
 USE_PYTHON ?= []
 # Authored ownership helper uses system Python, not the project's managed interpreter.
-PY_DIST_PYTHON ?= "python3"
+# Symbol: PY_DIST_BIN
+# System interpreter for the ownership helper. Requires 3.11+.
+PY_DIST_BIN ?= "python3"
 # Persistent project-private receipts, independent of transient PATH_RUN overrides.
+# Symbol: PY_DIST_OWNERSHIP
+# Receipt directory for Python distribution copies.
 PY_DIST_OWNERSHIP ?= ./.sdk/py-dist
 
-# Symbol: UV
+# Symbol: PY_UV_BIN
 # uv executable. The mise prefix is CMD.
-UV ?= "uv"
+PY_UV_BIN ?= "uv"
 
-# Symbol: BANDIT_OPTS
+# Symbol: PY_BANDIT_OPTS
 # Extra bandit arguments. An empty list adds none.
-BANDIT_OPTS ?= []
+PY_BANDIT_OPTS ?= []
 
 # Symbol: PY_DIST
 # Distribution copies of project Python sources and dependency package files.
@@ -141,46 +149,46 @@ HELP += [[name: "py-dist-prune" kind: "task" summary: "Remove recorded unchanged
 # -----------------------------------------------------------------------------
 
 # Explicit deletion boundary. Current manifest members are protected, not rebuilt.
-py-dist-prune : @{PREP_ALL}, @(std-sdk-file "src/sh/py-dist.py")
-	$PY_DIST_PYTHON (std-sdk-file "src/sh/py-dist.py") prune $PATH_DIST (py-ownership-dir) $PY_DIST
+py-dist-prune : @{PREP_ALL}, @(std-sdk-file "src/km/sdk/py/py-dist.py")
+	$PY_DIST_BIN (std-sdk-file "src/km/sdk/py/py-dist.py") prune $PATH_DIST (py-ownership-dir) $PY_DIST
 
 # Task: py-check
 # Lints Python sources with ruff. No-op when there are none.
 py-check : @{PREP_ALL}, @{SOURCES_PY}
 	if (gt (count SOURCES_PY) 0)
-		$...CMD $UV run --python $PYTHON_VERSION ruff check $SOURCES_PY
+		$...CMD $PY_UV_BIN run --python $PY_VERSION ruff check $SOURCES_PY
 
 # Task: py-typecheck
 # Typechecks with ty. The Make recipe called this a lint; it is a typecheck.
 py-typecheck : @{PREP_ALL}, @{SOURCES_PY}
 	if (gt (count SOURCES_PY) 0)
-		$...CMD $UV run --python $PYTHON_VERSION ty check $SOURCES_PY
+		$...CMD $PY_UV_BIN run --python $PY_VERSION ty check $SOURCES_PY
 
 # Task: py-fmt
 # Fixes lint and formats. Make defined `uv fmt` but py-fmt never called it.
 py-fmt : @{PREP_ALL}, @{SOURCES_PY}
 	if (gt (count SOURCES_PY) 0)
-		$...CMD $UV run --python $PYTHON_VERSION ruff check --fix $SOURCES_PY
-		$...CMD $UV fmt $SOURCES_PY
+		$...CMD $PY_UV_BIN run --python $PY_VERSION ruff check --fix $SOURCES_PY
+		$...CMD $PY_UV_BIN fmt $SOURCES_PY
 
 # Task: py-audit
 # Security audit with bandit.
 py-audit : @{PREP_ALL}, @{SOURCES_PY}
 	if (gt (count SOURCES_PY) 0)
-		$...CMD $UV run --python $PYTHON_VERSION bandit -r $SOURCES_PY $BANDIT_OPTS
+		$...CMD $PY_UV_BIN run --python $PY_VERSION bandit -r $SOURCES_PY $PY_BANDIT_OPTS
 
 # Task: py-test
 # Runs pytest on TESTS_PY.
 py-test : @{PREP_ALL}, @{TESTS_PY}
 	if (gt (count TESTS_PY) 0)
-		$...CMD $UV run --python $PYTHON_VERSION --with pytest $PYTHON -m pytest $TESTS_PY
+		$...CMD $PY_UV_BIN run --python $PY_VERSION --with pytest $PY_BIN -m pytest $TESTS_PY
 
 # Explicit package requirements, e.g. ["requests==2.32.3" "rich>=13"].
 py-prep : @(if (= (sdk-list USE_PYTHON) []) [] (std-tool-prep))
 	if (not (= (sdk-list USE_PYTHON) []))
 		(std-prepare-output! ./.venv/.sdk-venv-check)
-		$...CMD $UV venv --allow-existing --python $PYTHON_VERSION ./.venv
-		$...CMD $UV pip install --python ./.venv (sdk-list USE_PYTHON)
+		$...CMD $PY_UV_BIN venv --allow-existing --python $PY_VERSION ./.venv
+		$...CMD $PY_UV_BIN pip install --python ./.venv (sdk-list USE_PYTHON)
 
 # Task: py-info
 # Prints the resolved Python source list.
@@ -199,7 +207,7 @@ py-dist-deps : @{PREP_ALL}, @{PY_DEPS_DIST}
 
 # Artifact: python distribution copy
 # Copies one project source or dependency package file into dist/lib/py.
-@{PATH_DIST}/lib/py/{path:**} : @(py-dist-source path), @(std-mode-inputs (py-dist-source path)) @{SDK_SCRIPT_INPUTS} @(std-sdk-file "src/sh/py-dist.py")
-	$PY_DIST_PYTHON (std-sdk-file "src/sh/py-dist.py") copy $PATH_DIST (py-ownership-dir) (first inputs) (first outputs)
+@{PATH_DIST}/lib/py/{path:**} : @(py-dist-source path), @(std-mode-inputs (py-dist-source path)) @{SDK_SCRIPT_INPUTS} @(std-sdk-file "src/km/sdk/py/py-dist.py")
+	$PY_DIST_BIN (std-sdk-file "src/km/sdk/py/py-dist.py") copy $PATH_DIST (py-ownership-dir) (first inputs) (first outputs)
 
 # EOF

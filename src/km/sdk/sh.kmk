@@ -7,32 +7,30 @@
 #
 # -----------------------------------------------------------------------------
 
-# Symbol: SHFMT
+# Symbol: SH_FMT_BIN
 # shfmt executable. The mise prefix is CMD.
-SHFMT ?= "shfmt"
+SH_FMT_BIN ?= "shfmt"
 
-# Symbol: SHELLCHECK
+# Symbol: SH_CHECK_BIN
 # shellcheck executable. The mise prefix is CMD.
-SHELLCHECK ?= "shellcheck"
+SH_CHECK_BIN ?= "shellcheck"
 
-# Symbol: SHFMT_OPTS
+# Symbol: SH_FMT_OPTS
 # shfmt flags. -w writes the formatted source.
-SHFMT_OPTS ?= ["-w" "-s" "-i" "2"]
+SH_FMT_OPTS ?= ["-w" "-s" "-i" "2"]
 
-# Symbol: SHELLCHECK_OPTS
+# Symbol: SH_CHECK_OPTS
 # Extra shellcheck flags.
-SHELLCHECK_OPTS ?= []
+SH_CHECK_OPTS ?= []
 
 # Symbol: SH_AUDIT_SOURCES
-# Shell sources and shell tests.
-SH_SOURCES ?= SOURCES_SH
-SH_AUDIT_SOURCES ?= (concat SH_SOURCES TESTS_SH)
+# Shell sources and shell tests. Set SOURCES_SH to change the source half.
+SH_AUDIT_SOURCES ?= (concat SOURCES_SH TESTS_SH)
 
-CHECK_ALL += ["sh-check"]
+CHECK_ALL += ["sh-audit"]
 FMT_ALL += ["sh-fmt"]
 AUDIT_ALL += ["sh-audit"]
 
-HELP += [[name: "sh-check" kind: "task" summary: "Audit shell sources"]]
 HELP += [[name: "sh-audit" kind: "task" summary: "Run shellcheck"]]
 HELP += [[name: "sh-fmt" kind: "task" summary: "Format shell with shfmt"]]
 HELP += [[name: "sh-test" kind: "task" summary: "Run selected shell tests"]]
@@ -43,21 +41,17 @@ HELP += [[name: "sh-test" kind: "task" summary: "Run selected shell tests"]]
 #
 # -----------------------------------------------------------------------------
 
-# Task: sh-check
-# Alias of sh-audit. Make's sh-check did not lint beyond the audit.
-sh-check : sh-audit
-
 # Task: sh-audit
 # Runs shellcheck when there are shell sources or tests.
 sh-audit : @{PREP_ALL}, @{SH_AUDIT_SOURCES}
 	if (gt (count SH_AUDIT_SOURCES) 0)
-		$...CMD $SHELLCHECK $SHELLCHECK_OPTS $SH_AUDIT_SOURCES
+		$...CMD $SH_CHECK_BIN $SH_CHECK_OPTS $SH_AUDIT_SOURCES
 
 # Task: sh-fmt
 # Rewrites shell sources with shfmt.
 sh-fmt : @{PREP_ALL}, @{SH_AUDIT_SOURCES}
 	if (gt (count SH_AUDIT_SOURCES) 0)
-		$...CMD $SHFMT $SHFMT_OPTS $SH_AUDIT_SOURCES
+		$...CMD $SH_FMT_BIN $SH_FMT_OPTS $SH_AUDIT_SOURCES
 
 # Task: sh-test
 # Runs shell tests. Make ran these inside the std test recipe.

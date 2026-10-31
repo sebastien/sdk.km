@@ -7,7 +7,7 @@ shift 3
 [[ "$count" =~ ^[1-9][0-9]*$ && "$count" -lt "$#" ]] || { printf 'SDK bundle: expected outputs and command argv\n' >&2; exit 1; }
 outputs=("${@:1:count}")
 shift "$count"
-prepare=$(dirname -- "$0")/prepare-output.sh
+prepare=$(dirname -- "$0")/../std/prepare-output.sh
 primary=${outputs[0]}
 base=$(dirname -- "$(realpath -ms -- "$primary")")
 dist=$(realpath -ms -- "$dist")

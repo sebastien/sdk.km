@@ -3,9 +3,9 @@
 These are public deliverables, independently of the module graph. Helpers marked
 available below ship in the SDK's `bin/`; prep does not install them globally or
 copy them into a consumer's `bin/`. Others remain deferred and **none is silently
-retired**. A source review
-found no helper-name references in the old repository's Markdown documentation;
-that is not evidence that external consumers do not use them.
+retired**. The old repository's Markdown was searched for helper names, then the
+old `src/sh` consumers were traced; neither found a shipped-library use, which is
+not evidence that external consumers do not use them.
 
 | Deliverable in sdk.mk | Disposition / required migration work |
 | --- | --- |
@@ -22,9 +22,22 @@ that is not evidence that external consumers do not use them.
 | `src/sh/install.sh` | Deferred installer/support API review; not invoked as a hidden compatibility fallback. |
 
 The installed `etc/` inventory was compared using
-`diff -qr ../sdk.mk/etc etc`: all current editor/tool defaults, agents and skills
-are byte-identical. Selection is explicit; no recursive copy of arbitrary SDK data
-is performed. There is no runtime lookup into a sibling sdk.mk checkout.
+`diff -qr ../sdk.mk/etc etc`. Editor/tool defaults, agents and the other skills
+remain identical; `etc/opencode/skills/review-sh/SKILL.md` was updated to stop
+documenting the absent `lib.sh` loader and to use `NO_COLOR`. Selection is
+explicit; no recursive copy of arbitrary SDK data is performed. There is no
+runtime lookup into a sibling sdk.mk checkout.
+
+### Old `src/sh` libraries
+
+The `src/sh` tree was surveyed for documented consumer usage. References found:
+`bin/sdk-symbols.sh` (rewritten as a standalone entry point), `std/rules.mk`
+(`std.prompt.sh` as a Bash `--rcfile`), `tf/rules.mk` (adding `src/sh` to `PATH`),
+`AGENTS.md` and the `review-sh` skill. None ships a library to consumers, and the
+new SDK neither loads nor installs these files. They remain deferred public
+deliverables: a consumer that used them must retain the old files and their
+dependencies, as no equivalent is provided. No helper was retired for lack of a
+graph reference.
 
 Consumers needing a deferred helper should retain an explicitly installed legacy
 helper **and all its dependencies**, or contribute a reviewed adaptation with

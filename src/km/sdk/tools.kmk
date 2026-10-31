@@ -13,6 +13,8 @@
 # Symbol: TOOLS_WHITELIST
 # Package-manager names for tool-install.
 TOOLS_WHITELIST ?= (std-sdk-file "src/km/sdk/tools/whitelist.lst")
+# Symbol: TOOLS_MANAGER
+# Package manager: auto, brew, deb, or rpm.
 TOOLS_MANAGER ?= "auto"
 
 # Symbol: TOOL_LITTLESECRETS_COMMIT
@@ -28,8 +30,12 @@ TOOL_MULTIPLEX_COMMIT ?= "e20c6182233b37c43d1bb00791a914faed13a06c"
 TOOL_GITDEPS_COMMIT ?= "fe25f00641507c945bbf9bd63696a1f847d2416e"
 
 # Supplied executables must implement checkout --missing; never use a legacy fallback.
+# Symbol: GITDEPS_BIN
+# git-deps executable. Must support checkout --missing.
 GITDEPS_BIN ?= (joinpath PATH_RUN "bin/git-deps")
 # Prefer the Git manifest when both exist; select .jjdeps explicitly to override.
+# Symbol: GITDEPS_FILE
+# Manifest path. Empty disables checkout.
 GITDEPS_FILE ?= (if (exists? ./.gitdeps) ./.gitdeps (exists? ./.jjdeps) ./.jjdeps "")
 
 PREP_ALL += ["tools-prep"]
@@ -56,16 +62,16 @@ HELP += [[name: "tool-install" kind: "task" summary: "Install a whitelist or ven
 # Omitted manager uses TOOLS_MANAGER; explicit manager=auto still detects the host.
 tool-install {name} {manager=default} : @(if (has? name ["littlesecrets" "multiplex" "git-deps"]) [(if (eq name "git-deps") GITDEPS_BIN (joinpath PATH_RUN "bin" name))] [])
 	if (not (has? name ["littlesecrets" "multiplex" "git-deps"]))
-		bash (std-sdk-file "src/sh/tool-install.sh") $TOOLS_WHITELIST $PATH_RUN (if (eq manager "default") TOOLS_MANAGER manager) $name
+		bash (std-sdk-file "src/km/sdk/tools/tool-install.sh") $TOOLS_WHITELIST $PATH_RUN (if (eq manager "default") TOOLS_MANAGER manager) $name
 
 tools-prep : @(map ([name] (if (eq name "git-deps") GITDEPS_BIN (joinpath PATH_RUN "bin" name))) (filter ([name] (has? name ["littlesecrets" "multiplex" "git-deps"])) (sdk-list USE_TOOLS))), tools-prep-packages, @(if (blank? GITDEPS_FILE) [] ["tools-gitdeps"])
 
-tools-prep-packages : @{TOOLS_WHITELIST} @(std-sdk-file "src/sh/tool-install.sh")
-	(map ([name] (run! "bash" (std-sdk-file "src/sh/tool-install.sh") TOOLS_WHITELIST PATH_RUN TOOLS_MANAGER name)) (filter-out ([name] (has? name ["littlesecrets" "multiplex" "git-deps" "mise"])) (sdk-list USE_TOOLS)))
+tools-prep-packages : @{TOOLS_WHITELIST} @(std-sdk-file "src/km/sdk/tools/tool-install.sh")
+	(map ([name] (run! "bash" (std-sdk-file "src/km/sdk/tools/tool-install.sh") TOOLS_WHITELIST PATH_RUN TOOLS_MANAGER name)) (filter-out ([name] (has? name ["littlesecrets" "multiplex" "git-deps" "mise"])) (sdk-list USE_TOOLS)))
 
 # Require the missing-only protocol. Never fall back to switching user checkouts.
-tools-gitdeps : @{GITDEPS_BIN} @(if (blank? GITDEPS_FILE) [] [GITDEPS_FILE]) @(std-sdk-file "src/sh/gitdeps-prep.sh")
-	bash (std-sdk-file "src/sh/gitdeps-prep.sh") $GITDEPS_BIN $GITDEPS_FILE
+tools-gitdeps : @{GITDEPS_BIN} @(if (blank? GITDEPS_FILE) [] [GITDEPS_FILE]) @(std-sdk-file "src/km/sdk/tools/gitdeps-prep.sh")
+	bash (std-sdk-file "src/km/sdk/tools/gitdeps-prep.sh") $GITDEPS_BIN $GITDEPS_FILE
 
 # -----------------------------------------------------------------------------
 #
@@ -76,16 +82,16 @@ tools-gitdeps : @{GITDEPS_BIN} @(if (blank? GITDEPS_FILE) [] [GITDEPS_FILE]) @(s
 # Artifact: littlesecrets
 # Downloads the pinned littlesecrets script.
 @{PATH_RUN}/bin/littlesecrets : @(std-sdk-file "src/km/sdk/tools.kmk") @{SDK_SCRIPT_INPUTS}
-	bash (std-sdk-file "src/sh/download-tool.sh") (first outputs) (tools-url "littletoolkit/littlesecrets" "src/sh/littlesecrets.sh" TOOL_LITTLESECRETS_COMMIT)
+	bash (std-sdk-file "src/km/sdk/tools/download-tool.sh") (first outputs) (tools-url "littletoolkit/littlesecrets" "src/sh/littlesecrets.sh" TOOL_LITTLESECRETS_COMMIT)
 
 # Artifact: multiplex
 # Downloads the pinned multiplex script.
 @{PATH_RUN}/bin/multiplex : @(std-sdk-file "src/km/sdk/tools.kmk") @{SDK_SCRIPT_INPUTS}
-	bash (std-sdk-file "src/sh/download-tool.sh") (first outputs) (tools-url "sebastien/multiplex" "src/py/multiplex.py" TOOL_MULTIPLEX_COMMIT)
+	bash (std-sdk-file "src/km/sdk/tools/download-tool.sh") (first outputs) (tools-url "sebastien/multiplex" "src/py/multiplex.py" TOOL_MULTIPLEX_COMMIT)
 
 # Artifact: git-deps
 # Downloads the pinned git-deps script.
 @{PATH_RUN}/bin/git-deps : @(std-sdk-file "src/km/sdk/tools.kmk") @{SDK_SCRIPT_INPUTS}
-	bash (std-sdk-file "src/sh/download-tool.sh") (first outputs) (tools-url "sebastien/git-deps" "src/sh/git-deps.sh" TOOL_GITDEPS_COMMIT)
+	bash (std-sdk-file "src/km/sdk/tools/download-tool.sh") (first outputs) (tools-url "sebastien/git-deps" "src/sh/git-deps.sh" TOOL_GITDEPS_COMMIT)
 
 # EOF

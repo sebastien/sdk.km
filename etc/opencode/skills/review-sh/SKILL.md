@@ -11,8 +11,8 @@ Review and update shell script documentation, ensuring clarity, consistency, and
 - Section delimiters with separator lines (`# -----------------------------------------------------------------------------`)
 - Function documentation using `function name { }` syntax
 - Variable documentation with inline comments
-- Proper color/logging library usage
-- Library loading patterns for modular scripts
+- Color/logging conventions that keep `NO_COLOR` and stderr behavior explicit
+- Dependency declarations for anything the script sources
 - Proper EOF marker at file end
 
 ## When to use me
@@ -88,9 +88,9 @@ function another_function {
 - **Functions**: Use `function name { }` syntax (not `name() { }`), document with `# Function: name ARGS…`
 - **Parameters**: Document function parameters inline or with bullet points using `- param:`
 - **Local variables**: Use `local` keyword within functions
-- **Library loading**: Use `sdk_lib_load module_name` pattern for modular scripts
-- **Color support**: Respect `NOCOLOR` environment variable, export color variables
-- **Logging**: Use `log_action`, `log_message`, `log_error`, etc. from lib-log
+- **Library loading**: `source` only files shipped beside the script or installed explicitly; state the requirement in the header. The SDK ships no `lib.sh` and no `sdk_lib_load` helper, so a standalone script inlines what it needs.
+- **Color support**: Respect `NO_COLOR` and export color variables
+- **Logging**: Log to stderr through small local functions such as `log_action` and `log_error`
 - **EOF marker**: Files end with explicit `# EOF` comment
 
 ### Examples
@@ -107,7 +107,7 @@ function another_function {
 # File: Color definitions
 # Provides ANSI color codes for terminal output
 
-if [ -z "${NOCOLOR:-}" ]; then
+if [ -z "${NO_COLOR:-}" ]; then
 	RED="$(tput setaf 124)"
 	GREEN="$(tput setaf 34)"
 	BOLD="$(tput bold)"
@@ -164,19 +164,16 @@ function ensure_dir {
 
 ### Library Usage
 
-For modular scripts using the SDK library system:
+The SDK does not ship a shell library. Keep a script self-contained, or source a
+file that is installed beside it and name that requirement in the header:
 
 ```bash
 #!/usr/bin/env bash
 
-# Load library modules
+# Requires lib-log.sh beside this script, installed explicitly.
 SDK_LIB_PATH="$(cd "$(dirname "${BASH_SOURCE[0]}")" &>/dev/null && pwd)"
-source "$SDK_LIB_PATH/lib.sh"
+source "$SDK_LIB_PATH/lib-log.sh"
 
-# Load required modules
-sdk_lib_load colors log
-
-# Now use loaded functions
 log_action "Starting script"
 log_error "Something went wrong"
 

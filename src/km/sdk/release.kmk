@@ -25,6 +25,8 @@ RELEASE_REVISION ?= ""
 RELEASE_REMOTE ?= "origin"
 
 # Project tasks that synchronize additional version-bearing files. No shell text.
+# Symbol: RELEASE_VERSION_TASKS
+# Extra tasks run after version files are rewritten.
 RELEASE_VERSION_TASKS ?= []
 
 HELP +=
@@ -168,7 +170,7 @@ release-sync-version : release-write-version, @{RELEASE_VERSION_TASKS}
 # Task: release
 # Tags exactly the revision validated by ordered check/test/dist gates.
 # No nested Kame invocation: configuration and environment stay in this graph.
-release : release-preflight, check, test, dist, @(std-sdk-file "src/sh/require-dist-files.sh")
+release : release-preflight, check, test, dist, @(std-sdk-file "src/km/sdk/std/require-dist-files.sh")
 	version = (release-validate)
 	(std-require-dist-files! RELEASE_DEPLOY_FILES)
 	tag = (str "v" version)
@@ -179,7 +181,7 @@ release : release-preflight, check, test, dist, @(std-sdk-file "src/sh/require-d
 
 # Task: release-deploy
 # Direct deployment uses the same gates, without creating or pushing a tag.
-release-deploy : release-preflight, check, test, dist, @(std-sdk-file "src/sh/require-dist-files.sh")
+release-deploy : release-preflight, check, test, dist, @(std-sdk-file "src/km/sdk/std/require-dist-files.sh")
 	(release-validate)
 	(std-require-dist-files! RELEASE_DEPLOY_FILES)
 	files = (map release-rsync-path RELEASE_DEPLOY_FILES)

@@ -393,12 +393,12 @@ kame --set 'SDK_MODULES=["py"]' DIST_FORMATS=gz COMPRESS_GZ_LEVEL=1 REVISION=fix
 archive=./out/dist/packages/sample-fixture.tar.gz
 [[ -s "$archive" ]]
 before=$(sha256sum "$archive")
-if bash "$sdk/src/sh/archive.sh" ./out/dist "$archive" gz 1 > "$work/archive-empty.log" 2>&1; then exit 1; fi
+if bash "$sdk/src/km/sdk/std/archive.sh" ./out/dist "$archive" gz 1 > "$work/archive-empty.log" 2>&1; then exit 1; fi
 [[ $(sha256sum "$archive") == "$before" ]]
 mkdir "$work/failing-compressor"
 printf '#!/bin/sh\nprintf partial\nexit 42\n' > "$work/failing-compressor/gzip"
 chmod +x "$work/failing-compressor/gzip"
-if PATH="$work/failing-compressor:$PATH" bash "$sdk/src/sh/archive.sh" ./out/dist "$archive" gz 1 lib/py/project/__init__.py > "$work/archive-failure.log" 2>&1; then exit 1; fi
+if PATH="$work/failing-compressor:$PATH" bash "$sdk/src/km/sdk/std/archive.sh" ./out/dist "$archive" gz 1 lib/py/project/__init__.py > "$work/archive-failure.log" 2>&1; then exit 1; fi
 [[ $(sha256sum "$archive") == "$before" ]]
 [[ -z $(find out/dist/packages -name 'sample-fixture.tar.gz.*' -print -quit) ]]
 
@@ -456,7 +456,7 @@ SH
   kame ./out/dist/archive/archive.tar.gz ./out/dist/archive/archive.tar.bz2 ./out/dist/archive/archive.tar.xz > "$work/archive-tool-version-first.log" 2>&1 || { cat "$work/archive-tool-version-first.log"; exit 1; }
   [[ $(grep -c '^tar$' "$FAKE_ARCHIVE_LOG") == 3 && $(grep -c '^gzip$' "$FAKE_ARCHIVE_LOG") == 1 && $(grep -c '^bzip2$' "$FAKE_ARCHIVE_LOG") == 1 && $(grep -c '^xz$' "$FAKE_ARCHIVE_LOG") == 1 ]]
   [[ $(head -n 1 out/run/.sdk/bzip2-version.txt) == 'bzip2 fixture-v1' ]]
-  if bash ./sdk/src/sh/tool-version.sh ./out/run/.sdk/empty-version.txt true > "$work/archive-empty-version.log" 2>&1; then exit 1; fi
+  if bash ./sdk/src/km/sdk/std/tool-version.sh ./out/run/.sdk/empty-version.txt true > "$work/archive-empty-version.log" 2>&1; then exit 1; fi
   [[ ! -e out/run/.sdk/empty-version.txt && -z $(find out/run/.sdk -name 'empty-version.txt.*' -print -quit) ]]
   kame ./out/dist/archive/archive.tar.gz ./out/dist/archive/archive.tar.bz2 ./out/dist/archive/archive.tar.xz > "$work/archive-tool-version-repeat.log" 2>&1 || { cat "$work/archive-tool-version-repeat.log"; exit 1; }
   [[ $(wc -l < "$FAKE_ARCHIVE_LOG") == 6 ]]
@@ -469,11 +469,11 @@ SH
 )
 
 ln -s lib/py/project/__init__.py out/dist/rejected-link
-if sh "$sdk/src/sh/require-dist-files.sh" ./out/dist rejected-link > "$work/archive-symlink.log" 2>&1; then exit 1; fi
+if sh "$sdk/src/km/sdk/std/require-dist-files.sh" ./out/dist rejected-link > "$work/archive-symlink.log" 2>&1; then exit 1; fi
 mkdir "$work/publish-external"
 printf 'external\n' > "$work/publish-external/data"
 ln -s "$work/publish-external" out/dist/rejected-parent
-if sh "$sdk/src/sh/require-dist-files.sh" ./out/dist rejected-parent/data > "$work/archive-parent-link.log" 2>&1; then exit 1; fi
+if sh "$sdk/src/km/sdk/std/require-dist-files.sh" ./out/dist rejected-parent/data > "$work/archive-parent-link.log" 2>&1; then exit 1; fi
 
 # Python inventories dereference file/directory links without retaining checkout links.
 (
@@ -704,19 +704,19 @@ grep -q -- '-rwxr-x--- 0/0.* second.sh$' "$work/archive-updated-modes"
 kame --set 'SDK_MODULES=["py" "appdeploy"]' --set 'APPDEPLOY_SCRIPTS=[]' dist-archive > "$work/appdeploy-removed.log" 2>&1 || { cat "$work/appdeploy-removed.log"; exit 1; }
 if tar -tzf out/dist/archive/sample.tar.gz | grep -q '^second.sh$'; then exit 1; fi
 printf 'owned\n' > user-config
-bash "$sdk/src/sh/link-config.sh" "$sdk/etc/_editorconfig" user-config
+bash "$sdk/src/km/sdk/std/link-config.sh" "$sdk/etc/_editorconfig" user-config
 [[ $(cat user-config) == owned ]]
 printf 'original\n' > config-source
-bash "$sdk/src/sh/link-config.sh" ./config-source managed-config
+bash "$sdk/src/km/sdk/std/link-config.sh" ./config-source managed-config
 printf 'refreshed\n' > config-source
-bash "$sdk/src/sh/link-config.sh" ./config-source managed-config
+bash "$sdk/src/km/sdk/std/link-config.sh" ./config-source managed-config
 [[ $(cat managed-config) == refreshed ]]
-if bash "$sdk/src/sh/link-config.sh" "$sdk/etc/_editorconfig" managed-config 2>/dev/null; then exit 1; fi
+if bash "$sdk/src/km/sdk/std/link-config.sh" "$sdk/etc/_editorconfig" managed-config 2>/dev/null; then exit 1; fi
 [[ $(cat managed-config) == refreshed ]]
 mkdir outside
 ln -s outside linked
-if bash "$sdk/src/sh/link-config.sh" "$sdk/etc/_editorconfig" linked/config 2>/dev/null; then exit 1; fi
-if SECRETS_TEST=data bash "$sdk/src/sh/export-env.sh" linked/secret SECRETS_TEST 2>/dev/null; then exit 1; fi
+if bash "$sdk/src/km/sdk/std/link-config.sh" "$sdk/etc/_editorconfig" linked/config 2>/dev/null; then exit 1; fi
+if SECRETS_TEST=data bash "$sdk/src/km/sdk/secrets/export-env.sh" linked/secret SECRETS_TEST 2>/dev/null; then exit 1; fi
 TIDY_STATUS=1 kame build > "$work/tidy-warning.log" 2>&1 || { cat "$work/tidy-warning.log"; exit 1; }
 if TIDY_STATUS=2 kame build > "$work/tidy-fatal.log" 2>&1; then printf 'Fatal Tidy status accepted\n'; exit 1; fi
 
@@ -745,29 +745,29 @@ fixture-shell-prep :
 KM
 printf '#!/usr/bin/env bash\n: > shell-prepared\n' > prepare-shell.sh
 : > "$FAKE_LOG"
-REQUIRE_PREP_MARKER=$PWD/shell-prepared kame --set 'SDK_MODULES=["sh"]' --set 'PREP_ALL=["fixture-shell-prep"]' --set 'TESTS_SH=[]' SHELLCHECK=custom-shellcheck --set 'SHELLCHECK_OPTS=["--severity=warning" "--exclude=SC1091"]' sh-check > "$work/sh-source.log" 2>&1 || { cat "$work/sh-source.log"; exit 1; }
+REQUIRE_PREP_MARKER=$PWD/shell-prepared kame --set 'SDK_MODULES=["sh"]' --set 'PREP_ALL=["fixture-shell-prep"]' --set 'TESTS_SH=[]' SH_CHECK_BIN=custom-shellcheck --set 'SH_CHECK_OPTS=["--severity=warning" "--exclude=SC1091"]' sh-audit > "$work/sh-source.log" 2>&1 || { cat "$work/sh-source.log"; exit 1; }
 grep -q '^custom-shellcheck <--severity=warning> <--exclude=SC1091> .*<./source/sh/launch.sh>' "$FAKE_LOG"
 ! grep -q '<./spec/imports.test.sh>' "$FAKE_LOG"
 rm shell-prepared
 : > "$FAKE_LOG"
-REQUIRE_PREP_MARKER=$PWD/shell-prepared kame --set 'SDK_MODULES=["sh"]' --set 'PREP_ALL=["fixture-shell-prep"]' --set 'SH_SOURCES=[]' --set 'SHFMT_OPTS=["-d" "-i" "4"]' sh-fmt sh-audit > "$work/sh-tests-only.log" 2>&1 || { cat "$work/sh-tests-only.log"; exit 1; }
+REQUIRE_PREP_MARKER=$PWD/shell-prepared kame --set 'SDK_MODULES=["sh"]' --set 'PREP_ALL=["fixture-shell-prep"]' --set 'SOURCES_SH=[]' --set 'SH_FMT_OPTS=["-d" "-i" "4"]' sh-fmt sh-audit > "$work/sh-tests-only.log" 2>&1 || { cat "$work/sh-tests-only.log"; exit 1; }
 grep -q '^shfmt <-d> <-i> <4> <./spec/imports.test.sh>$' "$FAKE_LOG"
 grep -q '^shellcheck <./spec/imports.test.sh>$' "$FAKE_LOG"
 : > "$FAKE_LOG"
 kame --set 'SDK_MODULES=["sh"]' --set 'SH_AUDIT_SOURCES=["./source/sh/launch.sh"]' sh-audit > "$work/sh-audit-override.log" 2>&1 || { cat "$work/sh-audit-override.log"; exit 1; }
 grep -q '^shellcheck <./source/sh/launch.sh>$' "$FAKE_LOG"
 : > "$FAKE_LOG"
-kame --set 'SDK_MODULES=["sh"]' --set 'SH_AUDIT_SOURCES=[]' sh-check sh-fmt > "$work/sh-empty.log" 2>&1 || { cat "$work/sh-empty.log"; exit 1; }
+kame --set 'SDK_MODULES=["sh"]' --set 'SH_AUDIT_SOURCES=[]' sh-audit sh-fmt > "$work/sh-empty.log" 2>&1 || { cat "$work/sh-empty.log"; exit 1; }
 ! grep -Eq '^(shellcheck|shfmt)' "$FAKE_LOG"
 for tool in shellcheck shfmt; do
-  if FAIL_SHELL_TOOL=$tool kame --set 'SDK_MODULES=["sh"]' --set 'SH_AUDIT_SOURCES=["./source/sh/launch.sh"]' sh-check sh-fmt > "$work/sh-failure-$tool.log" 2>&1; then exit 1; fi
+  if FAIL_SHELL_TOOL=$tool kame --set 'SDK_MODULES=["sh"]' --set 'SH_AUDIT_SOURCES=["./source/sh/launch.sh"]' sh-audit sh-fmt > "$work/sh-failure-$tool.log" 2>&1; then exit 1; fi
 done
 
 # Package preparation preserves requirement argv and blocks consumers on failure.
 : > "$FAKE_LOG"
 kame --set 'SDK_MODULES=["py" "js"]' py-prep js-prep > "$work/packages-empty.log" 2>&1 || { cat "$work/packages-empty.log"; exit 1; }
 ! grep -Eq '^(uv|bun)' "$FAKE_LOG"
-kame --set 'SDK_MODULES=["py"]' --set 'USE_PYTHON=["fixture[feature]==1.2.3" "other>=2"]' PYTHON_VERSION=3.13 PYTHON=fixture-python py-test > "$work/python-packages.log" 2>&1 || { cat "$work/python-packages.log"; exit 1; }
+kame --set 'SDK_MODULES=["py"]' --set 'USE_PYTHON=["fixture[feature]==1.2.3" "other>=2"]' PY_VERSION=3.13 PY_BIN=fixture-python py-test > "$work/python-packages.log" 2>&1 || { cat "$work/python-packages.log"; exit 1; }
 grep -q '^uv <venv> <--allow-existing> <--python> <3.13> <./.venv>$' "$FAKE_LOG"
 grep -q '^uv <pip> <install> <--python> <./.venv> <fixture\[feature\]==1.2.3> <other>=2>$' "$FAKE_LOG"
 grep -q '^uv <run> <--python> <3.13> <--with> <pytest> <fixture-python> <-m> <pytest>' "$FAKE_LOG"
@@ -791,7 +791,7 @@ for phase in venv pip; do
   ! grep -q '^uv <run>' "$FAKE_LOG"
 done
 : > "$FAKE_LOG"
-kame --set 'SDK_MODULES=["py"]' PYTHON_VERSION=3.13 --set 'BANDIT_OPTS=["-ll" "--skip" "B101"]' py-check py-typecheck py-fmt py-audit > "$work/python-tools.log" 2>&1 || { cat "$work/python-tools.log"; exit 1; }
+kame --set 'SDK_MODULES=["py"]' PY_VERSION=3.13 --set 'PY_BANDIT_OPTS=["-ll" "--skip" "B101"]' py-check py-typecheck py-fmt py-audit > "$work/python-tools.log" 2>&1 || { cat "$work/python-tools.log"; exit 1; }
 grep -q '^uv <run> <--python> <3.13> <ruff> <check> <--fix>' "$FAKE_LOG"
 grep -q '^uv <fmt> <./source/py/project/__init__.py>$' "$FAKE_LOG"
 grep -q '^uv <run> <--python> <3.13> <ty> <check>' "$FAKE_LOG"
@@ -914,18 +914,18 @@ KM
   FAKE_BUN_VERSION=fixture-v2 kame --set 'SDK_MODULES=["js"]' --set 'USE_NODE=[]' PATH_RUN=./out/no-prep-run PATH_DIST=./out/no-prep ./out/no-prep/direct.min.js > "$work/direct-no-prep-version-change-repeat.log" 2>&1 || { cat "$work/direct-no-prep-version-change-repeat.log"; exit 1; }
   [[ $(grep -c '^bun <build>' "$FAKE_LOG") == 2 ]]
   : > "$FAKE_LOG"
-  kame --set 'SDK_MODULES=["www"]' HTMLTIDY=tidy-v1 PATH_RUN=./out/tidy-version-run PATH_BUILD=./out/tidy-version-build ./out/tidy-version-build/html/index.html > "$work/direct-tidy-version-first.log" 2>&1 || { cat "$work/direct-tidy-version-first.log"; exit 1; }
+  kame --set 'SDK_MODULES=["www"]' WWW_TIDY_BIN=tidy-v1 PATH_RUN=./out/tidy-version-run PATH_BUILD=./out/tidy-version-build ./out/tidy-version-build/html/index.html > "$work/direct-tidy-version-first.log" 2>&1 || { cat "$work/direct-tidy-version-first.log"; exit 1; }
   [[ $(cat out/tidy-version-run/.sdk/tidy-version.txt) == 'HTML Tidy tidy-v1' && $(grep -c '^tidy-v1 ' "$FAKE_LOG") == 1 ]]
-  kame --set 'SDK_MODULES=["www"]' HTMLTIDY=tidy-v1 PATH_RUN=./out/tidy-version-run PATH_BUILD=./out/tidy-version-build ./out/tidy-version-build/html/index.html > "$work/direct-tidy-version-repeat.log" 2>&1 || { cat "$work/direct-tidy-version-repeat.log"; exit 1; }
+  kame --set 'SDK_MODULES=["www"]' WWW_TIDY_BIN=tidy-v1 PATH_RUN=./out/tidy-version-run PATH_BUILD=./out/tidy-version-build ./out/tidy-version-build/html/index.html > "$work/direct-tidy-version-repeat.log" 2>&1 || { cat "$work/direct-tidy-version-repeat.log"; exit 1; }
   [[ $(grep -c '^tidy-v1 ' "$FAKE_LOG") == 1 ]]
-  kame --set 'SDK_MODULES=["www"]' HTMLTIDY=tidy-v2 PATH_RUN=./out/tidy-version-run PATH_BUILD=./out/tidy-version-build ./out/tidy-version-build/html/index.html > "$work/direct-tidy-version-change.log" 2>&1 || { cat "$work/direct-tidy-version-change.log"; exit 1; }
+  kame --set 'SDK_MODULES=["www"]' WWW_TIDY_BIN=tidy-v2 PATH_RUN=./out/tidy-version-run PATH_BUILD=./out/tidy-version-build ./out/tidy-version-build/html/index.html > "$work/direct-tidy-version-change.log" 2>&1 || { cat "$work/direct-tidy-version-change.log"; exit 1; }
   [[ $(cat out/tidy-version-run/.sdk/tidy-version.txt) == 'HTML Tidy tidy-v2' && $(grep -c '^tidy-v2 ' "$FAKE_LOG") == 1 ]]
   : > "$FAKE_LOG"
-  kame --set 'SDK_MODULES=["www"]' XSLTPROC=xsltproc-v1 PATH_RUN=./out/xsltproc-version-run PATH_BUILD=./out/xsltproc-version-build ./out/xsltproc-version-build/xml/page.html > "$work/direct-xsltproc-version-first.log" 2>&1 || { cat "$work/direct-xsltproc-version-first.log"; exit 1; }
+  kame --set 'SDK_MODULES=["www"]' WWW_XSLT_BIN=xsltproc-v1 PATH_RUN=./out/xsltproc-version-run PATH_BUILD=./out/xsltproc-version-build ./out/xsltproc-version-build/xml/page.html > "$work/direct-xsltproc-version-first.log" 2>&1 || { cat "$work/direct-xsltproc-version-first.log"; exit 1; }
   [[ $(cat out/xsltproc-version-run/.sdk/xsltproc-version.txt) == xsltproc-v1 && $(grep -c '^xsltproc-v1 ' "$FAKE_LOG") == 1 ]]
-  kame --set 'SDK_MODULES=["www"]' XSLTPROC=xsltproc-v1 PATH_RUN=./out/xsltproc-version-run PATH_BUILD=./out/xsltproc-version-build ./out/xsltproc-version-build/xml/page.html > "$work/direct-xsltproc-version-repeat.log" 2>&1 || { cat "$work/direct-xsltproc-version-repeat.log"; exit 1; }
+  kame --set 'SDK_MODULES=["www"]' WWW_XSLT_BIN=xsltproc-v1 PATH_RUN=./out/xsltproc-version-run PATH_BUILD=./out/xsltproc-version-build ./out/xsltproc-version-build/xml/page.html > "$work/direct-xsltproc-version-repeat.log" 2>&1 || { cat "$work/direct-xsltproc-version-repeat.log"; exit 1; }
   [[ $(grep -c '^xsltproc-v1 ' "$FAKE_LOG") == 1 ]]
-  kame --set 'SDK_MODULES=["www"]' XSLTPROC=xsltproc-v2 PATH_RUN=./out/xsltproc-version-run PATH_BUILD=./out/xsltproc-version-build ./out/xsltproc-version-build/xml/page.html > "$work/direct-xsltproc-version-change.log" 2>&1 || { cat "$work/direct-xsltproc-version-change.log"; exit 1; }
+  kame --set 'SDK_MODULES=["www"]' WWW_XSLT_BIN=xsltproc-v2 PATH_RUN=./out/xsltproc-version-run PATH_BUILD=./out/xsltproc-version-build ./out/xsltproc-version-build/xml/page.html > "$work/direct-xsltproc-version-change.log" 2>&1 || { cat "$work/direct-xsltproc-version-change.log"; exit 1; }
   [[ $(cat out/xsltproc-version-run/.sdk/xsltproc-version.txt) == xsltproc-v2 && $(grep -c '^xsltproc-v2 ' "$FAKE_LOG") == 1 ]]
  )
 
@@ -940,8 +940,7 @@ SDK_MODULES = ["cljs"]
 SDK_CONFIGS = []
 CLJS_SOURCE_PATH = ./code
 CLJS_BUILD_PATH = ./out/modules
-SOURCES_CLJS = [./code/excluded.cljs]
-CLJS_SOURCES = [./code/selected.cljs]
+SOURCES_CLJS = [./code/selected.cljs]
 CLJS_EXTENSION = ".mjs"
 (include ./sdk/src/km/sdk.kmk)
 KM
@@ -972,16 +971,16 @@ KM
   kame CLJS_EXTENSION=.js build > "$work/cljs-compat-js.log" 2>&1 || { cat "$work/cljs-compat-js.log"; exit 1; }
   [[ -s out/modules/selected.js && ! -e out/modules/selected..js ]]
   : > "$FAKE_LOG"
-  kame CLJS_SOURCES=./code/excluded.cljs build > "$work/cljs-compat-text-selection.log" 2>&1 || { cat "$work/cljs-compat-text-selection.log"; exit 1; }
+  kame SOURCES_CLJS=./code/excluded.cljs build > "$work/cljs-compat-text-selection.log" 2>&1 || { cat "$work/cljs-compat-text-selection.log"; exit 1; }
   [[ -s out/modules/excluded.mjs && $(grep -c '^bun ' "$FAKE_LOG") == 1 ]]
-  kame --set 'CLJS_SOURCES=["./code/with space.cljs"]' build > "$work/cljs-compat-space.log" 2>&1 || { cat "$work/cljs-compat-space.log"; exit 1; }
+  kame --set 'SOURCES_CLJS=["./code/with space.cljs"]' build > "$work/cljs-compat-space.log" 2>&1 || { cat "$work/cljs-compat-space.log"; exit 1; }
   [[ -s 'out/modules/with space.mjs' ]]
   : > "$FAKE_LOG"
-  kame --set 'CLJS_SOURCES=[]' build > "$work/cljs-compat-empty.log" 2>&1 || { cat "$work/cljs-compat-empty.log"; exit 1; }
+  kame --set 'SOURCES_CLJS=[]' build > "$work/cljs-compat-empty.log" 2>&1 || { cat "$work/cljs-compat-empty.log"; exit 1; }
   ! grep -q '^bun ' "$FAKE_LOG"
   printf '(def outside 1)\n' > outside.cljs
-  if kame --set 'CLJS_SOURCES=["./outside.cljs"]' build > "$work/cljs-compat-outside.log" 2>&1; then exit 1; fi
-  grep -q 'CLJS_SOURCES must contain .cljs paths beneath CLJS_SOURCE_PATH' "$work/cljs-compat-outside.log"
+  if kame --set 'SOURCES_CLJS=["./outside.cljs"]' build > "$work/cljs-compat-outside.log" 2>&1; then exit 1; fi
+  grep -q 'SOURCES_CLJS must contain .cljs paths beneath CLJS_SOURCE_PATH' "$work/cljs-compat-outside.log"
   for extension in . ../js mjs/path ''; do
     if kame "CLJS_EXTENSION=$extension" build > "$work/cljs-compat-invalid-extension.log" 2>&1; then exit 1; fi
     grep -q 'CLJS_EXTENSION must be a filename extension' "$work/cljs-compat-invalid-extension.log"
@@ -1012,7 +1011,7 @@ SDK_MODULES = ["js"]
 SDK_CONFIGS = []
 PATH_SRC = ./source
 CMD = ["env" "SDK_TSC_CONTEXT=fixture"]
-BUN = "./custom bun"
+JS_BIN = "./custom bun"
 (include ./sdk/src/km/sdk.kmk)
 after-check : check
 	printf "passed\n" > ./gate-passed
@@ -1212,7 +1211,7 @@ KM
   tar -tzf out/dist/archive/assets.tar.gz > "$work/js-sidecar-members"
   for file in "${group[@]}" out/dist/bin/assets-server.map; do grep -Fxq "${file#out/dist/}" "$work/js-sidecar-members"; done
   ! grep -Eq '^site/scripts/app\.(js|css|assets/)' "$work/js-sidecar-members"
-  kame CLOUDFLARE_WRANGLER=wrangler CLOUDFLARE_PAGES_PATH=./out/dist/site cloudflare-deploy-pages > "$work/js-sidecar-pages.log" 2>&1 || { cat "$work/js-sidecar-pages.log"; exit 1; }
+  kame CLOUDFLARE_BIN=wrangler CLOUDFLARE_PAGES_PATH=./out/dist/site cloudflare-deploy-pages > "$work/js-sidecar-pages.log" 2>&1 || { cat "$work/js-sidecar-pages.log"; exit 1; }
   grep -q '^wrangler <pages> <deploy> <./out/dist/site>' "$FAKE_LOG"
   kame js-bundle-debug > "$work/js-sidecars-debug.log" 2>&1 || { cat "$work/js-sidecars-debug.log"; exit 1; }
   [[ -s out/dist/site/scripts/app.js && -s out/dist/site/scripts/app.css && -s out/dist/site/scripts/app.js.map && -s out/dist/site/scripts/app.assets/logo.svg ]]
@@ -1265,7 +1264,7 @@ DIST_ALL += [./out/dist/outside.css]
 	"body {}\n"
 KM
   : > "$FAKE_LOG"
-  if kame --set 'WWW_BUNDLE_STYLES=["./out/dist/outside.css"]' CLOUDFLARE_WRANGLER=wrangler CLOUDFLARE_PAGES_PATH=./out/dist/site cloudflare-deploy-pages > "$work/js-sidecars-outside-style.log" 2>&1; then exit 1; fi
+  if kame --set 'WWW_BUNDLE_STYLES=["./out/dist/outside.css"]' CLOUDFLARE_BIN=wrangler CLOUDFLARE_PAGES_PATH=./out/dist/site cloudflare-deploy-pages > "$work/js-sidecars-outside-style.log" 2>&1; then exit 1; fi
   grep -q 'requires WWW_BUNDLE_STYLES inside' "$work/js-sidecars-outside-style.log"
   ! grep -q '^wrangler <pages> <deploy>' "$FAKE_LOG"
 )
@@ -1289,7 +1288,7 @@ JS_BUNDLE_SIDECARS = [./out/dist/site/debug.min.css]
 JS_BUNDLE_DEBUG_OUTPUT = ./out/dist/site/scripts/debug.js
 JS_BUNDLE_DEBUG_SIDECARS = [./out/dist/site/scripts/debug.css ./out/dist/site/scripts/debug.js.map]
 JS_BUNDLE_DEBUG_OPTS = ["--sourcemap=external"]
-CLOUDFLARE_WRANGLER = "wrangler"
+CLOUDFLARE_BIN = "wrangler"
 CLOUDFLARE_PAGES_PATH = ./out/dist/site
 DIST_FORMATS = "gz"
 (include ./sdk/src/km/sdk.kmk)
@@ -1373,7 +1372,7 @@ PATH_BUILD = ./out/build
 PATH_RUN = ./out/run
 PATH_DIST = ./out/dist
 WWW_DIST_PATH = ./out/dist/custom-site
-CLOUDFLARE_WRANGLER = "wrangler"
+CLOUDFLARE_BIN = "wrangler"
 (include ./sdk/src/km/sdk.kmk)
 KM
   printf '<html><head></head><body>configured root</body></html>\n' > source/html/index.html
@@ -1400,7 +1399,7 @@ SDK_MODULES = ["cloudflare"]
 SDK_CONFIGS = []
 PATH_DIST = ./out/dist
 DIST_ALL = [./out/dist/www/index.html]
-CLOUDFLARE_WRANGLER = "wrangler"
+CLOUDFLARE_BIN = "wrangler"
 (include ./sdk/src/km/sdk.kmk)
 ./out/dist/www/index.html : ; [shell: kame]
 	"<html>standalone Pages</html>\n"
@@ -1501,7 +1500,7 @@ PATH_SRC = ./source
 PATH_RUN = ./out/run
 TF_RUN_PATH = "./out/terraform work"
 MISE_BIN = ./fake-tools/mise
-TF_CLI = "custom-terraform"
+TF_BIN = "custom-terraform"
 NO_INTERACTIVE = "1"
 TF_BACKEND_FILES = [./backend/base.hcl "./backend/later layer.hcl"]
 TF_BACKEND_CONFIG = ["path=state/final.tfstate"]
@@ -1652,6 +1651,57 @@ PY
   done
   mv "$root/operation-log.saved" "$operation_log"
   cp "$operation_log" fixture-operations.log
+  # Cancellation, producer death and concurrent append keep the log truthful.
+  mkdir -p log-probe
+  printf 'probe\n' > log-probe/.sdk-operations.log
+  chmod 600 log-probe/.sdk-operations.log
+  probe_log=$PWD/log-probe/.sdk-operations.log
+  log_helper="$sdk/src/km/sdk/tf/tf-log.py"
+  cat > slow-command <<'SH'
+#!/usr/bin/env bash
+printf '%s\n' "$$" > "$SLOW_PID"
+printf 'slow start\n'
+printf 'slow stderr\n' >&2
+exec sleep 30
+SH
+  chmod +x slow-command
+  cat > emit-lines <<'SH'
+#!/usr/bin/env bash
+for i in $(seq 1 200); do printf 'line-%s-%s\n' "$TAG" "$i"; done
+SH
+  chmod +x emit-lines
+  SLOW_PID=$PWD/slow.pid python3 "$log_helper" "$probe_log" operation ./slow-command > "$work/tf-log-cancel.log" 2>&1 &
+  logger=$!
+  for _ in $(seq 1 100); do [[ -s slow.pid ]] && break; sleep 0.05; done
+  [[ -s slow.pid ]]
+  kill -TERM "$logger"
+  if wait "$logger"; then exit 1; fi
+  ! kill -0 "$(cat slow.pid)" 2>/dev/null
+  grep -Fq '[sdk-terraform operation]' "$probe_log"
+  grep -Fq 'slow start' "$probe_log"
+  ! grep -q 'status=' "$probe_log"
+  grep -q 'operation logging interrupted' "$work/tf-log-cancel.log"
+  # The interrupted file stays appendable: a later run records its own phase.
+  TAG=recovery python3 "$log_helper" "$probe_log" operation ./emit-lines > /dev/null 2>&1 || exit 1
+  [[ $(grep -c 'status=' "$probe_log") == 1 ]]
+  grep -Fq '[sdk-terraform operation status=0]' "$probe_log"
+  [[ $(grep -c 'line-recovery' "$probe_log") == 200 ]]
+  : > "$probe_log"
+  rm -f slow.pid
+  SLOW_PID=$PWD/slow.pid python3 "$log_helper" "$probe_log" operation ./slow-command > "$work/tf-log-killed.log" 2>&1 &
+  logger=$!
+  for _ in $(seq 1 100); do [[ -s slow.pid ]] && break; sleep 0.05; done
+  [[ -s slow.pid ]]
+  kill -KILL "$(cat slow.pid)"
+  if wait "$logger"; then exit 1; fi
+  grep -Fq '[sdk-terraform operation status=137]' "$probe_log"
+  : > "$probe_log"
+  TAG=alpha python3 "$log_helper" "$probe_log" operation ./emit-lines > /dev/null 2>&1 &
+  TAG=beta python3 "$log_helper" "$probe_log" operation ./emit-lines > /dev/null 2>&1 &
+  wait
+  [[ $(grep -c 'status=0' "$probe_log") == 2 ]]
+  [[ $(grep -c 'line-alpha' "$probe_log") == 200 && $(grep -c 'line-beta' "$probe_log") == 200 ]]
+  [[ $(stat -c %a "$probe_log") == 600 ]]
   : > "$FAKE_LOG"
   kame --set 'TF_LOG_OPERATIONS=:true' -n tf-plan workspace=log-dry-run > "$work/tf-log-dry-run.log" 2>&1 || { cat "$work/tf-log-dry-run.log"; exit 1; }
   [[ ! -e 'out/terraform work/log-dry-run' ]]
@@ -1993,7 +2043,7 @@ KM
   : > "$FAKE_LOG"
   if FAIL_MISE_PREP=1 kame NO_INTERACTIVE=1 py-check > "$work/mise-untrusted.log" 2>&1; then exit 1; fi
   ! grep -Eq '^mise <trust>|^uv ' "$FAKE_LOG"
-  kame prep-mise > "$work/mise-alias.log" 2>&1 || { cat "$work/mise-alias.log"; exit 1; }
+  kame mise-prep > "$work/mise-alias.log" 2>&1 || { cat "$work/mise-alias.log"; exit 1; }
   rm mise.toml
   # Environment/directory config content is a compiler input, not just a prep hint.
   mkdir -p source/ts .config/mise
@@ -2038,7 +2088,7 @@ KM
   mkdir "$work/mise-external-bin"
   ln -s "$work/mise-external-bin" out/linked
   : > "$FAKE_LOG"
-  if bash "$sdk/src/sh/install-mise.sh" ./out/linked/bin/mise vfixture > "$work/mise-installer-helper-link.log" 2>&1; then exit 1; fi
+  if bash "$sdk/src/km/sdk/mise/install-mise.sh" ./out/linked/bin/mise vfixture > "$work/mise-installer-helper-link.log" 2>&1; then exit 1; fi
   [[ -z $(find "$work/mise-external-bin" -mindepth 1 -print -quit) ]]
   if kame PATH_RUN=./out/linked ./out/linked/bin/mise > "$work/mise-installer-parent-link.log" 2>&1; then exit 1; fi
   ! grep -q '^curl' "$FAKE_LOG"
@@ -2112,9 +2162,9 @@ else
 fi
 SH
 for mode in static sso; do
-  EXPECT_MODE=$mode AWS_SESSION_TOKEN=fixture-token AWS_ACCESS_KEY_ID=fixture-key AWS_SECRET_ACCESS_KEY=fixture-secret kame --set 'SDK_MODULES=["aws"]' AWS_CLI=./aws AWS_AUTH_MODE="$mode" AWS_ACCOUNT=123 AWS_ROLE=Admin AWS_REGION=fixture-region AWS_PROFILE=fixture-profile AWS_PROVIDER_URL=http://fixture.invalid --set 'AWS_SHELL=["bash" "./inspect-aws.sh"]' aws-shell > "$work/aws-$mode.log" 2>&1 || { cat "$work/aws-$mode.log"; exit 1; }
+  EXPECT_MODE=$mode AWS_SESSION_TOKEN=fixture-token AWS_ACCESS_KEY_ID=fixture-key AWS_SECRET_ACCESS_KEY=fixture-secret kame --set 'SDK_MODULES=["aws"]' AWS_BIN=./aws AWS_AUTH_MODE="$mode" AWS_ACCOUNT=123 AWS_ROLE=Admin AWS_REGION=fixture-region AWS_PROFILE=fixture-profile AWS_PROVIDER_URL=http://fixture.invalid --set 'AWS_SHELL=["bash" "./inspect-aws.sh"]' aws-shell > "$work/aws-$mode.log" 2>&1 || { cat "$work/aws-$mode.log"; exit 1; }
 done
-kame --set 'SDK_MODULES=["aws"]' AWS_CLI=./aws aws-sso-auth account=123 role=Admin > "$work/aws-auth.log" 2>&1 || { cat "$work/aws-auth.log"; exit 1; }
+kame --set 'SDK_MODULES=["aws"]' AWS_BIN=./aws aws-sso-auth account=123 role=Admin > "$work/aws-auth.log" 2>&1 || { cat "$work/aws-auth.log"; exit 1; }
 grep -q '^aws <sso> <login> <--profile> <Admin-123>' "$FAKE_LOG"
 
 # AWS installation is entirely fake: host probes, download, extraction and vendor CLI.
@@ -2179,7 +2229,7 @@ KM
   for host in Darwin FreeBSD Linux; do
     : > "$FAKE_LOG"
     if FAKE_UNAME_OS=$host FAKE_UNAME_ARCH=riscv64 kame "PATH_RUN=./unsupported-$host" aws-install > "$work/aws-install-unsupported.log" 2>&1; then exit 1; fi
-    grep -q 'supply AWS_CLI' "$work/aws-install-unsupported.log"
+    grep -q 'supply AWS_BIN' "$work/aws-install-unsupported.log"
     ! grep -Eq '^(curl|unzip|aws-installer) ' "$FAKE_LOG"
     [[ ! -e unsupported-$host/tmp/awscliv2.zip ]]
   done
@@ -2188,18 +2238,18 @@ KM
   ! grep -Eq '^(curl|unzip|aws-installer) ' "$FAKE_LOG"
   cp "$FAKE_BIN/vendor" external-aws
   chmod +x external-aws
-  FAKE_UNAME_OS=Darwin kame AWS_CLI=./external-aws aws-install > "$work/aws-install-external.log" 2>&1 || { cat "$work/aws-install-external.log"; exit 1; }
-  if kame AWS_CLI=./external-aws aws-update > "$work/aws-update-external.log" 2>&1; then exit 1; fi
+  FAKE_UNAME_OS=Darwin kame AWS_BIN=./external-aws aws-install > "$work/aws-install-external.log" 2>&1 || { cat "$work/aws-install-external.log"; exit 1; }
+  if kame AWS_BIN=./external-aws aws-update > "$work/aws-update-external.log" 2>&1; then exit 1; fi
   ! grep -Eq '^(curl|unzip|aws-installer) ' "$FAKE_LOG"
 )
 
 # Deploy contract uses a fake Wrangler and refuses undeclared directory members.
 : > "$FAKE_LOG"
-kame --set 'SDK_MODULES=["js" "www" "cloudflare"]' CLOUDFLARE_WRANGLER=wrangler cloudflare-deploy-pages > "$work/cloudflare.log" 2>&1 || { cat "$work/cloudflare.log"; exit 1; }
+kame --set 'SDK_MODULES=["js" "www" "cloudflare"]' CLOUDFLARE_BIN=wrangler cloudflare-deploy-pages > "$work/cloudflare.log" 2>&1 || { cat "$work/cloudflare.log"; exit 1; }
 grep -q '^wrangler <pages> <deploy> <./out/dist/www>' "$FAKE_LOG"
 printf 'stale\n' > out/dist/www/undeclared.txt
 : > "$FAKE_LOG"
-if kame --set 'SDK_MODULES=["js" "www" "cloudflare"]' CLOUDFLARE_WRANGLER=wrangler cloudflare-deploy-pages > "$work/cloudflare-stale.log" 2>&1; then exit 1; fi
+if kame --set 'SDK_MODULES=["js" "www" "cloudflare"]' CLOUDFLARE_BIN=wrangler cloudflare-deploy-pages > "$work/cloudflare-stale.log" 2>&1; then exit 1; fi
 ! grep -q '^wrangler <pages>' "$FAKE_LOG"
 rm out/dist/www/undeclared.txt
 
@@ -2213,6 +2263,12 @@ kame --set 'SDK_MODULES=["py"]' --set 'SOURCES_PY=[]' --set 'TESTS_PY=[]' --set 
 if kame --set 'SDK_MODULES=["unknown"]' help > "$work/unknown.log" 2>&1; then exit 1; fi
 kame --set 'SDK_MODULES=[]' help-vars > "$work/help-vars.log" 2>&1 || { cat "$work/help-vars.log"; exit 1; }
 grep -q 'PATH_SRC ?=' "$work/help-vars.log"
+# Renamed settings are the only names: no legacy alias is defined.
+kame --set 'SDK_MODULES=["py" "cljs"]' help-vars > "$work/help-vars-modules.log" 2>&1 || { cat "$work/help-vars-modules.log"; exit 1; }
+grep -q 'PY_VERSION ?=' "$work/help-vars-modules.log"
+grep -q 'PY_BANDIT_OPTS ?=' "$work/help-vars-modules.log"
+grep -q 'CLJS_CONFIG ?=' "$work/help-vars-modules.log"
+! grep -q 'PYTHON_VERSION ?=' "$work/help-vars-modules.log"
 
 # Diagnostics observe disk/source, not producers or secret-bearing definitions.
 (
@@ -2251,7 +2307,7 @@ forbidden-prep :
 	printf producer-ran > ./producer-ran
 	printf generated > (first outputs)
 show-dist-helper :
-	(std-show-dist ./out/dist/generated.txt)
+	(std-show-dist! ./out/dist/generated.txt)
 KM
   cat > forbidden <<'SH'
 #!/usr/bin/env bash
@@ -2279,7 +2335,7 @@ SH
     if [[ "$modules" != '[]' ]]; then
       grep -q 'TF_BACKEND_FILES ?=' "$work/diagnostics-vars.log"
       grep -q 'SECRETS_ENV =' "$work/diagnostics-vars.log"
-      grep -q 'UV ?=' "$work/diagnostics-vars.log"
+      grep -q 'PY_UV_BIN ?=' "$work/diagnostics-vars.log"
     else
       ! grep -q 'TF_BACKEND_FILES\|SECRETS_ENV =' "$work/diagnostics-vars.log"
     fi
@@ -2331,7 +2387,7 @@ pid, terminal = pty.fork()
 if pid == 0:
     os.environ["PROBE_DEFAULT"] = "1"
     os.execvp("kame", ["kame", "COMPONENT=cli-component", "--set",
-        'PROJECT_SHELL=["python3" "./sdk/src/sh/project-shell.py"]', "shell"])
+        'PROJECT_SHELL=["python3" "./sdk/src/km/sdk/std/project-shell.py"]', "shell"])
 deadline = time.monotonic() + 20
 output = bytearray()
 sent = False
@@ -2359,9 +2415,65 @@ finally:
     os.close(terminal)
 PY
   [[ $(wc -l < shell-observed) == 2 ]]
+  # Ctrl-C and Ctrl-Z exercise real foreground-job cancellation and recovery.
+  python3 - <<'PY' > "$work/diagnostics-shell-signals.log" 2>&1
+import errno, os, pty, select, signal, time
+pid, terminal = pty.fork()
+if pid == 0:
+    os.execvp("kame", ["kame", "COMPONENT=cli-component", "--set",
+        'PROJECT_SHELL=["python3" "./sdk/src/km/sdk/std/project-shell.py"]', "shell"])
+buffer = bytearray()
+def pump(timeout):
+    end = time.monotonic() + timeout
+    seen = bytearray()
+    while time.monotonic() < end:
+        if select.select([terminal], [], [], 0.1)[0]:
+            try:
+                chunk = os.read(terminal, 65536)
+            except OSError as error:
+                if error.errno != errno.EIO:
+                    raise
+                return bytes(seen)
+            if not chunk:
+                return bytes(seen)
+            buffer.extend(chunk)
+            seen.extend(chunk)
+            if b"SDK_SHELL_READY> " in seen:
+                break
+    return bytes(seen)
+try:
+    assert b"SDK_SHELL_READY> " in pump(20), buffer
+    os.write(terminal, b"sleep 30 && : > interrupted-done\n")
+    pump(1)
+    os.write(terminal, b"\x03")
+    assert b"SDK_SHELL_READY> " in pump(10), buffer
+    os.write(terminal, b"sleep 30 && : > suspended-done\n")
+    pump(1)
+    os.write(terminal, b"\x1a")
+    assert b"Stopped" in pump(10), buffer
+    os.write(terminal, b"fg\n")
+    pump(1)
+    os.write(terminal, b"\x03")
+    assert b"SDK_SHELL_READY> " in pump(10), buffer
+    os.write(terminal, b"exit 0\n")
+    pump(10)
+    deadline = time.monotonic() + 10
+    while True:
+        child, status = os.waitpid(pid, os.WNOHANG)
+        if child:
+            break
+        if time.monotonic() > deadline:
+            os.kill(pid, signal.SIGKILL)
+            raise RuntimeError("shell did not exit: " + buffer.decode(errors="replace"))
+        time.sleep(0.1)
+    assert os.waitstatus_to_exitcode(status) == 0, buffer
+finally:
+    os.close(terminal)
+PY
+  [[ ! -e interrupted-done && ! -e suspended-done ]]
   python3 - <<'PY' > "$work/diagnostics-shell-no-terminal.log" 2>&1
 import subprocess
-result = subprocess.run(["kame", "--set", 'PROJECT_SHELL=["python3" "./sdk/src/sh/project-shell.py"]', "shell"],
+result = subprocess.run(["kame", "--set", 'PROJECT_SHELL=["python3" "./sdk/src/km/sdk/std/project-shell.py"]', "shell"],
     stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, start_new_session=True, timeout=10)
 assert result.returncode != 0 and b"a controlling terminal is required" in result.stdout, result.stdout
 PY
@@ -2407,9 +2519,9 @@ printf 'console.log("typescript bundle");\n' > source/ts/sample/index.ts
 printf 'console.log("server");\n' > source/ts/sample/server/index.ts
 kame --set 'SDK_MODULES=["js" "www"]' --set WWW_BUNDLE=:true dist > "$work/bundle.log" 2>&1 || { cat "$work/bundle.log"; exit 1; }
 grep -q 'src="sample.min.js"' out/dist/www/index.html
-kame --set 'SDK_MODULES=["js" "www" "cloudflare"]' --set WWW_BUNDLE=:true CLOUDFLARE_WRANGLER=wrangler cloudflare-deploy-pages > "$work/cloudflare-bundle.log" 2>&1 || { cat "$work/cloudflare-bundle.log"; exit 1; }
+kame --set 'SDK_MODULES=["js" "www" "cloudflare"]' --set WWW_BUNDLE=:true CLOUDFLARE_BIN=wrangler cloudflare-deploy-pages > "$work/cloudflare-bundle.log" 2>&1 || { cat "$work/cloudflare-bundle.log"; exit 1; }
 : > "$FAKE_LOG"
-if kame --set 'SDK_MODULES=["js" "www" "cloudflare"]' --set WWW_BUNDLE=:true JS_BUNDLE_OUTPUT=./out/dist/outside-bundle.js CLOUDFLARE_WRANGLER=wrangler cloudflare-deploy-pages > "$work/cloudflare-outside-bundle.log" 2>&1; then exit 1; fi
+if kame --set 'SDK_MODULES=["js" "www" "cloudflare"]' --set WWW_BUNDLE=:true JS_BUNDLE_OUTPUT=./out/dist/outside-bundle.js CLOUDFLARE_BIN=wrangler cloudflare-deploy-pages > "$work/cloudflare-outside-bundle.log" 2>&1; then exit 1; fi
 grep -q 'generated Pages index requires JS_BUNDLE_OUTPUT inside' "$work/cloudflare-outside-bundle.log"
 ! grep -q '^wrangler <pages>' "$FAKE_LOG"
 [[ -x out/dist/bin/sample-server ]]
@@ -3237,30 +3349,30 @@ export GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null GIT_TEMPLATE_DIR=$work/
 pin=$("$real_git" -C "$work/local-remotes/owner/pkg.git" rev-parse HEAD)
 older=$("$real_git" -C "$work/local-remotes/owner/pkg.git" rev-parse 'HEAD^')
 cd "$work/github-consumer"
-bash "$sdk/src/sh/github-install.sh" ./deps ./run "$work/local-remotes" owner/pkg@fixture-pin > "$work/github-real.log" 2>&1 || { cat "$work/github-real.log"; exit 1; }
+bash "$sdk/src/km/sdk/github/github-install.sh" ./deps ./run "$work/local-remotes" owner/pkg@fixture-pin > "$work/github-real.log" 2>&1 || { cat "$work/github-real.log"; exit 1; }
 [[ $("$real_git" -C deps/pkg rev-parse HEAD) == "$pin" ]]
 if "$real_git" -C deps/pkg symbolic-ref -q HEAD > /dev/null; then exit 1; fi
 printf 'dirty fixture\n' >> deps/pkg/VERSION
 printf 'untracked fixture\n' > deps/pkg/untracked.txt
 before=$("$real_git" -C deps/pkg status --porcelain --untracked-files=all)
-bash "$sdk/src/sh/github-install.sh" ./deps ./run "$work/local-remotes" owner/pkg@fixture-pin > "$work/github-real-repeat.log" 2>&1 || { cat "$work/github-real-repeat.log"; exit 1; }
+bash "$sdk/src/km/sdk/github/github-install.sh" ./deps ./run "$work/local-remotes" owner/pkg@fixture-pin > "$work/github-real-repeat.log" 2>&1 || { cat "$work/github-real-repeat.log"; exit 1; }
 [[ $("$real_git" -C deps/pkg status --porcelain --untracked-files=all) == "$before" ]]
-if bash "$sdk/src/sh/github-install.sh" ./deps ./run "$work/local-remotes" "owner/pkg@$older" > "$work/github-real-mismatch.log" 2>&1; then exit 1; fi
+if bash "$sdk/src/km/sdk/github/github-install.sh" ./deps ./run "$work/local-remotes" "owner/pkg@$older" > "$work/github-real-mismatch.log" 2>&1; then exit 1; fi
 grep -q 'Preserving checkout' "$work/github-real-mismatch.log"
 [[ $("$real_git" -C deps/pkg rev-parse HEAD) == "$pin" ]]
 [[ $("$real_git" -C deps/pkg status --porcelain --untracked-files=all) == "$before" ]]
-if bash "$sdk/src/sh/github-install.sh" ./deps ./run "$work/local-remotes" other/pkg > "$work/github-real-conflict.log" 2>&1; then exit 1; fi
+if bash "$sdk/src/km/sdk/github/github-install.sh" ./deps ./run "$work/local-remotes" other/pkg > "$work/github-real-conflict.log" 2>&1; then exit 1; fi
 grep -q 'Conflicting repository' "$work/github-real-conflict.log"
 mv deps/pkg "$work/github-development"
 ln -s "$work/github-development" deps/pkg
-bash "$sdk/src/sh/github-install.sh" ./deps ./run "$work/local-remotes" owner/pkg@fixture-pin > "$work/github-real-symlink.log" 2>&1 || { cat "$work/github-real-symlink.log"; exit 1; }
+bash "$sdk/src/km/sdk/github/github-install.sh" ./deps ./run "$work/local-remotes" owner/pkg@fixture-pin > "$work/github-real-symlink.log" 2>&1 || { cat "$work/github-real-symlink.log"; exit 1; }
 [[ -L deps/pkg && $(cat deps/pkg/untracked.txt) == 'untracked fixture' ]]
-if bash "$sdk/src/sh/github-install.sh" ./missing ./run "$work/local-remotes" owner/pkg@missing-revision > "$work/github-real-missing.log" 2>&1; then exit 1; fi
+if bash "$sdk/src/km/sdk/github/github-install.sh" ./missing ./run "$work/local-remotes" owner/pkg@missing-revision > "$work/github-real-missing.log" 2>&1; then exit 1; fi
 [[ ! -e missing/pkg && -z $(find missing -name '.sdk-clone.*' -print -quit) ]]
 "$real_git" -c advice.detachedHead=false clone --quiet -- "$work/local-remotes/owner/pkg.git" "$work/github-nested"
 cd "$work/github-nested"
 mkdir -p deps/pkg
-if bash "$sdk/src/sh/github-install.sh" ./deps ./run "$work/local-remotes" owner/pkg > "$work/github-real-nested.log" 2>&1; then exit 1; fi
+if bash "$sdk/src/km/sdk/github/github-install.sh" ./deps ./run "$work/local-remotes" owner/pkg > "$work/github-real-nested.log" 2>&1; then exit 1; fi
 grep -q 'not a repository root' "$work/github-real-nested.log"
 [[ -z $(find deps/pkg -mindepth 1 -print -quit) ]]
 

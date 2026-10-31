@@ -7,13 +7,17 @@ kame --version
 bash automation/acceptance.sh
 ```
 
-The full disposable suite passed on Linux with native C Kame **0.3.3
-(`96c318a358ad`; development; release; C)** on 2026-10-27. Earlier full runs
+The full disposable suite passed on Linux with native C Kame **0.3.4
+(`a86ae89fa6ed`; development; release; C)** on 2026-11-01, and previously with
+0.3.3 (`96c318a358ad`) on 2026-10-27. Earlier full runs
 passed with native C 0.3.2 (`8b2c2fba4410` and `e947f018b8a5`); earlier evidence
 reported 0.3.1 with the latter revision. This does not validate a fresh Kame
 installation or its released APE/npm/WASM builds. The current binary's
 `-C` plus absolute `-f` crash is worked around by running examples from a subshell
-working directory; see `KAME_SURPRISES.md`. No example checks are skipped.
+working directory; see `KAME_SURPRISES.md`. 0.3.4 also rejects a repeated
+`NAME = ...` definition in one project file, so the legacy-selection fixture keeps
+one declaration and covers override precedence through the CLI. No example checks
+are skipped.
 The pure supported-module catalogue is restored, and the complete suite now
 passes directly from this checkout. Filesystem discovery must not select modules
 inside include conditions; see `KAME_SURPRISES.md` for the earlier failed approach.
@@ -57,7 +61,7 @@ The historical tracked Kame lock is marked skip-worktree **only in the fixture**
   fake Pages deploy includes declared companions and refuses selected styles
   outside its root. No real server, compiler, login or deployment is run.
 - The `serve.sh` boundary was invoked with a fake interpreter in both standard
-  `http.server` and `extra` modes. Spaced `WWW_PATH`/interpreter paths, port
+  `http.server` and `extra` modes. Spaced `WWW_SERVE_PATH`/interpreter paths, port
   arguments/environment, and project/dependency Python import paths were observed.
   No server was started; service readiness, cancellation and cleanup remain open.
 - Explicit `WWW_BUNDLE_DEBUG` generates `index.debug.html` from the shared source
@@ -120,6 +124,12 @@ The historical tracked Kame lock is marked skip-worktree **only in the fixture**
   precede tests. Failed prep prevents consumers, and symlinked `.venv` paths fail
   before uv runs. Bun package specs/scoped names likewise reach fake Bun before
   checks, with failure propagation. Direct empty package prep invokes neither CLI.
+- Symbol names follow one rule: every source-configurable default is a documented
+  `?=` with a `# Symbol:` header, and the remaining `=` values are derived or
+  engine-owned. `help-vars` lists `PY_VERSION`, `PY_BANDIT_OPTS` and `CLJS_CONFIG`
+  and lists no `PYTHON_VERSION`; those settings reach fake uv as `3.13` and
+  `-ll/--skip/B101`. `CLJS_CONFIG` defaults to `./squint.edn`, so the existing
+  Squint config-tracking fixtures observe edits through that symbol.
 - Real Python copy/import fixtures cover final file-link chains, package-directory
   links and external development-checkout links. No links remain in the produced
   tree; imports and package data work after all source checkouts are moved away.
@@ -240,8 +250,12 @@ The historical tracked Kame lock is marked skip-worktree **only in the fixture**
   no retries. Symlink/hardlink/directory/FIFO log targets fail before the CLI;
   default-off execution and dry-run do not create logs. Even with logging enabled,
   exports leave the operation log unchanged and do not copy sensitive fake JSON
-  values into it; source sync/clean preserve the reserved log. Broader write-I/O,
-  cancellation, rotation and concurrent-writer behavior remain unverified.
+  values into it; source sync/clean preserve the reserved log. SIGTERM interrupts
+  the streamed producer, exits 130 and records no success status; the interrupted
+  file still accepts a later phase. A SIGKILLed producer is recorded as
+  `status=137`. Two concurrent invocations append both phases with mode 0600.
+  Rotation and retention remain consumer-managed; large-chunk interleaving and
+  cross-host filesystems are not guaranteed.
 - Fake Wrangler receives the configured Pages path; undeclared stale members
   prevent deployment. Generated bundle indexes deploy with their bundle inside
   the Pages root; an outside-root bundle fails before deployment.
@@ -258,8 +272,8 @@ The historical tracked Kame lock is marked skip-worktree **only in the fixture**
   Bun's `--package` flag; this is fake-CLI validation backed by upstream docs,
   not a real package installation or compiler run.
 - ClojureScript compatibility fixtures use a source root named `code` (not the
-  conventional `cljs` suffix), configured output roots, legacy `CLJS_SOURCES`
-  overriding shared selection and shared `SOURCES_CLJS` fallback. Dotted/bare
+  conventional `cljs` suffix), configured output roots, and an explicit
+  `SOURCES_CLJS` selection. Dotted/bare
   extensions map to single-dot outputs and compiler flags; nested/spaced selectors
   and empty sets work. Selected preserved-timestamp edits rebuild, while unrelated
   excluded edits and unchanged repeats reuse. Invalid source membership and
@@ -277,13 +291,17 @@ The historical tracked Kame lock is marked skip-worktree **only in the fixture**
   source locations without evaluating consumer overrides or lazy secret/provider
   records. `dist-info` reports present/spaced/missing/link/directory entries and
   deduplicates them without invoking prep or registered producers; direct
-  `std-show-dist` shares the same observational helper. Invalid manifests fail.
+  `std-show-dist!` shares the same observational helper. Invalid manifests fail.
   Shell probes verify literal argv, identity overrides, inherited/project/runtime/
   dependency executable and import paths, CMD replacement, mise wrapping without
   installation, nonzero statuses, empty command rejection and pure plan/dry-run.
   Real Bash starts/exits in an isolated pseudo-terminal with a fixture HOME/rcfile;
   the default terminal helper also rejects a detached session without a terminal.
-  These checks use no service or real secret producer.
+  The same terminal also proves Ctrl-C cancels a foreground command without
+  completing it, Ctrl-Z stops the job with Bash reporting it, `fg` resumes it, a
+  second interrupt returns the prompt and `exit 0` ends the task successfully.
+  These checks use no service or real secret producer; non-POSIX platforms and
+  longer job-control lifecycles remain unverified.
 - Standalone `sdk-font-anonymize` runs from a copied executable with spaced and
   command-looking file paths, no Kame or sibling SDK dependency. Fixed legacy
   hashes, opaque binary font bytes, WOFF2/nonrecursive discovery, repeated CLI
@@ -361,19 +379,19 @@ The historical tracked Kame lock is marked skip-worktree **only in the fixture**
 | PT-02 | Broader protected-path and concurrent-edit fixtures. Recipe guards preserve files but cannot prevent Kame's eager empty output-parent directory creation through a symlink. Source relocation conflicts deliberately require manual review rather than adoption. |
 | PT-03 | Default managed binary preparation and broader producer/transport edge cases. Real secret retrieval is intentionally untested. |
 | PT-04 | Released APE/npm/WASM toolchains are not validated by the native C result; validate the selected upstream install independently. |
-| PT-05/06 | Finish every public-symbol/module-specific path and broader prerequisite audit, including tool-version freshness and prep-generated config outside the covered Bun pipeline. With JS selected, post-prep config creation/edits/removal are covered for TS, browser/debug/server, CSS-as-JS and Squint producers; standalone no-JS tool edges remain order-only. Child identity is explicit, not an automatic Make export emulation. |
+| PT-05/06 | Version snapshots fingerprint reported text, not executable bytes: replacing a binary without changing its version report is not detected. Standalone no-JS Squint/CSS-as-JS edges install tools order-only while their configs are file-tracked. `PY_DIST_OWNERSHIP` is project-private state rather than a derived output root. Child identity is explicit, not an automatic Make export emulation. The path and module-producer audits are complete and documented in `docs/ref-sdk-interface.md` and `docs/ref-runtime.md`. |
 | PT-07 | Real pinned git-deps Git/JJ interoperability/checkout preservation, platform installers, downloaded versions/integrity and mise config precedence/vendor trust behavior. SDK manifest/config/trust-call and installer publication/failure boundaries have fake-tool coverage. Parent/home config, directory symlinks and newer layouts need explicit mise inventory. Published git-deps source was inspected for missing-only support, not installed or integrity-verified. No network provisioning is exercised. |
 | PT-08 | Real uv/pytest/package-install interoperability and broader crash/concurrent-edit/platform recovery. Explicit Python receipt-based pruning is covered on POSIX Python 3.14.8; the helper requires 3.11+. Native clean still preserves this computed graph, and legacy unrecorded files require review. Interrupted/quarantined outputs are not automatically adopted. Cyclic/deep source links fail at Kame/host limits; external final file-link targets may need explicit read authority. |
 | PT-09 | Real Bun emission/naming/maps/server and package preparation interoperability, dynamic hash-named output workflows and broader publication I/O/cancellation. Explicit sidecar groups/staged exact-set validation are covered with fakes; publication is per-file, not whole-group transactional. Physical removed sidecars are not pruned. Bun remains the only supported compiler/runtime. |
-| PT-10 | Arbitrary Squint configuration-file selection (upstream CLI reads `squint.edn`), real compiler/config interoperability, raw JSX and downstream web integration. Extension and source/build roots are configurable. |
+| PT-10 | Real Squint compiler/config interoperability, raw JSX and downstream web integration. Squint reads the project-root `squint.edn`; `CLJS_CONFIG` only declares the tracked file, so alternate config selection is upstream's concern. Extension and source/build roots are configurable. |
 | PT-11 | Core selection/options/prep/failure matrix is covered with fake tools; real formatter/auditor integration remains unverified. Shell tests are std-only capable and fail fast. |
-| PT-12 | Remaining distribution modes, real standalone CSS/vendor bundle integration and broader failed-transform cleanup. Production/debug pages, declared emitted/project stylesheet links and publication-root checks have fake-tool coverage, not arbitrary HTML/JS URL crawling or dynamic asset discovery. The serve helper's command/context boundary has fake-interpreter coverage; no real service readiness/cancellation check was authorized or run. |
-| PT-13 | Backend generation/provisioning and broader logging I/O/cancellation/recovery/cross-operation concurrency. Real Terraform/backend/provider interoperability remains unverified. Explicit private exports and opt-in logging have fake-tool coverage; publication/logging are not transactional. Retention/rotation is consumer-managed. Ordered backend/variable configuration and explicit `TF_ENV` context are not automatic tenancy mappings or authentication. |
-| PT-14 | Real vendor installation/runtime compatibility, version pinning/signature verification, broader partial-update/concurrency recovery, managed macOS installer, inherited identity matrix and live authentication. Linux installer command/failure boundaries have fake-tool coverage; non-Linux hosts must supply `AWS_CLI`. |
+| PT-12 | Real standalone CSS/vendor bundle integration and broader failed-transform cleanup. The legacy distribution-mode setting is retired and documented; production/debug pages, declared emitted/project stylesheet links and publication-root checks have fake-tool coverage, not arbitrary HTML/JS URL crawling or dynamic asset discovery. The serve helper prepares the runtime tree and has fake-interpreter command/context coverage; live readiness/cancellation is tracked under PT-15. |
+| PT-13 | Real Terraform/backend/provider interoperability remains unverified. Backend generation is a recorded retirement: consumers declare backend blocks or pass `TF_BACKEND_FILES`/`TF_BACKEND_CONFIG`, and `TF_DYNAMODB_NAME` configures nothing. Explicit private exports and opt-in logging have fake-tool coverage; publication/logging remain non-transactional and log rotation/retention is consumer-managed. Ordered backend/variable configuration and explicit `TF_ENV` context are not automatic tenancy mappings or authentication. |
+| PT-14 | Real vendor installation/runtime compatibility, version pinning/signature verification, broader partial-update/concurrency recovery, managed macOS installer, inherited identity matrix and live authentication. Linux installer command/failure boundaries have fake-tool coverage; non-Linux hosts must supply `AWS_BIN`. |
 | PT-15 | Tool-preparation failure and service lifecycle/port fixtures; no real login or deployment was attempted. |
 | PT-16 | Broader permission/concurrent-edit and live application-loading cases remain unverified. Legacy links without this SDK's ownership record are intentionally unmanaged, not adopted for cleanup. CLI installation is explicit. |
-| PT-18 | Broader permission/symlink cases, platform portability and terminal cancellation/suspended-job recovery. Default shell startup/normal exit has isolated POSIX pseudo-terminal coverage, not a complete job-control lifecycle guarantee. Native ownership cleanup preserves this SDK's unverifiable computed graph and cannot guarantee a fresh directory. Explicit Python receipt-based prune is separate and never removes unmanaged/modified files or empty directories. |
-| PT-19 | All seven inventoried bin helpers are available (the symbols shell entry point requires its colocated primary); public shell libraries/prompt/install support remain deferred. See [HELPERS.md](HELPERS.md). Real FontForge conversion/rendering, Bun/TypeScript/project-reference and ctags/complex-JS interoperability, font internal metadata, large collation corpora, broader platform and metadata/publication crash/concurrent-edit recovery remain unverified. No helper is retired by absence from the graph. |
+| PT-18 | Broader permission/symlink cases and platform portability. POSIX pty startup, normal exit, Ctrl-C cancellation, Ctrl-Z stop and `fg` recovery are covered; non-POSIX platforms and longer job-control lifecycles remain unverified. Native ownership cleanup preserves this SDK's unverifiable computed graph and cannot guarantee a fresh directory. Explicit Python receipt-based prune is separate and never removes unmanaged/modified files or empty directories. |
+| PT-19 | All seven inventoried bin helpers are available (the symbols shell entry point requires its colocated primary). The old `src/sh` libraries/prompt/install support were surveyed and remain deferred public deliverables with no in-tree consumer; the shipped `review-sh` skill was corrected to stop documenting the absent loader. See [HELPERS.md](HELPERS.md). Real FontForge conversion/rendering, Bun/TypeScript/project-reference and ctags/complex-JS interoperability, font internal metadata, large collation corpora, broader platform and metadata/publication crash/concurrent-edit recovery remain unverified. No helper is retired by absence from the graph. |
 | PT-20 | Examples and this evidence are available, but the complete migration matrix remains open until the rows above are validated. |
 
 Language findings are in [KAME_SURPRISES.md](KAME_SURPRISES.md). The older

@@ -32,5 +32,5 @@ if ! command -v "$binary" >/dev/null; then
 fi
 source=$(command -v "$binary") || { printf 'Installed tool is missing: %s\n' "$binary" >&2; exit 1; }
 if [[ -n "$alias" && "$alias" != "$name" ]]; then
-  bash "$(dirname -- "$0")/link-config.sh" "$source" "$run/bin/$name"
+  bash "$(dirname -- "$0")/../std/link-config.sh" "$source" "$run/bin/$name"
 fi

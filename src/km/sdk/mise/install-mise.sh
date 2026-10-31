@@ -2,7 +2,7 @@
 # Keep a good managed binary intact when the upstream installer/download fails.
 set -euo pipefail
 output=$1 version=$2
-prepare=$(dirname -- "$0")/prepare-output.sh
+prepare=$(dirname -- "$0")/../std/prepare-output.sh
 bash "$prepare" "$output"
 directory=$(mktemp -d -- "${output}.XXXXXX")
 trap 'rm -f -- "$directory/mise"; rmdir -- "$directory"' EXIT

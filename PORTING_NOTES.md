@@ -53,7 +53,7 @@ Port of `sdk.mk` onto Kame. High-level phases and vendor CLIs are kept. Make met
 ## CLI
 
 - `tf-plan@staging` is `kame tf-plan workspace=staging`.
-- AWS managed installation is Linux x86_64/aarch64 only; other hosts supply an installed `AWS_CLI`. `aws-install` reuses the cached archive/CLI, while explicit `aws-update` fetches the unpinned latest archive and runs vendor `--update`. Downloads are staged/ZIP-tested and extraction cleaned; vendor tree mutation itself is not transactional. No automatic authentication is added.
+- AWS managed installation is Linux x86_64/aarch64 only; other hosts supply an installed `AWS_BIN`. `aws-install` reuses the cached archive/CLI, while explicit `aws-update` fetches the unpinned latest archive and runs vendor `--update`. Downloads are staged/ZIP-tested and extraction cleaned; vendor tree mutation itself is not transactional. No automatic authentication is added.
 - `aws-sso-auth--role@account` is `kame aws-sso-auth account=... role=...`.
 - `workspace=auto` means `PROJECT-COMPONENT-ENVIRONMENT-DEPLOYMENT`. Argument defaults are literal text, not references, so the computed name cannot be the default itself.
 - `print-%`, `list-%`, `def-%`, and `live-%` are not ported. Use native graph/watch commands and `help-vars` for SDK definition locations. `kame do cat NAME` evaluates a value: never use it to inspect secret-bearing definitions.
@@ -95,15 +95,21 @@ Port of `sdk.mk` onto Kame. High-level phases and vendor CLIs are kept. Make met
   return nonzero. Copies likewise refuse unmanaged/modified destinations rather
   than adopting pre-receipt outputs. `PY_DIST_OWNERSHIP` defaults to persistent
   `./.sdk/py-dist`, separate from transient runtime roots and publication; consumers
-  should ignore it in VCS. `PY_DIST_PYTHON` selects the system helper interpreter,
+  should ignore it in VCS. `PY_DIST_BIN` selects the system helper interpreter,
   not uv's project interpreter. Records are project-path-bound; relocation,
   interrupted publication or missing records require review, not automatic adoption.
 - `td-init` / `td-unlock` typos are not ported.
+- Symbols are refactored once, never aliased. `PYTHON_VERSION`→`PY_VERSION` and `BANDIT_OPTS`→`PY_BANDIT_OPTS` complete the module-prefix rule; [the interface reference](docs/ref-sdk-interface.md#legacy-settings) lists every legacy name as a rename or a retirement. Setting a retired name has no effect and no compatibility shim is defined.
+- `CLJS_CONFIG` declares the tracked Squint configuration (default `./squint.edn`) instead of a literal rule input. Squint still reads the project-root file, so this is dependency tracking, not arbitrary config selection.
+- `WWW_DIST_MODE` is retired in favour of typed `WWW_BUNDLE` / `WWW_BUNDLE_DEBUG`; JS modules always distribute. `WWW_BUNDLE_UICSS` / `WWW_BUNDLE_CSS` become `WWW_BUNDLE_STYLES`, and the index-name settings become the two flags plus the configured bundle outputs.
+- The generated Terraform `backend.hcl` is retired rather than ported: it created state infrastructure from project identity without review. Declare a backend block or pass `TF_BACKEND_FILES` / `TF_BACKEND_CONFIG`; `TF_DYNAMODB_NAME` is a compatibility value that configures nothing.
+- The SDK does not install or pin Bun, and neither did `sdk.mk`. Supply it through `mise`, `PATH`, or an installed `JS_BIN`; `USE_NODE` only prepares packages.
+- The shipped `review-sh` skill now describes the real boundary: no `lib.sh`, no `sdk_lib_load`, and `NO_COLOR`. The old `src/sh` libraries stay deferred public deliverables after a document-level usage survey found no in-tree consumer.
 - Help reads a contributed `HELP` list. It does not grep `##` comments.
 - Terraform plan does not retry init. Run `tf-init` yourself. The Make retry lived inside a shell macro and called Make again.
 - Terraform operational targets now include workspace/reinit/import/unlock/destroy-plan/schema/info. `tf-reinit` uses `-reconfigure` (no implicit migration); `tf-refresh` uses `apply -refresh-only` without automatic approval. `TF_BACKEND_FILES` precede raw backend entries, and `TF_VAR_FILES` preserve declared order. Wrappers cannot override the selected workspace through `TF_WORKSPACE`; `tf-shell` sets it explicitly after selection. Rich import operands use typed `TF_IMPORT`; noninteractive unlock requires `force=yes`. See [integration reference](docs/ref-integrations.md).
 - Generated Terraform files now require explicit `tf-export` (`outputs.json` and `outputs.sh`) or `tf-export kind=schema` (`providers.json`). Unlike the old human-readable `outputs.sh`, shell exports are quoted, prefixed `TF_OUTPUT_`, and omit sensitive outputs; the private JSON still includes sensitive values. These are always-refresh tasks, not state stamps or implicit apply side effects. Source cleanup preserves them.
-- Terraform operation logging is opt-in with `TF_LOG_OPERATIONS=1`: private `.sdk-operations.log` records phase/status plus merged stdout/stderr, without recording argv/environment itself or masking producer failure. Vendor output is not redacted. `tf-export` always bypasses this log; default execution remains unlogged, and cleanup preserves logs. Consumers manage retention; concurrent writes and broader recovery remain unverified.
+- Terraform operation logging is opt-in with `TF_LOG_OPERATIONS=1`: private `.sdk-operations.log` records phase/status plus merged stdout/stderr, without recording argv/environment itself or masking producer failure. Vendor output is not redacted. `tf-export` always bypasses this log; default execution remains unlogged, and cleanup preserves logs. SIGTERM is converted to an interrupted exit (130) so no success status is written and the streamed producer is killed; a killed producer is recorded with its signal status, and the file stays appendable. Concurrent invocations append; consumers manage retention and must not assume chunk interleaving or cross-host atomicity.
 - Terraform operations synchronize regular files from `TF_SOURCE_PATH` before invoking the CLI. A workspace-local `.sdk-sources.json` manifest permits removal of previously copied sources without deleting state, provider caches, or unrelated files. Pre-manifest stale copies remain untouched; failed copies may remain untracked until a successful retry. Source symlinks and destination directory conflicts are rejected. Workspace arguments must be simple names; init selects/creates the actual workspace, and subsequent operations select it. `tf-clean` removes only manifest-owned sources.
 - AWS identity is `AWS_ACCOUNT`, `AWS_REGION`, and `AWS_ROLE`. There is no generated `AWS_ENV_<tenancy>_<environment>` variable.
 - OpenCode prep links selected SDK/dependency skills, agents and rules, checks CLI availability by default, and never installs automatically. Assets-only prep can disable the check explicitly. Its private runtime manifest records only newly created links in this project. Explicit prep removes deselected recorded links only when their exact target is unchanged; existing matching links and user replacements are not adopted or deleted. Loading never reconciles files.
@@ -111,8 +117,7 @@ Port of `sdk.mk` onto Kame. High-level phases and vendor CLIs are kept. Make met
 - `file_find`'s 10-level cap is `**`.
 - Distribution identity for appdeploy follows `APPDEPLOY_SCRIPTS` (default `env`, `run`, `check`), restricted to existing selected scripts. The copy rule is still a pattern; `DIST_ALL` is the declared set.
 - Squint compilation declares `.mjs` artifacts under `./build/lib/cljs`, separate from copied JavaScript and compiled TypeScript. `cljs-check` aggregates compilation rather than hiding undeclared outputs.
-- `CLJS_SOURCES` is restored as the module selector, defaulting to shared
-  `SOURCES_CLJS`; an explicit module selection takes precedence. Selected files
+- `SOURCES_CLJS` is the only ClojureScript inventory. Selected files
   must be beneath `CLJS_SOURCE_PATH`, and `CLJS_BUILD_PATH` controls their mapped
   outputs. `CLJS_EXTENSION` accepts legacy dotted and newer bare spellings,
   normalizing output declarations and compiler argv together rather than producing
@@ -121,7 +126,7 @@ Port of `sdk.mk` onto Kame. High-level phases and vendor CLIs are kept. Make met
 - JS and TS modules have distinct build/distribution trees (`lib/js` and `lib/ts`) and contribute without bundle entries. Conventional entry precedence is TS then JS. With `www`, bundles default inside the web distribution. Ordinary authored HTML is retained unless typed `WWW_BUNDLE=:true` reserves the index; `www-bundle` requires that explicit mode, with one HTML producer rather than a competing reserved filename.
 - `js-check` and `js-typecheck` select `--package typescript` explicitly when
   invoking `tsc`; they no longer rely on Bun guessing a package from the binary
-  name. The existing conditional `tsconfig.json`, preparation, `CMD`/`BUN`,
+  name. The existing conditional `tsconfig.json`, preparation, `CMD`/`JS_BIN`,
   `--noEmit` and failure policies remain. Module tasks retain vendor package
   resolution; the standalone helper's explicit `--no-install` contract is separate.
 - Bundle/debug/server primaries and explicit `*_SIDECARS` form native grouped
@@ -144,7 +149,7 @@ Port of `sdk.mk` onto Kame. High-level phases and vendor CLIs are kept. Make met
   page modes share one producer and can coexist. Disabling the mode preserves
   authored debug pages and does not delete old physical bundle files.
 - The mise `curl | sh` installer protocol now lives in authored Bash
-  `src/sh/install-mise.sh`: pipe failures propagate, a regular executable is
+  `src/km/sdk/mise/install-mise.sh`: pipe failures propagate, a regular executable is
   required, and staged publication preserves a good binary on failure. No success
   stamp or installer-script integrity claim is introduced. OpenCode's installer
   remains an explicit recipe pipe.
@@ -176,7 +181,7 @@ Port of `sdk.mk` onto Kame. High-level phases and vendor CLIs are kept. Make met
 ## What a module may assume
 
 - `std` is always loaded. Other modules are not. `USE_TOOLS` lives in `std` so `mise` can read it when `tools` is disabled.
-- `www` defines fallback `BUN` and `JS_BUNDLE_OUTPUT` when `js` is off.
+- `www` defines fallback `JS_BIN` and `JS_BUNDLE_OUTPUT` when `js` is off.
 - Secrets works alone with an explicit executable-path `SECRETS_BIN`; the managed default requires `tools` or a pre-existing binary.
 
 ## Evidence and outstanding scope

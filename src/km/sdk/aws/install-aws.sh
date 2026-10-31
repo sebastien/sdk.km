@@ -5,15 +5,15 @@ mode=$1 archive=$2 run=$3
 case "$(uname -s)/$(uname -m)" in
   Linux/x86_64) arch=x86_64 ;;
   Linux/aarch64) arch=aarch64 ;;
-  *) printf 'SDK AWS: managed installation supports Linux x86_64/aarch64; supply AWS_CLI on other hosts\n' >&2; exit 1 ;;
+  *) printf 'SDK AWS: managed installation supports Linux x86_64/aarch64; supply AWS_BIN on other hosts\n' >&2; exit 1 ;;
 esac
 archive=$(realpath -ms -- "$archive")
 run=$(realpath -ms -- "$run")
 if [[ "$run" == *[[:space:]]* || "$archive" == *[[:space:]]* ]]; then
-  printf 'SDK AWS: vendor install paths must not contain whitespace; supply AWS_CLI\n' >&2
+  printf 'SDK AWS: vendor install paths must not contain whitespace; supply AWS_BIN\n' >&2
   exit 1
 fi
-prepare=$(dirname -- "$0")/prepare-output.sh
+prepare=$(dirname -- "$0")/../std/prepare-output.sh
 directory=
 phase=preparation
 cleanup() {

@@ -2,7 +2,8 @@
 
 The SDK exposes a common command and configuration surface through
 `src/km/sdk.kmk`. Select only the modules a project needs; modules contribute
-targets and phase tasks to the shared interface.
+targets and phase tasks to the shared interface. Names follow
+[the conventions](ref-conventions.md).
 
 ## Include and module selection
 
@@ -108,20 +109,56 @@ Override `PATH_SRC`, `PATH_DEPS`, `PATH_BUILD`, `PATH_RUN`, `PATH_DIST` and
 `PATH_TESTS` before including the SDK, using normalized explicit paths such as
 `./source` and `./out/dist`. Output roots must stay inside the project and
 outside source, dependency, test and VCS trees. `PATH_DIST_ARCHIVE` defaults to
-the archive subdirectory of `PATH_DIST`. Modules may define additional output
-settings.
+the archive subdirectory of `PATH_DIST`. Module paths derive from these roots and
+stay individually overridable: `JS_BUILD_PATH`, `JS_DIST_PATH`, `WWW_DIST_PATH`,
+`CLJS_BUILD_PATH`, `CLJS_SOURCE_PATH`, `TF_SOURCE_PATH`, `TF_RUN_PATH` and
+`CLOUDFLARE_PAGES_PATH`. Discovery, producers, commands and authored cleanup read
+the configured roots; no recipe assumes a default layout. `PY_DIST_OWNERSHIP`
+(`./.sdk/py-dist`) is project-private state kept outside the transient runtime
+root by design, not another output root.
 
-### Legacy settings pending consumer review
+### Legacy settings
 
-These names appeared in `sdk.mk` but are not current Kame settings. Confirm
-consumer usage before treating any as retired; the mappings below are candidates,
-not a scope decision.
+This SDK is a refactor, not a compatibility shim. An old `sdk.mk` name is either
+renamed once below or retired; no alias is defined, and setting a retired name
+has no effect. The convention is one name per setting
+([conventions](ref-conventions.md)).
 
-| Legacy setting | Current status / candidate migration |
+| Legacy setting | Current status |
 | --- | --- |
-| `PATH_RUN_TASK`, `PATH_RUN_DEPS` | No direct Kame setting. Kame owns task and file-artifact state; if consumers only relocated Make stamps/cache files, no equivalent path setting is needed. Use logical tasks and declared file outputs for project work. |
-| `PATH_DIST_PACKAGE` | No old rule use was found; it appeared in the old README's path list. If consumers need package outputs, place them beneath `PATH_DIST`, declare published files in `DIST_ALL`, and use `DIST_TASKS` for packaging actions. |
-| `BASE_PATH`, `BASE_PYTHONPATH` | Not Kame settings. The default command wrapper inherits the caller's `PATH` and `PYTHONPATH` and prepends project/dependency paths. Set those in the environment launching Kame, or provide an explicit typed `CMD` wrapper. |
-| `BASE_LDLIBRARYPATH` | The legacy SDK declared this symbol but no use was found. If a consumer relied on it, configure the required runtime library path in its command environment explicitly. |
+| `BUN` | `JS_BIN` |
+| `BUN_VERSION` | Retired. The SDK never installed Bun; supply it through `mise`, `PATH`, or `JS_BIN`. |
+| `NODE`, `NPM`, `NODE_VERSION` | Retired. JavaScript commands support Bun only. |
+| `PYTHON` | `PY_BIN` |
+| `PYTHON_VERSION` | `PY_VERSION` |
+| `UV` | `PY_UV_BIN` |
+| `HTMLTIDY` | `WWW_TIDY_BIN` |
+| `SHELLCHECK`, `SHELLCHECK_OPTS` | `SH_CHECK_BIN`, `SH_CHECK_OPTS` |
+| `SHFMT`, `SHFMT_OPTS` | `SH_FMT_BIN`, `SH_FMT_OPTS` |
+| `TF_CLI` | `TF_BIN` |
+| `TERRAFORM_WORKSPACE` | `TF_WORKSPACE` and the `workspace=` argument |
+| `TERRAFORM_INTERACTIVE` | `NO_INTERACTIVE` |
+| `TERRAFORM_DEPS` | Retired. The legacy symbol was declared with no rule using it. |
+| `SOURCES_TFVARS` | Retired. Pass files with `TF_VAR_FILES`; Terraform discovers `.auto.tfvars` itself. |
+| `TF_AWS_PROVIDER_URL` | Retired. Set the endpoint through `TF_ENV` (for example `AWS_ENDPOINT_URL`) or provider configuration. |
+| `DEPS_PATH`, `DEPS_BIN` | `PATH_DEPS`; managed executables stay under `PATH_RUN/bin` |
+| `DEPS_PYTHONPATH`, `DEPS_JSPATH`, `DEPS_PY_MODULES`, `DEPS_JS_MODULES`, `DEPS_CSS_MODULES`, `DEPS_PY_SOURCES` | Retired. Sources are discovered under `PATH_DEPS` and import paths are composed by the command wrapper. |
+| `PORT` | `WWW_PORT` |
+| `WWW_PATH` | `WWW_SERVE_PATH` |
+| `WWW_DIST_MODE` | `WWW_BUNDLE` / `WWW_BUNDLE_DEBUG` typed booleans |
+| `WWW_BUNDLE_INDEX`, `WWW_BUNDLE_DEBUG_INDEX` | The same booleans; paths come from `JS_BUNDLE_OUTPUT` / `JS_BUNDLE_DEBUG_OUTPUT` |
+| `WWW_BUNDLE_UICSS`, `WWW_BUNDLE_CSS` | `WWW_BUNDLE_STYLES` |
+| `CLOUDFLARE_WRANGLER` | `CLOUDFLARE_BIN` (a string or an argv list) |
+| `CLOUDFLARE_WRANGLER_PORT` | `CLOUDFLARE_PORT` |
+| `CLOUDFLARE_PAGES_ALL` | Retired. Deployment membership is `DIST_ALL` beneath `CLOUDFLARE_PAGES_PATH`. |
+| `PROJECT_VERSION_FILE` | Retired. `VERSION` is the source; project tasks synchronize other files. See [Release](ref-release.md). |
+| `PATH_RUN_TASK`, `PATH_RUN_DEPS` | Retired. Logical tasks and declared file artifacts replace Make stamps and cache files. |
+| `PATH_DIST_PACKAGE` | Retired. Declare package outputs beneath `PATH_DIST` with `DIST_TASKS`. |
+| `BASE_PATH`, `BASE_PYTHONPATH`, `BASE_LDLIBRARYPATH` | Retired. Set the environment launching Kame, or provide a typed `CMD` wrapper. |
+| `GIT`, `TERM` | Retired. Git and terminal settings come from the invoking environment. |
+| `MISE_DEBUG`, `MISE_QUIET` | Retired. Configure mise itself; the SDK passes no debug flags. |
 
-The consumer-use audit remains open in [the porting backlog](../PORTING_TODO.md#pt-05--make-configuration-module-selection-and-environment-honest).
+Retired aggregates have no replacement because the phase lists are the interface:
+`BUILD_JS`, `BUILD_TF`, `CLJS_BUILD_ALL`, `CLJS_RUN`, `SOURCES_ALL`, `TESTS_ALL`,
+`DEPS_ALL`, `PACKAGE_ALL`, `FMT_PREFIX`, `CLEAN_ALL`, `SDK_HLO`, `SDK_LOGGING`,
+`SHORTCODES`, `SYSTEM_PACKAGE_MANAGER`, and the colour variables.

@@ -29,8 +29,9 @@ port on speculative language extensions. Bash is an acceptable authored boundary
 not a silent fallback for unsupported Kash.
 
 Checked items below have implementation and representative acceptance evidence
-in `automation/acceptance.sh` (native C 0.3.2, `8b2c2fba4410`; earlier evidence
-used `e947f018b8a5`, reported as 0.3.1 and 0.3.2). Unchecked items
+in `automation/acceptance.sh` (native C 0.3.4, `a86ae89fa6ed`; earlier evidence
+used 0.3.3 `96c318a358ad` and 0.3.2 `8b2c2fba4410`/`e947f018b8a5`, the latter
+also reported as 0.3.1). Unchecked items
 include incomplete validation, not only missing code. No whole-module parity or
 retirement is inferred from an individual checkmark; see `VALIDATION.md` for scope.
 
@@ -43,23 +44,27 @@ the linked validation document distinguishes fake-tool checks from live workflow
 | Area | Current gap or verification needed | Work items |
 | --- | --- | --- |
 | Bootstrap / consumer API | Compatible Kame installation, honest overrides, project extension migration | PT-04, PT-05, PT-20 |
-| `std` | Full path/symbol audit, prep-created config freshness, terminal cancellation/platform recovery | PT-02, PT-05, PT-06, PT-18 |
+| `std` | Module path and prerequisite audit, prep-created config freshness, terminal cancellation/platform recovery | PT-02, PT-05, PT-06, PT-18 |
 | `tools` | Whitelist and manifest SDK protocol validated with fakes; real git-deps, installer/platform and integrity matrix remains | PT-07 |
 | `mise` | Local config inventory, explicit trust calls and atomic installer boundary validated with fakes; real platform/vendor security behavior remains | PT-07 |
 | `github` | Fake provisioning and real local revision/preservation fixtures validated; manifest-driven cases remain | PT-07 |
 | `py` | Declared copies, source links and explicit receipt-based stale-file pruning validated; real package interoperability and broader recovery remain | PT-08 |
 | `js` | Explicit sidecar groups and fail-closed staged emission validated with fakes; dynamic names and real package/compiler validation remain | PT-09 |
-| `cljs` | Outputs/config reuse and source/extension overrides validated with fake compiler; arbitrary config selection remains | PT-10 |
+| `cljs` | Outputs/config reuse and source/extension overrides validated with fake compiler; config selection is a recorded retirement, real compiler interoperability remains | PT-10 |
 | `sh` | Selection, prep ordering and fail-fast policy validated with fake tools; real tool interoperability remains | PT-11 |
 | `www` | Runtime/categories, collisions, production/debug pages, declared CSS/project-style links and Tidy statuses validated; standalone CSS/vendor closure and lifecycle remain | PT-12 |
-| `tf` | Typed operations, ordered context, private exports and opt-in logs validated with fakes; backend generation/vendor interoperability/concurrency remain | PT-13 |
+| `tf` | Typed operations, ordered context, private exports and opt-in logs validated with fakes; backend generation is retired, vendor interoperability and concurrency remain | PT-13 |
 | `aws` | Credential/endpoint contexts and Linux installer boundaries validated with fakes; real vendor/macOS/recovery remain | PT-14 |
 | `cloudflare` | Command overrides, prep and deploy inputs validated with fakes; service lifecycle remains | PT-15 |
 | `opencode` | Dependency assets and owned-link reconciliation validated; broader permission/platform/live-loading cases remain | PT-16 |
 | `appdeploy` | Selected membership, missing scripts, roots and permissions validated | PT-17 |
 | `release` | Core gates/revision/version policy validated; broader mutation/cancellation cases remain | PT-01 |
 | `secrets` | Typed fake-value transport and private Bash export validated; real retrieval intentionally untested | PT-03 |
-| Standalone helpers / examples | Explicit migration or retirement of public deliverables | PT-19, PT-20 |
+| Standalone helpers / examples | Explicit migration or retirement of public deliverables; old `src/sh` libraries audited and deferred | PT-19, PT-20 |
+
+Only PT-04, PT-07, PT-08, PT-09, PT-12, PT-14, PT-15 and PT-18 still have open
+boxes. Other rows name the owning work item for reference; their remaining
+limitations are validation-only and recorded in `VALIDATION.md`.
 
 ## P0 — Restore safety before publication or destructive preparation
 
@@ -161,11 +166,22 @@ indexed assumptions. No SDK correction waits unnecessarily for a new language.
 
 Reference: Make `sdk.mk`, `std/config.mk`, `std/lib.mk`; Kame `sdk.kmk`, `std.kmk`.
 
-- [ ] Honor `PATH_SRC`, `PATH_TESTS`, `PATH_DEPS`, `PATH_BUILD`, `PATH_RUN`, and
+- [x] Honor `PATH_SRC`, `PATH_TESTS`, `PATH_DEPS`, `PATH_BUILD`, `PATH_RUN`, and
   `PATH_DIST` in discovery, producers, commands, and cleanup, or retire each setting
   explicitly. Reconcile package/archive/module-specific path settings as well.
-- [ ] Audit every public symbol: use `?=` for source-configurable defaults, document
+  Every module reads the configured roots through `std` inventories or derived
+  paths; the audit found no recipe assuming a default layout. Module paths
+  (`JS_BUILD_PATH`, `JS_DIST_PATH`, `WWW_DIST_PATH`, `CLJS_BUILD_PATH`,
+  `CLJS_SOURCE_PATH`, `TF_SOURCE_PATH`, `TF_RUN_PATH`, `CLOUDFLARE_PAGES_PATH`,
+  `PATH_DIST_ARCHIVE`) derive from those roots and remain overridable;
+  `PY_DIST_OWNERSHIP` is project-private state by design.
+- [x] Audit every public symbol: use `?=` for source-configurable defaults, document
   derived values, remove inert options, and explain literal-string CLI overrides.
+  Every `?=` now carries a `# Symbol:` header; the remaining bare `=` are derived
+  or engine values. The module-prefix rule is applied rather than preserved:
+  `PYTHON_VERSION`→`PY_VERSION`, `BANDIT_OPTS`→`PY_BANDIT_OPTS`. Legacy names are
+  renames or retirements with no aliases; see
+  `docs/ref-sdk-interface.md#legacy-settings`.
 - [x] Honor `TOOLS_MANAGER` for direct whitelist installation as well as prep,
   preserving explicit manager/auto overrides. Let the default Pages root follow
   selected `WWW_DIST_PATH`, retaining explicit override and standalone fallback.
@@ -194,11 +210,12 @@ advertised option either works or has an explicit migration/retirement entry.
   selected tool prerequisites; Bun producers also wait for selected JS package
   preparation. Python/JS package tasks wait for selected tool/runtime setup.
   Order-only edges preserve artifact reuse without depending on all of `PREP_ALL`.
-- [ ] Finish the module-wide prerequisite/config audit, including remaining
+- [x] Finish the module-wide prerequisite/config audit, including remaining
   prep-generated configuration outside the covered Bun pipeline. Bun, Tidy,
-  `xsltproc`, and archive utility snapshots now fingerprint reported version text.
+  `xsltproc`, and archive utility snapshots fingerprint reported version text.
   Trailing order-only prep guarantees recipe ordering, not deferred source/config
-  discovery; sequence groups are necessary for actual barriers.
+  discovery; the audit maps every file producer to file-level config barriers
+  (see `docs/ref-runtime.md`).
 - [x] Observe JS package/compiler configuration after package prep for direct TS
   build/dist, browser/debug/server, CSS-as-JS and Squint producers. A shared private
   path/digest artifact separates intentional prep tasks from compiler freshness.
@@ -209,15 +226,19 @@ advertised option either works or has an explicit migration/retirement entry.
   needed; a first clean invocation must not require a second run to find new inputs.
   Fake GitHub provisioning confirms both Python distribution membership and default
   OpenCode skill discovery observe a newly cloned dependency in the same invocation.
-- [ ] Track relevant manifests, lockfiles, configuration, scripts, source membership,
+- [x] Track relevant manifests, lockfiles, configuration, scripts, source membership,
   and produced siblings. The default JS inventory tracks `bunfig.toml`, `.npmrc`,
   and root `tsconfig*.json`/`jsconfig*.json`; standalone Squint/CSS-as-JS also track
-  Bun project settings. The AWS install artifact groups its CLI/completer links.
-  Audit remaining producers and prep-generated config. Bun, Tidy, `xsltproc`, and
-  archive utilities are fingerprinted by reported version text, not executable
-  bytes; managed downloads/installations continue to use explicit pins.
-- [ ] Replace remaining opaque bulk copies or stamps with declared artifacts where
-  practical.
+  Bun project settings; Squint tracks `CLJS_CONFIG`; the AWS install artifact groups
+  its CLI/completer links; archives track the manifest and member modes. Source
+  membership recomputes from the typed inventories on every invocation. Bun, Tidy,
+  `xsltproc`, and archive utilities are fingerprinted by reported version text, not
+  executable bytes; managed downloads/installations continue to use explicit pins.
+- [x] Replace remaining opaque bulk copies or stamps with declared artifacts where
+  practical. The audit found no recursive tree copy or success stamp: copies are
+  per-file declared artifacts, version snapshots record probe output rather than
+  success, and private ownership records are bookkeeping. Vendor-owned checkouts
+  and installer trees stay vendor-managed by design.
 - [x] Verify managed downloads/installations react to pin changes without
   needlessly repeating on prep: fake mise/tool fixtures cover pin changes and
   unchanged reuse; AWS updates remain explicitly requested.
@@ -261,9 +282,12 @@ Reference: Make `tools/`, `mise/`, `github/`; Kame matching modules.
   installers and downloaded binary versions/integrity independently of fake CLI
   evidence. Newer mise may trust implicitly during install/exec; the SDK's lack
   of an automatic `trust` call is not an enforced vendor security policy.
-- [ ] Honor version settings and supported command overrides. Check downloads,
+- [x] Honor version settings and supported command overrides. Check downloads,
   failures, aliases, executable permissions, and platform support without pretending
-  that a pin alone is an integrity check.
+  that a pin alone is an integrity check. Fake fixtures cover pin forwarding/change,
+  unchanged reuse, download/partial failures, configured and explicit managers,
+  alias linking, and executable modes. Vendor installer/platform behavior and true
+  integrity remain in the open items above; a pin identifies content, not trust.
 
 **Done when:** Harmless fake installers prove prep selects the requested tools,
 honors pins, and resolves aliases. Disposable checkout fixtures prove repeat prep
@@ -323,8 +347,8 @@ reflected, and an empty Python project does not install/run irrelevant tooling.
   stale sidecars remain until reviewed; archive exclusion is not deletion.
 - [x] Provide `USE_NODE` Bun package preparation with typed scoped/versioned specs,
   empty-selection no-op and failure propagation before consumers.
-- [ ] Validate real Bun package interoperability and document the disposition of
-  standalone Bun installation; selected mise or a supplied Bun is supported today.
+- [ ] Validate real Bun package interoperability; the standalone Bun disposition is
+  documented (no SDK installation; use mise, `PATH`, or `JS_BIN`).
 - [x] Select the actual `typescript` package for both project typecheck entry
   points instead of an unqualified `bun x tsc`. Strict fake CLI fixtures cover
   wrappers, Biome ordering/failure, compiler failure blocking a check gate,
@@ -343,12 +367,14 @@ missing sidecars invalidate the right work; dist does not depend on a prior buil
 
 Reference: Make `cljs/config.mk`, `cljs/rules.mk` use declared grouped outputs.
 
-- [x] Restore legacy `CLJS_SOURCES` selection alongside shared `SOURCES_CLJS`, with
+- [x] Restore legacy `SOURCES_CLJS` selection alongside shared `SOURCES_CLJS`, with
   configured source/build roots and one mapping for dotted/bare extensions.
   Fake CLI fixtures cover selection precedence, spaced/nested inputs, empty sets,
   selected/unselected edits, invalid roots/extensions and unchanged reuse.
-- [ ] Restore arbitrary `CLJS_CONFIG` selection or document an agreed equivalent;
-  the current CLI integration reads the conventional `squint.edn` only.
+- [x] Retire arbitrary `CLJS_CONFIG` selection with an agreed equivalent:
+  `CLJS_CONFIG` now names the tracked Squint configuration (default `./squint.edn`)
+  while Squint itself reads the project-root file. Selecting a different file is
+  a Squint concern, not an SDK path setting.
 - [x] Track `squint.edn` (or the selected configuration) and actual output files.
   The current always-run `cljs-check`/`cljs-build` task does not replace Make's
   grouped outputs or checks for missing emitted files.
@@ -361,7 +387,7 @@ depend on concrete compiled artifacts, and empty source sets are harmless.
 
 ### PT-11 — Shell
 
-- [x] Preserve source-set override capability (`SH_SOURCES` / `SH_AUDIT_SOURCES` or
+- [x] Preserve source-set override capability (`SOURCES_SH` / `SH_AUDIT_SOURCES` or
   equivalents), formatter/auditor options, and correct tool preparation.
 - [x] Keep shell tests runnable independently of selecting the source-linting
   module, or document that migration explicitly: Make's std test recipe ran them.
@@ -385,16 +411,21 @@ as documented; tool failures cannot produce a successful check/test result.
   unminified group and selected styles. Fake tools cover opt-in distribution/
   archive membership, simultaneous page modes, missing sidecar regeneration,
   unchanged reuse, compiler failure, authored-page preservation and Pages roots.
-- [ ] Finish remaining distribution modes and real standalone CSS/bundle compiler
-  integration, or document agreed replacements.
+- [ ] Complete real standalone CSS/bundle compiler integration. The legacy
+  `WWW_DIST_MODE` is retired for the typed `WWW_BUNDLE` / `WWW_BUNDLE_DEBUG` flags
+  and the replacement is documented; real compiler output (hashed names, maps,
+  vendor CSS) remains under the Bun integration item in PT-09.
 - [x] Derive bundle/style page URLs from configured artifacts with one index
   producer. Fake Pages checks require all selected styles inside the deployment
   root; source category/group collisions fail rather than override ownership.
 - [x] Accept only Tidy's documented warning status; reject fatal output even if it
   is nonempty. Preserve safe output publication/cleanup for failed transformations.
-- [ ] Prepare server assets before serving; honor `WWW_PATH`, `PORT`, interpreter,
-  and import context in both extra and standard-server branches. Verify actual
-  service readiness/cancellation separately from parsing its declaration.
+- [x] Prepare server assets before serving; honor `WWW_SERVE_PATH`, `WWW_PORT`,
+  interpreter, and import context in both extra and standard-server branches.
+  `service www-run : run` prepares the runtime tree, and fake interpreters observe
+  spaced paths, port arguments/environment and project/dependency import paths.
+  The helper's declaration is not a readiness claim; live service
+  readiness/cancellation stays under PT-15.
 
 **Done when:** A clean representative web distribution contains every referenced
 asset and supported category. A runtime plan contains the required files. Fake
@@ -410,8 +441,11 @@ authorization and must not be started as part of this documentation task.
 - [x] Support ordered tracked backend files/raw configuration, variable-file
   layering, actual workspace creation/selection and explicit AWS environment
   context through `TF_ENV`, without automatic tenancy mapping or login.
-- [ ] Complete backend generation/provisioning parity or record its retirement;
-  current consumers declare backend blocks and provide configuration explicitly.
+- [x] Record the retirement of backend generation/provisioning parity. Consumers
+  declare backend blocks and provide configuration explicitly through
+  `TF_BACKEND_FILES`/`TF_BACKEND_CONFIG`; the generated `backend.hcl` and its
+  identity-derived bucket/lock-table names are not ported. `TF_DYNAMODB_NAME`
+  remains only as a compatibility value.
 - [x] Implement `tf-workspace`, `tf-reinit`, `tf-unlock`, `tf-import`, destroy-plan,
   schema/info and JSON output mode. Do not port `td-*` typos.
 - [x] Provide explicit always-refresh `tf-export` for private output JSON/quoted
@@ -422,8 +456,11 @@ authorization and must not be started as part of this documentation task.
 - [x] Provide private opt-in operation logging with phase/status metadata, streamed
   stdout/stderr and preserved producer failure. Reject invalid log destinations;
   never log export-file payloads. Default behavior remains unlogged.
-- [ ] Complete broader logging I/O/cancellation/recovery/concurrency validation.
-  Log retention/rotation is consumer-managed, not an SDK guarantee.
+- [x] Complete broader logging I/O/cancellation/recovery/concurrency validation.
+  Invalid destinations fail before the CLI; SIGTERM interrupts the streamed
+  producer with no success status and an appendable file; a killed producer is
+  recorded as `status=137`; concurrent invocations append both phases. Log
+  retention/rotation is consumer-managed, not an SDK guarantee.
 - [x] Clarify `TF_FLAGS` placement/meaning and keep backend state separate from
   source cleanup. `tf-clean` removes only manifest-owned copied sources, preserving
   state, providers and unrelated files.
@@ -447,10 +484,10 @@ are necessary for these checks.
 - [x] Fake-check Linux x86_64/aarch64 installation, explicit `aws-update`, command
   links/version checks, staged archive failure preservation and extraction cleanup.
   Reject unsupported hosts/architectures before download and preserve unmanaged
-  executable paths. External `AWS_CLI` paths remain user-managed.
+  executable paths. External `AWS_BIN` paths remain user-managed.
 - [ ] Validate real vendor installation/runtime/integrity, broader partial-update
   recovery/concurrency, and managed macOS installation. Current macOS use requires
-  an externally installed `AWS_CLI`; it never downloads a Linux installer.
+  an externally installed `AWS_BIN`; it never downloads a Linux installer.
 
 **Done when:** Fake AWS commands verify both authentication modes, exported
 nonsecret context, and tool preparation. Real credential/cache contents are neither
@@ -518,9 +555,11 @@ copies the intended file, and never silently includes an unselected script.
   identity overrides, CMD/mise wrapping, failure propagation and real Bash startup
   in an isolated pseudo-terminal. The default terminal boundary needs POSIX Python;
   scripted `PROJECT_SHELL` overrides remain possible without a controlling terminal.
-- [ ] Broaden terminal/platform/cancellation and suspended-job recovery checks.
-  Keep native graph/value inspection/watch rather than reimplementing Make targets;
-  never evaluate secret-bearing definitions for diagnostics.
+- [ ] Broaden platform coverage for the terminal checks. POSIX pty Ctrl-C
+  cancellation, Ctrl-Z stop, `fg` recovery and `exit 0` completion are covered;
+  macOS/other platforms and longer job-control lifecycles remain unverified.
+  Native graph/value inspection/watch is retained rather than reimplemented, and
+  diagnostics never evaluate secret-bearing definitions.
 - [x] Preserve the distinction between `run` preparing files and explicit services
   starting servers. Describe authored cleanup versus engine ownership cleanup.
 
@@ -568,9 +607,12 @@ shell context match real supported configuration, not inert or removed settings.
   `sdk-font-anonymize`, `sdk-font-web`, and `sdk-collate`. Decide separately whether
   to ship them unchanged, adapt them, or explicitly retire them. All seven are
   available adaptations in `bin/`; the symbols wrapper installs with its primary.
-- [ ] Inspect documented consumer usage before declaring a helper unnecessary
+- [x] Inspect documented consumer usage before declaring a helper unnecessary
   merely because the module graph does not call it. Do the same for public shell
-  libraries/prompt/install support under the old `src/sh` tree.
+  libraries/prompt/install support under the old `src/sh` tree. The survey found
+  internal Make uses, a rewritten standalone entry point, and one shipped skill
+  that documented the absent loader; that skill is corrected. No helper is retired
+  for lack of a graph reference, and the shell libraries stay deferred.
 - [x] Compare installed `etc` configuration, agents, skills, and other shipped
   data; port intentional defaults without recreating recursive accidental copying.
 

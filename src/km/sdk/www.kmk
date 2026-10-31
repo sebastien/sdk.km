@@ -7,55 +7,66 @@
 #
 # -----------------------------------------------------------------------------
 
-# Symbol: PORT
+# Symbol: WWW_PORT
 # Local server port.
-PORT ?= "8000"
+WWW_PORT ?= "8000"
 
-# Symbol: WWW_PATH
+# Symbol: WWW_SERVE_PATH
 # Directory the local server serves. Empty means the project root.
-WWW_PATH ?= ""
+WWW_SERVE_PATH ?= ""
 
-# Symbol: BUN
+# Symbol: JS_BIN
 # Fallback when the js module is disabled. The mise prefix is CMD.
-BUN ?= "bun"
+JS_BIN ?= "bun"
 
 # Symbol: JS_BUNDLE_OUTPUT
 # Fallback when the js module is disabled.
 JS_BUNDLE_OUTPUT ?= (str WWW_DIST_PATH "/" PROJECT ".min.js")
+# Symbol: JS_BUNDLE_DEBUG_OUTPUT
+# Fallback debug bundle path when js is disabled.
 JS_BUNDLE_DEBUG_OUTPUT ?= (str WWW_DIST_PATH "/" PROJECT ".js")
-WWW_PYTHON ?= "python3"
+# Symbol: WWW_PYTHON_BIN
+# Interpreter for the local server.
+WWW_PYTHON_BIN ?= "python3"
+# Symbol: WWW_DIST_PATH
+# Web distribution root.
 WWW_DIST_PATH ?= (joinpath PATH_DIST "www")
+# Symbol: WWW_BUNDLE
+# Reserve index.html for the bundle page. Typed boolean.
 WWW_BUNDLE ?= :false
 # Symbol: WWW_BUNDLE_DEBUG
 # Reserve index.debug.html and publish the unminified bundle group; typed boolean.
 WWW_BUNDLE_DEBUG ?= :false
 # Explicit published styles; bundle-emitted CSS is linked by default.
+# Symbol: WWW_BUNDLE_STYLES
+# Published styles linked by the bundle page.
 WWW_BUNDLE_STYLES ?= (if (sdk-module? "js") (filter ([path] (ends? ".css" path)) JS_BUNDLE_FILES) [])
 # Symbol: WWW_BUNDLE_DEBUG_STYLES
 # Declared published styles linked by the debug page, defaulting to its emitted CSS.
 WWW_BUNDLE_DEBUG_STYLES ?= (if (sdk-module? "js") (filter ([path] (ends? ".css" path)) JS_BUNDLE_DEBUG_FILES) [])
+# Symbol: JS_BUILD_PATH
+# Fallback build root when the js module is disabled.
 JS_BUILD_PATH ?= (joinpath PATH_BUILD "lib")
 
-# Symbol: HTMLTIDY
+# Symbol: WWW_TIDY_BIN
 # tidy executable. Exit 1 is a warning; a missing output file is an error.
-HTMLTIDY ?= "tidy"
-XSLTPROC ?= "xsltproc"
+WWW_TIDY_BIN ?= "tidy"
+# Symbol: WWW_XSLT_BIN
+# xsltproc executable.
+WWW_XSLT_BIN ?= "xsltproc"
 
 # Symbol: WWW_BUILD_HTML
 # Tidied HTML outputs.
-WWW_BUILD_HTML ?= BUILD_HTML
-BUILD_HTML ?=
+WWW_BUILD_HTML =
   (sub @{PATH_SRC}/html/{path:**}.html @{PATH_BUILD}/html/{path}.html SOURCES_HTML)
 
 # Symbol: WWW_BUILD_XML
 # HTML produced from XML.
-WWW_BUILD_XML ?= BUILD_XML
-BUILD_XML ?= (sub @{PATH_SRC}/xml/{path:**}.xml @{PATH_BUILD}/xml/{path}.html SOURCES_XML)
+WWW_BUILD_XML = (sub @{PATH_SRC}/xml/{path:**}.xml @{PATH_BUILD}/xml/{path}.html SOURCES_XML)
 
 # Symbol: WWW_DIST_HTML
 # Tidied HTML; enabled bundle modes reserve index.html / index.debug.html.
-WWW_DIST_HTML ?= DIST_HTML
-DIST_HTML ?=
+WWW_DIST_HTML =
   (sub
     @{PATH_SRC}/html/{path:**}.html
     @{WWW_DIST_PATH}/{path}.html
@@ -65,8 +76,7 @@ DIST_HTML ?=
 
 # Symbol: WWW_DIST_CSS
 # CSS copied into the distribution.
-WWW_DIST_CSS ?= DIST_CSS
-DIST_CSS ?=
+WWW_DIST_CSS =
   (sub @{PATH_SRC}/css/{path:**}.css @{WWW_DIST_PATH}/lib/css/{path}.css SOURCES_CSS)
 WWW_DIST_XML = (sub @{PATH_SRC}/xml/{path:**}.xml @{WWW_DIST_PATH}/xml/{path}.html SOURCES_XML)
 WWW_DIST_COMPILED_CSS = (sub @{PATH_SRC}/css/{path:**}.js @{WWW_DIST_PATH}/lib/css/compiled/{path}.css SOURCES_CSS_JS)
@@ -89,7 +99,6 @@ WWW_ALL = (concat WWW_DIST_HTML WWW_DIST_CSS WWW_DIST_XML WWW_DIST_COMPILED_CSS 
   (if WWW_BUNDLE [(joinpath WWW_DIST_PATH "index.html")] [])
   (if WWW_BUNDLE_DEBUG [(joinpath WWW_DIST_PATH "index.debug.html")] []))
 
-# Unprefixed settings remain compatibility defaults; prefer WWW_* in new code.
 BUILD_ALL += WWW_BUILD_HTML
 BUILD_ALL += WWW_BUILD_XML
 BUILD_ALL += WWW_BUILD_CSS
@@ -101,7 +110,7 @@ HELP +=
   [[name: "www-build" kind: "task" summary: "Tidy HTML and transform XML"]]
 HELP +=
   [[name: "www-dist" kind: "task" summary: "Copy web assets into WWW_DIST_PATH"]]
-HELP += [[name: "www-run" kind: "service" summary: "Serve the project on PORT"]]
+HELP += [[name: "www-run" kind: "service" summary: "Serve the project on WWW_PORT"]]
 HELP += [[name: "www-css" kind: "task" summary: "Build selected CSS-as-JS modules"]]
 HELP +=
   [
@@ -188,12 +197,12 @@ www-css : @{PREP_ALL}, @{WWW_BUILD_CSS}
 www-dist : @{PREP_ALL}, @{WWW_ALL}
 
 # Service: www-run
-# Serves WWW_PATH, or the project root. Uses deps/extra when that package exists.
+# Serves WWW_SERVE_PATH, or the project root. Uses deps/extra when that package exists.
 service www-run : run
 	if test -d (joinpath PATH_DEPS "extra")
-		:PORT $PORT bash (std-sdk-file "src/sh/serve.sh") $PATH_SRC $PATH_DEPS $PATH_RUN $WWW_PATH $WWW_PYTHON extra $PORT
+		:PORT $WWW_PORT bash (std-sdk-file "src/km/sdk/www/serve.sh") $PATH_SRC $PATH_DEPS $PATH_RUN $WWW_SERVE_PATH $WWW_PYTHON_BIN extra $WWW_PORT
 	else
-		bash (std-sdk-file "src/sh/serve.sh") $PATH_SRC $PATH_DEPS $PATH_RUN $WWW_PATH $WWW_PYTHON http.server $PORT
+		bash (std-sdk-file "src/km/sdk/www/serve.sh") $PATH_SRC $PATH_DEPS $PATH_RUN $WWW_SERVE_PATH $WWW_PYTHON_BIN http.server $WWW_PORT
 
 # Task: www-bundle
 # Builds the standalone page and the JS bundle it references.
@@ -210,13 +219,13 @@ www-bundle-debug : @{PREP_ALL}, @(if WWW_BUNDLE_DEBUG [(joinpath WWW_DIST_PATH "
 # Artifact: tidied HTML
 # tidy exit 1 is a warning and is kept.
 @{PATH_BUILD}/html/{path:**}.html : @(str PATH_SRC "/html/" path ".html") @{PATH_RUN}/.sdk/tidy-version.txt @{SDK_SCRIPT_INPUTS} @(std-command-configs) | @(std-tool-prep)
-	bash (std-sdk-file "src/sh/tidy.sh") (first outputs) $CMD $HTMLTIDY --custom-tags blocklevel -q (first inputs)
+	bash (std-sdk-file "src/km/sdk/www/tidy.sh") (first outputs) $CMD $WWW_TIDY_BIN --custom-tags blocklevel -q (first inputs)
 
 # Artifact: transformed XML
 # Uses the stylesheet processing instruction in the document.
 @{PATH_BUILD}/xml/{path:**}.html : @(str PATH_SRC "/xml/" path ".xml") @{PATH_RUN}/.sdk/xsltproc-version.txt @{SOURCES_XSLT} @{SDK_SCRIPT_INPUTS} @(std-command-configs) | @(std-tool-prep)
 	(std-prepare-output! (first outputs))
-	$...CMD $XSLTPROC (first inputs) > (first outputs)
+	$...CMD $WWW_XSLT_BIN (first inputs) > (first outputs)
 
 # Artifact: CSS compiled from JS
 # Evaluates a CSS-as-JS module. Requires @uicss.js on the bun path.
@@ -225,16 +234,16 @@ www-tidy-version-check : @(std-tool-prep)
 
 www-xsltproc-version-check : @(std-tool-prep)
 
-@{PATH_RUN}/.sdk/tidy-version.txt : www-tidy-version-check @(std-sdk-file "src/sh/tool-version.sh")
-	bash (std-sdk-file "src/sh/tool-version.sh") (first outputs) $CMD $HTMLTIDY -version
+@{PATH_RUN}/.sdk/tidy-version.txt : www-tidy-version-check @(std-sdk-file "src/km/sdk/std/tool-version.sh")
+	bash (std-sdk-file "src/km/sdk/std/tool-version.sh") (first outputs) $CMD $WWW_TIDY_BIN -version
 
 # Artifact: selected xsltproc version
-@{PATH_RUN}/.sdk/xsltproc-version.txt : www-xsltproc-version-check @(std-sdk-file "src/sh/tool-version.sh")
-	bash (std-sdk-file "src/sh/tool-version.sh") (first outputs) $CMD $XSLTPROC --version
+@{PATH_RUN}/.sdk/xsltproc-version.txt : www-xsltproc-version-check @(std-sdk-file "src/km/sdk/std/tool-version.sh")
+	bash (std-sdk-file "src/km/sdk/std/tool-version.sh") (first outputs) $CMD $WWW_XSLT_BIN --version
 
 @{PATH_BUILD}/css/{path:**}.css : @(str PATH_SRC "/css/" path ".js") @(std-bun-config-state) @(std-bun-version-state), @(std-bun-project-configs) @{SDK_SCRIPT_INPUTS} @(std-command-configs) | @(std-bun-prep)
 	(std-prepare-output! (first outputs))
-	$...CMD $BUN -e (str "import mod from " (json (abspath (first inputs))) "; import css from '@uicss.js'; console.log([...css(mod)].join('\\n'))") > (first outputs)
+	$...CMD $JS_BIN -e (str "import mod from " (json (abspath (first inputs))) "; import css from '@uicss.js'; console.log([...css(mod)].join('\\n'))") > (first outputs)
 
 # Artifact: distributed HTML
 # Copies tidied HTML. XML output stays under build/xml to avoid a second producer

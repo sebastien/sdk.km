@@ -7,23 +7,25 @@
 #
 # -----------------------------------------------------------------------------
 
-# Symbol: CLOUDFLARE_WRANGLER_PORT
+# Symbol: CLOUDFLARE_PORT
 # Local wrangler port.
-CLOUDFLARE_WRANGLER_PORT ?= "8000"
+CLOUDFLARE_PORT ?= "8000"
 
 # Symbol: CLOUDFLARE_PAGES_PATH
 # Follow the selected web output root unless explicitly overridden.
 CLOUDFLARE_PAGES_PATH ?= (if (sdk-module? "www") WWW_DIST_PATH (joinpath PATH_DIST "www"))
 
-# Symbol: CLOUDFLARE_WRANGLER
-# Wrangler command. Override when it is installed another way.
-# Symbol: BUN
-# bun executable. The mise prefix is CMD.
-BUN ?= "bun"
-CLOUDFLARE_WRANGLER ?= (concat CMD [BUN "x" "wrangler"])
+# Symbol: JS_BIN
+# Fallback when the js module is disabled.
+JS_BIN ?= "bun"
+# Symbol: CLOUDFLARE_BIN
+# Wrangler command. A string or an argv list.
+CLOUDFLARE_BIN ?= (concat CMD [JS_BIN "x" "wrangler"])
+# Symbol: CLOUDFLARE_PREP
+# Tasks that must finish before Wrangler runs.
 CLOUDFLARE_PREP ?= (if (and (sdk-module? "mise") (not (= MISE_CONFIGS []))) ["mise-prep"] [])
 
-(cloudflare-command) = (if (string? CLOUDFLARE_WRANGLER) [CLOUDFLARE_WRANGLER] CLOUDFLARE_WRANGLER)
+(cloudflare-command) = (if (string? CLOUDFLARE_BIN) [CLOUDFLARE_BIN] CLOUDFLARE_BIN)
 (cloudflare-validate-pages) = (let
   [declared (filter ([path] (std-within? CLOUDFLARE_PAGES_PATH path)) (std-dist-files))
    actual (files (str CLOUDFLARE_PAGES_PATH "/**"))]
@@ -61,7 +63,7 @@ HELP += [[name: "cloudflare-deploy-pages" kind: "task" summary: "Deploy CLOUDFLA
 # Runs wrangler dev until stopped. Make named this cloudflare-start-wrangler.
 service cloudflare-dev : cloudflare-prep
 	wrangler = (cloudflare-command)
-	$...wrangler dev --ip 127.0.0.1 --port $CLOUDFLARE_WRANGLER_PORT
+	$...wrangler dev --ip 127.0.0.1 --port $CLOUDFLARE_PORT
 
 cloudflare-prep : @{CLOUDFLARE_PREP}
 	wrangler = (cloudflare-command)

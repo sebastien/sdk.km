@@ -6,4 +6,4 @@ shift
 if [[ "$mode" == sso ]]; then
   unset AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY AWS_SESSION_TOKEN AWS_SECURITY_TOKEN
 fi
-exec bash "$(dirname -- "$0")/with-env.sh" "$@"
+exec bash "$(dirname -- "$0")/../std/with-env.sh" "$@"

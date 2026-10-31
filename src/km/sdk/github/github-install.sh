@@ -37,6 +37,6 @@ else
   mv -T -n -- "$temporary" "$destination"
   [[ ! -d "$temporary" ]] || { printf 'Dependency destination appeared during clone; preserving it\n' >&2; exit 1; }
 fi
-helper=$(dirname -- "$0")/link-config.sh
+helper=$(dirname -- "$0")/../std/link-config.sh
 [[ ! -e "$destination/bin/$repo" ]] || bash "$helper" "$destination/bin/$repo" "$run/bin/$repo"
 [[ ! -d "$destination/src/py/$repo" ]] || bash "$helper" "$destination/src/py/$repo" "$run/lib/py/$repo"

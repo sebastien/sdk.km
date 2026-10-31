@@ -213,7 +213,7 @@ def prune(stateFd: int, root: Path, wanted: set[Path]) -> bool:
 def main() -> int:
 	"""Serialize explicit operations against persistent project-local ownership."""
 	if sys.version_info < (3, 11):
-		raise ValueError("PY_DIST_PYTHON requires Python 3.11 or newer")
+		raise ValueError("PY_DIST_BIN requires Python 3.11 or newer")
 	action, dist, state, *operands = sys.argv[1:]
 	root, stateRoot = localPath(dist) / "lib/py", localPath(state)
 	if stateRoot.is_relative_to(root) or root.is_relative_to(stateRoot):

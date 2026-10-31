@@ -3,21 +3,34 @@
 
 # -----------------------------------------------------------------------------
 #
+# SYMBOLS
+#
+# -----------------------------------------------------------------------------
+
+# Symbol: USE_GITHUB
+# Specs prepared by github-prep. Empty skips prep.
+USE_GITHUB ?= []
+# Symbol: GITHUB_BASE_URL
+# HTTPS base used to recognize an existing origin.
+GITHUB_BASE_URL ?= "https://github.com"
+
+HELP += [[name: "github-install" kind: "task" summary: "Clone user/repo or user/repo@version into deps"]]
+PREP_ALL += (if (= (sdk-list USE_GITHUB) []) [] ["github-prep"])
+
+# -----------------------------------------------------------------------------
+#
 # RULES
 #
 # -----------------------------------------------------------------------------
 
-HELP += [[name: "github-install" kind: "task" summary: "Clone user/repo or user/repo@version into deps"]]
-USE_GITHUB ?= []
-GITHUB_BASE_URL ?= "https://github.com"
-PREP_ALL += (if (= (sdk-list USE_GITHUB) []) [] ["github-prep"])
-
 # Task: github-install
 # spec is user/repo or user/repo@version. SSH remote, same as the Make rule.
 github-install {spec} :
-	bash (std-sdk-file "src/sh/github-install.sh") $PATH_DEPS $PATH_RUN $GITHUB_BASE_URL $spec
+	bash (std-sdk-file "src/km/sdk/github/github-install.sh") $PATH_DEPS $PATH_RUN $GITHUB_BASE_URL $spec
 
-github-prep : @(std-sdk-file "src/sh/github-install.sh")
-	(map ([spec] (run! "bash" (std-sdk-file "src/sh/github-install.sh") PATH_DEPS PATH_RUN GITHUB_BASE_URL spec)) (sdk-list USE_GITHUB))
+# Task: github-prep
+# Clones each USE_GITHUB spec. Does not switch an existing checkout.
+github-prep : @(std-sdk-file "src/km/sdk/github/github-install.sh")
+	(map ([spec] (run! "bash" (std-sdk-file "src/km/sdk/github/github-install.sh") PATH_DEPS PATH_RUN GITHUB_BASE_URL spec)) (sdk-list USE_GITHUB))
 
 # EOF

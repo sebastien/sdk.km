@@ -99,7 +99,12 @@ Verified with `kame 0.3.1 (e947f018b8a5; development; release; C)`.
 [X]  Bundle reuse checks must repeat the same CLI configuration. Returning to a
      default build after Pages-specific Wrangler/path overrides reran Bun producers;
      a subsequent identical build/configuration reused them. Warm that context
-     before comparing invocation counts across build/deploy checks.
+     before comparing invocation counts across build/deploy checks. A minimal rule
+     reproduced this generally: an unrelated CLI assignment reran an output whose
+     recipe never read it, and returning to the default reran it again, while an
+     identical invocation reused it. Reuse therefore keys on the invocation
+     configuration, not only file prerequisites, which is also why a changed
+     pin/installer version invalidates a managed download without a pin file.
 [X]  A clean `-n dist-archive` reached source-ready permission observations for
      simulated (not materialized) generated outputs and failed `FS_ERR` on `stat`.
      `std-mode-inputs` now observes metadata only for existing files but returns
@@ -116,3 +121,9 @@ Verified with `kame 0.3.1 (e947f018b8a5; development; release; C)`.
      Shell startup now uses the explicitly authored `tf-run.sh` shell mode, with
      cwd and command argv passed as typed data, instead of relying on that parser
      surface or pretending Bash code is Kash.
+[X]  Native C `0.3.4 (a86ae89fa6ed)` rejects a repeated `NAME = ...` definition in
+     the same project file as `DEF_INVALID: duplicate definition`. A consumer that
+     redefined a legacy selection (`SOURCES_CLJS`) twice now fails at include time;
+     the acceptance fixture keeps one declaration and covers override precedence
+     through the CLI instead. Earlier evidence was recorded on 0.3.3, so re-check a
+     recorded suite against the installed binary before trusting its status.

@@ -39,7 +39,7 @@ while (( $# )); do
   fi
 done
 
-bash "$(dirname -- "$0")/prepare-output.sh" "$manifest"
+bash "$(dirname -- "$0")/../std/prepare-output.sh" "$manifest"
 if [[ -e "$manifest" ]]; then
   {
     IFS= read -r header || fail 'invalid ownership manifest'

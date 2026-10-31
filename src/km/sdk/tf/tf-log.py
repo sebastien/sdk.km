@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 from pathlib import Path
+import signal
 import stat
 import subprocess
 import sys
@@ -12,6 +13,9 @@ import sys
 # -----------------------------------------------------------------------------
 # API
 # -----------------------------------------------------------------------------
+
+def _interrupt(signum: int, frame: object) -> None:
+	raise KeyboardInterrupt
 
 def main() -> int:
 	path = Path(sys.argv[1])
@@ -51,10 +55,16 @@ def main() -> int:
 
 
 if __name__ == "__main__":
+	# SIGTERM must reach the child teardown below, not leak an orphan producer.
+	signal.signal(signal.SIGTERM, _interrupt)
 	try:
 		sys.exit(main())
 	except (OSError, ValueError):
 		print("SDK Terraform: operation logging failed", file=sys.stderr)
 		sys.exit(1)
+	except KeyboardInterrupt:
+		# An interrupted operation has no known status; never record a success.
+		print("SDK Terraform: operation logging interrupted", file=sys.stderr)
+		sys.exit(130)
 
 # EOF

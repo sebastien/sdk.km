@@ -3,11 +3,15 @@
 #
 # SDK_MODULES accepts a typed list or a space-separated string override.
 
+# Symbol: SDK_PATH
+# Explicit path to this SDK.
 SDK_PATH ?= ./
 # Include conditions are pure: filesystem discovery cannot select modules.
 SDK_MODULES_AVAILABLE = ["py" "js" "cljs" "sh" "www" "tools" "mise" "github" "opencode" "aws" "tf" "cloudflare" "appdeploy" "release" "secrets"]
 
 
+# Symbol: SDK_MODULES
+# Enabled modules. A typed list or space-separated text.
 SDK_MODULES ?= SDK_MODULES_AVAILABLE
 
 # Function: sdk-list
@@ -39,11 +43,11 @@ SDK_MODULES ?= SDK_MODULES_AVAILABLE
 (if (sdk-module? "mise") (include ./sdk/mise.kmk))
 (if (sdk-module? "github") (include ./sdk/github.kmk))
 (if (sdk-module? "opencode") (include ./sdk/opencode.kmk))
-(if (sdk-module? "release") (include ./sdk/release.kmk))
-(if (sdk-module? "secrets") (include ./sdk/secrets.kmk))
-(if (sdk-module? "appdeploy") (include ./sdk/appdeploy.kmk))
 (if (sdk-module? "aws") (include ./sdk/aws.kmk))
 (if (sdk-module? "tf") (include ./sdk/tf.kmk))
 (if (sdk-module? "cloudflare") (include ./sdk/cloudflare.kmk))
+(if (sdk-module? "appdeploy") (include ./sdk/appdeploy.kmk))
+(if (sdk-module? "release") (include ./sdk/release.kmk))
+(if (sdk-module? "secrets") (include ./sdk/secrets.kmk))
 
 # EOF

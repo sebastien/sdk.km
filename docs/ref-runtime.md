@@ -43,10 +43,14 @@ profile setup, not every vendor installer.
 
 `USE_PYTHON` accepts requirement strings such as `["rich==13.9.4"]`; `py-prep`
 installs into the project `.venv`, never system Python. Python prep refuses a
-symlinked `.venv`. Review an existing environment before changing its interpreter
-version. `USE_NODE` accepts Bun package specifications. JavaScript commands
-support Bun only; `BUN` and `CMD` override invocation, not compiler/runtime
-semantics. Package preparation is an intentional task on prep, not an
+symlinked `.venv`. `PY_VERSION` selects the interpreter requested from uv
+(default `3.14`), `PY_BIN` names the project interpreter and `PY_UV_BIN` the uv
+executable; `PY_BANDIT_OPTS` adds arguments to `py-audit`. Review an existing
+environment before changing its interpreter version. `USE_NODE` accepts Bun package specifications. JavaScript commands
+support Bun only; `JS_BIN` and `CMD` override invocation, not compiler/runtime
+semantics. The SDK does not install or pin Bun (neither did `sdk.mk`): provide it
+through `mise`, an explicit `PATH` entry, or an installed `JS_BIN`. Package
+preparation is an intentional task on prep, not an
 installation-success stamp; empty `py-prep` and `js-prep` selections do nothing.
 
 Whitelist package preparation uses `TOOLS_MANAGER` (`auto`, `brew`, `deb` or
@@ -70,7 +74,7 @@ project tool install, unless `USE_TOOLS=mise` still requests the binary.
 Managed mise binary installation stages upstream installer output and preserves
 a good binary on failed, empty or nonexecutable output. `MISE_VERSION` selects a
 release; it does not pin or verify the installer script or guarantee integrity.
-`mise-prep` is the canonical task name; `prep-mise` remains an alias.
+`mise-prep` is the task name.
 
 ## Dependency provisioning
 
@@ -104,7 +108,7 @@ preparation waits for selected runtime/tool setup.
 
 Content-producing tools are fingerprinted by their reported version text. Bun
 outputs use the private `PATH_RUN/.sdk/bun-version.txt` snapshot refreshed after
-selected prep with `CMD BUN --version`; HTML and XML transforms use separate Tidy
+selected prep with `CMD JS_BIN --version`; HTML and XML transforms use separate Tidy
 (`-version`) and `xsltproc` (`--version`) snapshots. Archives track GNU tar and the
 selected compressor (gzip, bzip2 or xz). Compare-before-replace preserves each
 snapshot when its reported text is unchanged, so unrelated outputs remain reusable.
@@ -132,11 +136,38 @@ is not published, and can be regenerated without recompiling unchanged artifacts
 Overriding `JS_BUILD_CONFIGS` selects the tracked inventory explicitly.
 
 Without `js`, standalone Squint and CSS-as-JS transforms still track project Bun
-package/compiler settings directly; tool prerequisites remain order-only. The
-module-wide producer/config audit and uncovered prep-generated configuration cases
-remain PT-06 work; see the [porting backlog](../PORTING_TODO.md).
+package/compiler settings directly; only tool installation order remains
+order-only.
 
-Shell audit/format selection uses typed `SH_SOURCES` and `SH_AUDIT_SOURCES`
-lists, with `SHELLCHECK`/`SHFMT` executable overrides and typed `*_OPTS` lists.
+Every file-producing artifact was audited against that contract:
+
+| Producer | Config and freshness inputs |
+| --- | --- |
+| Bun bundles, server, TS build/dist | `js-config.json` barrier, Bun version snapshot, `JS_BUILD_CONFIGS`, entries and asset inputs |
+| Squint, CSS-as-JS | the same barrier with `js`; otherwise project Bun configs, the Bun version and `CLJS_CONFIG` |
+| Tidy HTML, `xsltproc` pages | per-tool version snapshots, the XSLT inventory, mise configuration |
+| Archives | tar and compressor version snapshots, the declared manifest, member modes |
+| Python and appdeploy copies | source path, source mode, the authored helper |
+| AWS installer | the installer helpers and the cached vendor archive |
+| Managed mise, downloaded tools | the module file, helper scripts and the configured pin |
+
+Reuse keys on the invocation configuration as well as file prerequisites: a
+changed CLI assignment or pin invalidates an output even when its recipe does not
+read that value, and switching back rebuilds again (see `KAME_SURPRISES.md`).
+Managed downloads therefore react to a new pin without an artificial pin file,
+while an identical repeat still reuses the result.
+
+Manifests, lockfiles, configuration and scripts are tracked file inputs; source
+membership is recomputed from the typed inventories on every invocation, so
+additions and removals need no stamp. Order-only edges only install tools before
+the recipe that invokes them; prep-created configuration is observed afterwards
+through file-level barriers instead of assuming the installer changed it.
+
+No recursive tree copy or success stamp remains: copies are per-file declared
+artifacts, version snapshots record probe output rather than success, and the
+private `opencode-links.tsv` / `py-dist` records are bookkeeping, not artifacts.
+
+Shell audit/format selection uses typed `SOURCES_SH` and `SH_AUDIT_SOURCES`
+lists, with `SH_CHECK_BIN`/`SH_FMT_BIN` executable overrides and typed `*_OPTS` lists.
 Direct tasks wait for `PREP_ALL`; install tools explicitly or contribute their
 preparation through that list. Empty selections invoke no linter or formatter.

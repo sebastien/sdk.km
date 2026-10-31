@@ -9,7 +9,7 @@ vendor's normal environment; the SDK does not ship credentials.
 AWS static shells use the vendor credential/profile chain, including inherited
 session tokens. SSO shells clear static credentials. `AWS_ENV` and `TF_ENV` accept
 explicit environment records; never pass credentials as command flags. Supply
-`AWS_CLI` on non-Linux hosts. `AWS_SHELL` is a typed argv override.
+`AWS_BIN` on non-Linux hosts. `AWS_SHELL` is a typed argv override.
 
 `aws-install` prepares the configured CLI path. The default managed path is
 `PATH_RUN/bin/aws`, with the vendor tree in `PATH_RUN/share/aws-cli`. Managed
@@ -17,13 +17,13 @@ installation supports Linux `x86_64` and `aarch64`, requires `curl`/`unzip` and
 the vendor's Linux runtime dependencies, and never uses `sudo`. Unsupported
 hosts/architectures fail before downloading. Installation paths must not contain
 whitespace (a vendor installer restriction); otherwise supply an installed
-`AWS_CLI` path. macOS managed installation remains deferred; an external CLI is
+`AWS_BIN` path. macOS managed installation remains deferred; an external CLI is
 supported without downloading a Linux package.
 
 The archive is cached under `PATH_RUN/tmp/awscliv2.zip`; repeated `aws-install`
 does not check for upstream releases. Use `kame aws-update` to explicitly fetch
 the latest unpinned archive and invoke the vendor installer with `--update`.
-External `AWS_CLI` overrides remain user-managed, so `aws-update` refuses them.
+External `AWS_BIN` overrides remain user-managed, so `aws-update` refuses them.
 Fresh downloads are staged and ZIP-tested before replacing the cached archive.
 Extraction uses a disposable directory cleaned on success/failure. Existing
 managed executable links can be updated; conflicting unmanaged CLI/completer
@@ -50,7 +50,12 @@ Source `.auto.tfvars` files are copied normally. `TF_BACKEND_FILES` are tracked
 project-relative files passed to `init` as absolute `-backend-config` paths, in
 order, followed by raw `TF_BACKEND_CONFIG` entries such as `bucket=...`. Later
 entries override earlier ones. Declare the backend in source configuration; the
-SDK does not generate it or provision a bucket/lock table.
+SDK does not generate it or provision a bucket/lock table. The legacy
+generated `backend.hcl` (`TERRAFORM_S3_BUCKET_NAME`/`_SUFFIX`,
+`TERRAFORM_AWS_REGION`, `TERRAFORM_DYNAMODB_NAME`/`_ARN`) is retired rather than
+ported: it created remote state infrastructure from project identity without
+review. `TF_DYNAMODB_NAME` remains only as a documented compatibility value and
+configures nothing.
 
 `TF_ENV` supplies explicit provider/profile/region/endpoint and `TF_VAR_*`
 environment values. There is no automatic AWS tenancy mapping or login. The SDK
@@ -140,7 +145,7 @@ transactional snapshot, concurrent-writer or crash-recovery guarantee.
 
 ## Cloudflare
 
-`CLOUDFLARE_WRANGLER` accepts an executable or argv list. Pages deployment builds
+`CLOUDFLARE_BIN` accepts an executable or argv list. Pages deployment builds
 `dist`, then refuses empty, symlinked or undeclared directory members. Login is
 explicit. The former `cloudflare-start-wrangler` command is now
 `cloudflare-dev`; starting a web service remains a separate operation.

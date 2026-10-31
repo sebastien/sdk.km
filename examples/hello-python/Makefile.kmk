@@ -6,4 +6,4 @@ PROJECT = "hello"
 (include ../../src/km/sdk.kmk)
 
 hello : prep
-	$...CMD $UV run --python $PYTHON_VERSION $PYTHON -m hello
+	$...CMD $PY_UV_BIN run --python $PY_VERSION $PY_BIN -m hello
