@@ -48,7 +48,9 @@ symlinked `.venv`. `PY_VERSION` selects the interpreter requested from uv
 executable; `PY_BANDIT_OPTS` adds arguments to `py-audit`. Review an existing
 environment before changing its interpreter version. `USE_NODE` accepts Bun package specifications. JavaScript commands
 support Bun only; `JS_BIN` and `CMD` override invocation, not compiler/runtime
-semantics. The SDK does not install or pin Bun (neither did `sdk.mk`): provide it
+semantics. The shared `std/bun.kmk` library owns `JS_BIN` and common compiler
+preparation, including when the `js` module is disabled. There is no runtime
+selector. The SDK does not install or pin Bun: provide it
 through `mise`, an explicit `PATH` entry, or an installed `JS_BIN`. Package
 preparation is an intentional task on prep, not an
 installation-success stamp; empty `py-prep` and `js-prep` selections do nothing.
@@ -144,7 +146,7 @@ Every file-producing artifact was audited against that contract:
 | Producer | Config and freshness inputs |
 | --- | --- |
 | Bun bundles, server, TS build/dist | `js-config.json` barrier, Bun version snapshot, `JS_BUILD_CONFIGS`, entries and asset inputs |
-| Squint, CSS-as-JS | the same barrier with `js`; otherwise project Bun configs, the Bun version and `CLJS_CONFIG` |
+| Squint, CSS-as-JS | the same barrier with `js`; otherwise project Bun configs, the Bun version and Squint's `CLJS_CONFIG_INPUT` |
 | Tidy HTML, `xsltproc` pages | per-tool version snapshots, the XSLT inventory, mise configuration |
 | Archives | tar and compressor version snapshots, the declared manifest, member modes |
 | Python and appdeploy copies | source path, source mode, the authored helper |
@@ -167,7 +169,7 @@ No recursive tree copy or success stamp remains: copies are per-file declared
 artifacts, version snapshots record probe output rather than success, and the
 private `opencode-links.tsv` / `py-dist` records are bookkeeping, not artifacts.
 
-Shell audit/format selection uses typed `SOURCES_SH` and `SH_AUDIT_SOURCES`
+Shell audit/format selection uses typed `SOURCES_SH` and `SH_SOURCES`
 lists, with `SH_CHECK_BIN`/`SH_FMT_BIN` executable overrides and typed `*_OPTS` lists.
 Direct tasks wait for `PREP_ALL`; install tools explicitly or contribute their
 preparation through that list. Empty selections invoke no linter or formatter.

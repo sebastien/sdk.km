@@ -23,9 +23,9 @@ SH_FMT_OPTS ?= ["-w" "-s" "-i" "2"]
 # Extra shellcheck flags.
 SH_CHECK_OPTS ?= []
 
-# Symbol: SH_AUDIT_SOURCES
-# Shell sources and shell tests. Set SOURCES_SH to change the source half.
-SH_AUDIT_SOURCES ?= (concat SOURCES_SH TESTS_SH)
+# Symbol: SH_SOURCES
+# Shell sources and tests selected for both audit and formatting.
+SH_SOURCES ?= (concat SOURCES_SH TESTS_SH)
 
 CHECK_ALL += ["sh-audit"]
 FMT_ALL += ["sh-fmt"]
@@ -33,7 +33,6 @@ AUDIT_ALL += ["sh-audit"]
 
 HELP += [[name: "sh-audit" kind: "task" summary: "Run shellcheck"]]
 HELP += [[name: "sh-fmt" kind: "task" summary: "Format shell with shfmt"]]
-HELP += [[name: "sh-test" kind: "task" summary: "Run selected shell tests"]]
 
 # -----------------------------------------------------------------------------
 #
@@ -43,18 +42,14 @@ HELP += [[name: "sh-test" kind: "task" summary: "Run selected shell tests"]]
 
 # Task: sh-audit
 # Runs shellcheck when there are shell sources or tests.
-sh-audit : @{PREP_ALL}, @{SH_AUDIT_SOURCES}
-	if (gt (count SH_AUDIT_SOURCES) 0)
-		$...CMD $SH_CHECK_BIN $SH_CHECK_OPTS $SH_AUDIT_SOURCES
+sh-audit : @{PREP_ALL}, @{SH_SOURCES}
+	if (gt (count SH_SOURCES) 0)
+		$...CMD $SH_CHECK_BIN $SH_CHECK_OPTS $SH_SOURCES
 
 # Task: sh-fmt
-# Rewrites shell sources with shfmt.
-sh-fmt : @{PREP_ALL}, @{SH_AUDIT_SOURCES}
-	if (gt (count SH_AUDIT_SOURCES) 0)
-		$...CMD $SH_FMT_BIN $SH_FMT_OPTS $SH_AUDIT_SOURCES
-
-# Task: sh-test
-# Runs shell tests. Make ran these inside the std test recipe.
-sh-test : std-test-shell
+# Rewrites selected shell sources and tests with shfmt.
+sh-fmt : @{PREP_ALL}, @{SH_SOURCES}
+	if (gt (count SH_SOURCES) 0)
+		$...CMD $SH_FMT_BIN $SH_FMT_OPTS $SH_SOURCES
 
 # EOF

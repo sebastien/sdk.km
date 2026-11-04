@@ -15,10 +15,6 @@ WWW_PORT ?= "8000"
 # Directory the local server serves. Empty means the project root.
 WWW_SERVE_PATH ?= ""
 
-# Symbol: JS_BIN
-# Fallback when the js module is disabled. The mise prefix is CMD.
-JS_BIN ?= "bun"
-
 # Symbol: JS_BUNDLE_OUTPUT
 # Fallback when the js module is disabled.
 JS_BUNDLE_OUTPUT ?= (str WWW_DIST_PATH "/" PROJECT ".min.js")
@@ -154,7 +150,7 @@ HELP += [[name: "www-bundle-debug" kind: "task" summary: "Assemble an unminified
 (www-sed-replacement text) =
   (sub "|" "\\|" (sub "&" "\\&" (sub "\\" "\\\\" text)))
 
-# One owner per output namespace. Pattern specificity never selects a producer.
+# Resolve source inventories within this rule; Kame selects between separate rules.
 (www-html-source path) = (let
   [output (str WWW_DIST_PATH "/" path ".html")
    html (has? output WWW_DIST_HTML) xml (has? output WWW_DIST_XML)]
@@ -187,18 +183,18 @@ HELP += [[name: "www-bundle-debug" kind: "task" summary: "Assemble an unminified
 # -----------------------------------------------------------------------------
 
 # Task: www-build
-# Builds tidied HTML and transformed XML.
+# Builds tidied HTML, transformed XML and CSS-as-JS outputs.
 www-build : @{PREP_ALL}, @{WWW_BUILD_HTML} @{WWW_BUILD_XML} @{WWW_BUILD_CSS}
 
 www-css : @{PREP_ALL}, @{WWW_BUILD_CSS}
 
 # Task: www-dist
-# Copies web assets into dist/www.
+# Copies web assets into WWW_DIST_PATH.
 www-dist : @{PREP_ALL}, @{WWW_ALL}
 
 # Service: www-run
 # Serves WWW_SERVE_PATH, or the project root. Uses deps/extra when that package exists.
-service www-run : run
+service www-run : run, @(std-sdk-file "src/km/sdk/www/serve.sh") @(std-sdk-file "src/km/sdk/std/with-env.sh")
 	if test -d (joinpath PATH_DEPS "extra")
 		:PORT $WWW_PORT bash (std-sdk-file "src/km/sdk/www/serve.sh") $PATH_SRC $PATH_DEPS $PATH_RUN $WWW_SERVE_PATH $WWW_PYTHON_BIN extra $WWW_PORT
 	else
@@ -210,6 +206,11 @@ www-bundle : @{PREP_ALL}, @(if WWW_BUNDLE [(joinpath WWW_DIST_PATH "index.html")
 
 www-bundle-debug : @{PREP_ALL}, @(if WWW_BUNDLE_DEBUG [(joinpath WWW_DIST_PATH "index.debug.html")] (fail! "enable debug bundle mode with --set WWW_BUNDLE_DEBUG=:true"))
 
+# Internal tasks: refresh tool versions after selected preparation.
+www-tidy-version-check : @(std-tool-prep)
+
+www-xsltproc-version-check : @(std-tool-prep)
+
 # -----------------------------------------------------------------------------
 #
 # ARTIFACTS
@@ -218,37 +219,47 @@ www-bundle-debug : @{PREP_ALL}, @(if WWW_BUNDLE_DEBUG [(joinpath WWW_DIST_PATH "
 
 # Artifact: tidied HTML
 # tidy exit 1 is a warning and is kept.
-@{PATH_BUILD}/html/{path:**}.html : @(str PATH_SRC "/html/" path ".html") @{PATH_RUN}/.sdk/tidy-version.txt @{SDK_SCRIPT_INPUTS} @(std-command-configs) | @(std-tool-prep)
-	bash (std-sdk-file "src/km/sdk/www/tidy.sh") (first outputs) $CMD $WWW_TIDY_BIN --custom-tags blocklevel -q (first inputs)
+@{PATH_BUILD}/html/{path:**}.html : @(str PATH_SRC "/html/" path ".html") @{PATH_RUN}/.sdk/tidy-version.txt @(std-sdk-file "src/km/sdk/std/output.kash") @(std-command-configs) | @(std-tool-prep)
+	(std-prepare-output! (first outputs))
+	let temporary = (line $(mktemp -- (str (first outputs) ".XXXXXX")))
+	defer rm -f -- $temporary
+	:accept-exit [1] $...CMD $WWW_TIDY_BIN --custom-tags blocklevel -q (first inputs) -o $temporary
+	if test -s $temporary
+		mv -fT -- $temporary (first outputs)
+	else
+		printf "Tidy produced no output\n" >&err
+		exit 1
 
 # Artifact: transformed XML
 # Uses the stylesheet processing instruction in the document.
-@{PATH_BUILD}/xml/{path:**}.html : @(str PATH_SRC "/xml/" path ".xml") @{PATH_RUN}/.sdk/xsltproc-version.txt @{SOURCES_XSLT} @{SDK_SCRIPT_INPUTS} @(std-command-configs) | @(std-tool-prep)
+@{PATH_BUILD}/xml/{path:**}.html : @(str PATH_SRC "/xml/" path ".xml") @{PATH_RUN}/.sdk/xsltproc-version.txt @{SOURCES_XSLT} @(std-sdk-file "src/km/sdk/std/output.kash") @(std-command-configs) | @(std-tool-prep)
 	(std-prepare-output! (first outputs))
-	$...CMD $WWW_XSLT_BIN (first inputs) > (first outputs)
+	let temporary = (line $(mktemp -- (str (first outputs) ".XXXXXX")))
+	defer rm -f -- $temporary
+	$...CMD $WWW_XSLT_BIN (first inputs) > $temporary
+	mv -fT -- $temporary (first outputs)
+
+# Artifact: selected HTML Tidy version
+@{PATH_RUN}/.sdk/tidy-version.txt : www-tidy-version-check @{STD_VERSION_INPUTS}
+	(std-tool-version! (first outputs) (concat CMD [WWW_TIDY_BIN "-version"]))
+
+# Artifact: selected xsltproc version
+@{PATH_RUN}/.sdk/xsltproc-version.txt : www-xsltproc-version-check @{STD_VERSION_INPUTS}
+	(std-tool-version! (first outputs) (concat CMD [WWW_XSLT_BIN "--version"]))
 
 # Artifact: CSS compiled from JS
 # Evaluates a CSS-as-JS module. Requires @uicss.js on the bun path.
-# Artifact: selected HTML Tidy version
-www-tidy-version-check : @(std-tool-prep)
-
-www-xsltproc-version-check : @(std-tool-prep)
-
-@{PATH_RUN}/.sdk/tidy-version.txt : www-tidy-version-check @(std-sdk-file "src/km/sdk/std/tool-version.sh")
-	bash (std-sdk-file "src/km/sdk/std/tool-version.sh") (first outputs) $CMD $WWW_TIDY_BIN -version
-
-# Artifact: selected xsltproc version
-@{PATH_RUN}/.sdk/xsltproc-version.txt : www-xsltproc-version-check @(std-sdk-file "src/km/sdk/std/tool-version.sh")
-	bash (std-sdk-file "src/km/sdk/std/tool-version.sh") (first outputs) $CMD $WWW_XSLT_BIN --version
-
-@{PATH_BUILD}/css/{path:**}.css : @(str PATH_SRC "/css/" path ".js") @(std-bun-config-state) @(std-bun-version-state), @(std-bun-project-configs) @{SDK_SCRIPT_INPUTS} @(std-command-configs) | @(std-bun-prep)
+@{PATH_BUILD}/css/{path:**}.css : @(str PATH_SRC "/css/" path ".js") @(std-bun-config-state) @(std-bun-version-state), @(std-bun-project-configs) @(std-sdk-file "src/km/sdk/std/output.kash") @(std-command-configs) | @(std-bun-prep)
 	(std-prepare-output! (first outputs))
-	$...CMD $JS_BIN -e (str "import mod from " (json (abspath (first inputs))) "; import css from '@uicss.js'; console.log([...css(mod)].join('\\n'))") > (first outputs)
+	let temporary = (line $(mktemp -- (str (first outputs) ".XXXXXX")))
+	defer rm -f -- $temporary
+	$...CMD $JS_BIN -e (str "import mod from " (json (abspath (first inputs))) "; import css from '@uicss.js'; console.log([...css(mod)].join('\\n'))") > $temporary
+	mv -fT -- $temporary (first outputs)
 
 # Artifact: distributed HTML
 # Copies tidied HTML. XML output stays under build/xml to avoid a second producer
 # for the same dist/www path.
-@{WWW_DIST_PATH}/{path:**}.html : @(www-html-source path), @(std-mode-inputs (www-html-source path)) @{SDK_SCRIPT_INPUTS}
+@{WWW_DIST_PATH}/{path:**}.html : @(www-html-source path), @(std-mode-inputs (www-html-source path)) @(std-sdk-file "src/km/sdk/std/output.kash")
 	if (www-bundle-page? path)
 		(std-prepare-output! (first outputs))
 		sed -e "/<script type=\"importmap\">/,/<\\/script>/d" -e "/<script type=\"module\">/,/<\\/script>/d" -e (str "s|</head>|" (www-sed-replacement (www-bundle-tags (eq path "index.debug"))) "\\n</head>|") (first inputs) > (first outputs)
@@ -258,31 +269,31 @@ www-xsltproc-version-check : @(std-tool-prep)
 
 # Artifact: distributed CSS
 # Copies authored CSS.
-@{WWW_DIST_PATH}/lib/css/{path:**}.css : @(www-css-source path), @(std-mode-inputs (www-css-source path)) @{SDK_SCRIPT_INPUTS}
+@{WWW_DIST_PATH}/lib/css/{path:**}.css : @(www-css-source path), @(std-mode-inputs (www-css-source path)) @(std-sdk-file "src/km/sdk/std/output.kash")
 	(std-prepare-output! (first outputs))
 	cp -L --preserve=mode -- (first inputs) (first outputs)
 
-@{WWW_DIST_PATH}/lib/json/{path:**}.json : @(str PATH_SRC "/json/" path ".json"), @(std-mode-inputs (str PATH_SRC "/json/" path ".json")) @{SDK_SCRIPT_INPUTS}
+@{WWW_DIST_PATH}/lib/json/{path:**}.json : @(str PATH_SRC "/json/" path ".json"), @(std-mode-inputs (str PATH_SRC "/json/" path ".json")) @(std-sdk-file "src/km/sdk/std/output.kash")
 	(std-prepare-output! (first outputs))
 	cp -L --preserve=mode -- (first inputs) (first outputs)
 
-@{WWW_DIST_PATH}/data/{path:**} : @(str PATH_SRC "/data/" path), @(std-mode-inputs (str PATH_SRC "/data/" path)) @{SDK_SCRIPT_INPUTS}
+@{WWW_DIST_PATH}/data/{path:**} : @(str PATH_SRC "/data/" path), @(std-mode-inputs (str PATH_SRC "/data/" path)) @(std-sdk-file "src/km/sdk/std/output.kash")
 	(std-prepare-output! (first outputs))
 	cp -L --preserve=mode -- (first inputs) (first outputs)
 
-@{WWW_DIST_PATH}/static/{path:**} : @(str PATH_SRC "/static/" path), @(std-mode-inputs (str PATH_SRC "/static/" path)) @{SDK_SCRIPT_INPUTS}
+@{WWW_DIST_PATH}/static/{path:**} : @(str PATH_SRC "/static/" path), @(std-mode-inputs (str PATH_SRC "/static/" path)) @(std-sdk-file "src/km/sdk/std/output.kash")
 	(std-prepare-output! (first outputs))
 	cp -L --preserve=mode -- (first inputs) (first outputs)
 
-@{WWW_DIST_PATH}/lib/js/{path:**}.js : @(str PATH_SRC "/js/" path ".js"), @(std-mode-inputs (str PATH_SRC "/js/" path ".js")) @{SDK_SCRIPT_INPUTS}
+@{WWW_DIST_PATH}/lib/js/{path:**}.js : @(str PATH_SRC "/js/" path ".js"), @(std-mode-inputs (str PATH_SRC "/js/" path ".js")) @(std-sdk-file "src/km/sdk/std/output.kash")
 	(std-prepare-output! (first outputs))
 	cp -L --preserve=mode -- (first inputs) (first outputs)
 
-@{WWW_DIST_PATH}/lib/ts/{path:**}.js : @(str JS_BUILD_PATH "/ts/" path ".js"), @(std-mode-inputs (str JS_BUILD_PATH "/ts/" path ".js")) @{SDK_SCRIPT_INPUTS}
+@{WWW_DIST_PATH}/lib/ts/{path:**}.js : @(str JS_BUILD_PATH "/ts/" path ".js"), @(std-mode-inputs (str JS_BUILD_PATH "/ts/" path ".js")) @(std-sdk-file "src/km/sdk/std/output.kash")
 	(std-prepare-output! (first outputs))
 	cp -L --preserve=mode -- (first inputs) (first outputs)
 
-@{PATH_RUN}/www/{path:**} : @(www-runtime-source path), @(std-mode-inputs (www-runtime-source path)) @{SDK_SCRIPT_INPUTS}
+@{PATH_RUN}/www/{path:**} : @(www-runtime-source path), @(std-mode-inputs (www-runtime-source path)) @(std-sdk-file "src/km/sdk/std/output.kash")
 	(std-prepare-output! (first outputs))
 	cp -L --preserve=mode -- (first inputs) (first outputs)
 

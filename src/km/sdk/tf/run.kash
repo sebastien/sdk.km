@@ -1,0 +1,82 @@
+# Terraform operation bodies. Included by tf.kmk.
+# Ordinary statuses are accepted only so a failed select can keep its status
+# after the SDK diagnostic. Signals still fail the capture.
+# tf-sync! runs on every operation, not only init. It removes only manifest-owned
+# files, refuses unowned destinations, and stages copies before publishing.
+
+def tf-invoke! mode ws root log prefix operation
+	let logging = (not (eq? log ""))
+	def tf-exec phase command
+		if (eq? logging :true)
+			:env $TF_ENV python3 (std-sdk-file "src/km/sdk/tf/tf-log.py") $log $phase $...command
+		else
+			:env $TF_ENV $...command
+	if (eq? mode "init")
+		(tf-exec "init" (concat prefix operation))
+		(tf-exec "select" (concat prefix ["workspace" "select" "-or-create" ws]))
+	elif (or (eq? mode "run") (eq? mode "select"))
+		let selector = (if (eq? log "") prefix (concat ["python3" (std-sdk-file "src/km/sdk/tf/tf-log.py") log "select"] prefix))
+		:env $TF_ENV bash (std-sdk-file "src/km/sdk/tf/tf-capture.sh") $ws $root $...selector workspace select $ws
+		if (not (eq? mode "select"))
+			(tf-exec "operation" (concat prefix operation))
+	else
+		printf "SDK Terraform: invalid operation mode\n" >&err
+		exit 1
+def tf-sync! workspace
+	let ws = (tf-ws workspace)
+	let root = (joinpath TF_RUN_PATH ws)
+	let manifest = (str root "/.sdk-sources.json")
+	sources = (filter tf-source-path? (map ([path] (relpath TF_SOURCE_PATH path)) (files (str TF_SOURCE_PATH "/**"))))
+	if test -d $TF_SOURCE_PATH
+		(tf-sync-path root "source-check")
+	else
+		(fail! (str "Terraform source path is missing or not a directory: " TF_SOURCE_PATH))
+	if (not (eq [] (filter tf-source-path? (map ([path] (relpath TF_SOURCE_PATH path)) (wildcard :+symlinks (str TF_SOURCE_PATH "/**"))))))
+		(fail! "Terraform source symlinks are not supported; use regular files")
+	if (has? manifest (wildcard :+symlinks (str root "/*")))
+		(fail! "Terraform source manifest must not be a symlink")
+	if test -e $manifest
+		if test ! -f $manifest
+			(fail! "Terraform source manifest must be a regular file")
+		if (not (eq (line $(stat -c %h -- $manifest)) "1"))
+			(fail! "Terraform source manifest must not have multiple links")
+	previous = (if (exists? manifest) (parse-json (text (read manifest))) [])
+	if (not (list? previous))
+		(fail! "Invalid Terraform source manifest")
+	(map ([path] (tf-sync-path root path)) (unique (concat previous sources)))
+	for path in (unique (concat previous sources))
+		let destination = (tf-sync-path root path)
+		if test -e $destination
+			if (not (has? path previous))
+				(fail! (str "Terraform refuses an unowned source destination: " destination))
+			if test ! -f $destination
+				(fail! "Terraform source destination must be a regular file")
+			if (not (eq (line $(stat -c %h -- $destination)) "1"))
+				(fail! "Terraform source destination must not have multiple links")
+	mkdir -p $root
+	let staging = (line $(mktemp -d -- (str root "/.sdk-sync.XXXXXX")))
+	defer rm -rf -- $staging
+	for path in sources
+		let staged = (joinpath staging path)
+		mkdir -p -- (dirname staged)
+		cp -a -- (joinpath TF_SOURCE_PATH path) $staged
+	printf %s (json (unique (concat previous sources))) > (str staging "/.sdk-sources.json")
+	mv -fT -- (str staging "/.sdk-sources.json") $manifest
+	for path in sources
+		let destination = (tf-sync-path root path)
+		mkdir -p -- (dirname destination)
+		mv -fT -- (joinpath staging path) $destination
+	(map ([path] (run! "rm" "-f" "--" (tf-sync-path root path))) (filter-out ([path] (has? path sources)) previous))
+	printf %s (json sources) > (str staging "/.sdk-sources.json")
+	mv -fT -- (str staging "/.sdk-sources.json") $manifest
+def tf-run! workspace operation
+	let ws = (tf-ws workspace)
+	(tf-sync! ws)
+	let root = (abspath (joinpath TF_RUN_PATH ws))
+	(tf-invoke! "run" ws root (tf-operation-log ws) (tf-prefix root) operation)
+def tf-initialize! workspace flags
+	let ws = (tf-ws workspace)
+	(tf-sync! ws)
+	let root = (abspath (joinpath TF_RUN_PATH ws))
+	let operation = (concat ["init"] flags (tf-input-flags) (tf-backend-flags) TF_FLAGS)
+	(tf-invoke! "init" ws root (tf-operation-log ws) (tf-prefix root) operation)

@@ -9,7 +9,9 @@ vendor's normal environment; the SDK does not ship credentials.
 AWS static shells use the vendor credential/profile chain, including inherited
 session tokens. SSO shells clear static credentials. `AWS_ENV` and `TF_ENV` accept
 explicit environment records; never pass credentials as command flags. Supply
-`AWS_BIN` on non-Linux hosts. `AWS_SHELL` is a typed argv override.
+`AWS_BIN` on non-Linux hosts. `AWS_SHELL` is a typed argv override. Authentication
+invokes `AWS_BIN` directly, not through `CMD`, to retain the explicit credential
+environment boundary. SSO configuration belongs to the CLI, not an SDK tenancy setting.
 
 `aws-install` prepares the configured CLI path. The default managed path is
 `PATH_RUN/bin/aws`, with the vendor tree in `PATH_RUN/share/aws-cli`. Managed
@@ -43,6 +45,11 @@ accept `workspace=staging`; names must be simple names, not paths. Operations
 synchronize regular files from `TF_SOURCE_PATH` into `TF_RUN_PATH/<workspace>`.
 `tf-clean` removes only manifest-owned copied sources, preserving state, providers
 and unrelated files.
+Existing source destinations must already be listed in the workspace's source
+manifest; unowned conflicts, links and nonregular destinations are refused.
+Copies are staged before publication. The manifest records pending ownership
+before replacements so interrupted publication can be retried; this is not a
+transactional workspace snapshot or protection against concurrent workspace edits.
 
 `TF_FLAGS` follow the subcommand; `TF_GLOBAL_FLAGS` precede it. `TF_VAR_FILES`
 are tracked project-relative paths passed as absolute paths in declared order.
@@ -54,8 +61,7 @@ SDK does not generate it or provision a bucket/lock table. The legacy
 generated `backend.hcl` (`TERRAFORM_S3_BUCKET_NAME`/`_SUFFIX`,
 `TERRAFORM_AWS_REGION`, `TERRAFORM_DYNAMODB_NAME`/`_ARN`) is retired rather than
 ported: it created remote state infrastructure from project identity without
-review. `TF_DYNAMODB_NAME` remains only as a documented compatibility value and
-configures nothing.
+review. No inert compatibility setting is retained.
 
 `TF_ENV` supplies explicit provider/profile/region/endpoint and `TF_VAR_*`
 environment values. There is no automatic AWS tenancy mapping or login. The SDK
@@ -64,7 +70,7 @@ cannot override `workspace=`.
 
 | Command | Behavior |
 | --- | --- |
-| `tf-init`, `tf-workspace` | Initialize, then select/create the workspace. |
+| `tf-init` | Initialize, then select/create the workspace. |
 | `tf-reinit` | Initialize with `-reconfigure`, without migrating state. |
 | `tf-plan`, `tf-destroy-plan` | Plan normally or with `-destroy`. |
 | `tf-apply`, `tf-destroy` | Apply or destroy; no implicit approval. |
@@ -76,6 +82,7 @@ cannot override `workspace=`.
 | `tf-export` | Write private `outputs.json`/`outputs.sh`; `kind=schema` writes `providers.json`. |
 | `tf-fmt`, `tf-lint` | Format/check sources without selecting a workspace. |
 | `tf-shell` | Select the workspace, then start typed `TF_SHELL` argv there (default `["bash" "--noprofile"]`). |
+| `tf-clean` | Remove only manifest-owned source copies, preserving state and providers. |
 
 For import values containing spaces or rich quoting, use a typed record rather
 than named target arguments:
@@ -145,7 +152,10 @@ transactional snapshot, concurrent-writer or crash-recovery guarantee.
 
 ## Cloudflare
 
-`CLOUDFLARE_BIN` accepts an executable or argv list. Pages deployment builds
+`CLOUDFLARE_COMMAND` is a nonempty typed argv list for the complete invocation,
+including any wrapper. It defaults to `CMD` followed by `JS_BIN x wrangler`.
+For a standalone executable use `--set 'CLOUDFLARE_COMMAND=["wrangler"]'`.
+Pages deployment builds
 `dist`, then refuses empty, symlinked or undeclared directory members. Login is
 explicit. The former `cloudflare-start-wrangler` command is now
 `cloudflare-dev`; starting a web service remains a separate operation.
@@ -154,15 +164,20 @@ explicit. The former `cloudflare-start-wrangler` command is now
 custom web distribution root needs no second override. Without `www`, it defaults
 to `PATH_DIST/www` for a project-provided distribution. An explicit Pages path
 always wins and still undergoes the same declared-membership and bundle/style
-root validation.
+root validation. Bundle/style containment applies only to generated index pages
+that are members of the selected Pages distribution.
 
 ## Secrets
 
-`SECRETS_ENV` is a lazy typed record. A consumer uses `:env $SECRETS_ENV` after
+`SECRETS_EXPORTS` must be a typed record mapping environment names to key paths;
+legacy colon-separated text is not accepted. `SECRETS_ENV` is a lazy typed record.
+A consumer uses `:env $SECRETS_ENV` after
 depending on `secrets-prep`. Set an executable-path `SECRETS_BIN`, or select
 `tools` for the managed binary. Producer output is the value plus exactly one
 framing LF; only that LF is removed. Environment values must be UTF-8 and
 NUL-free. Do not inspect or print this record.
+Retrieval invokes `SECRETS_BIN` directly, not through `CMD`; it is an SDK-owned
+credential boundary rather than a project tool command.
 
 Optional `secrets-export` writes a private Bash-only `SECRETS_FILE`, consumed
 with `source` inside an explicit Bash process, not Kash. Remove it when finished.
@@ -179,7 +194,10 @@ Adapt the cleanup path if `SECRETS_FILE` is overridden.
 
 OpenCode prep checks `OPENCODE_BIN` but does not install it automatically. Run
 `opencode-install` explicitly, or set typed `OPENCODE_REQUIRE_CLI=:false` for
-assets-only setup. Dependency `docs/skills/*/SKILL.md` skills are selected by
+assets-only setup. A supplied `OPENCODE_BIN` is user-managed: installation checks
+that executable and refuses to install a missing override. Prep honors
+`GITDEPS_FILE`, including an empty value disabling dependency provisioning.
+Dependency `docs/skills/*/SKILL.md` skills are selected by
 default; duplicate skill names fail. Existing unmanaged content is preserved.
 `OPENCODE_LINKS_FILE` records only links created by prep in this project.
 Deselection removes an owned link only if its exact target is unchanged;

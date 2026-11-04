@@ -70,6 +70,7 @@ HELP +=
 HELP += [[name: "py-audit" kind: "task" summary: "Audit Python with bandit"]]
 HELP += [[name: "py-test" kind: "task" summary: "Run pytest"]]
 HELP += [[name: "py-info" kind: "task" summary: "Show the Python source set"]]
+HELP += [[name: "py-prep" kind: "task" summary: "Install USE_PYTHON requirements into .venv"]]
 HELP += [[name: "py-dist-prune" kind: "task" summary: "Remove recorded unchanged stale Python copies; preserve conflicts"]]
 
 # -----------------------------------------------------------------------------
@@ -148,6 +149,7 @@ HELP += [[name: "py-dist-prune" kind: "task" summary: "Remove recorded unchanged
 #
 # -----------------------------------------------------------------------------
 
+# Task: py-dist-prune
 # Explicit deletion boundary. Current manifest members are protected, not rebuilt.
 py-dist-prune : @{PREP_ALL}, @(std-sdk-file "src/km/sdk/py/py-dist.py")
 	$PY_DIST_BIN (std-sdk-file "src/km/sdk/py/py-dist.py") prune $PATH_DIST (py-ownership-dir) $PY_DIST
@@ -159,13 +161,13 @@ py-check : @{PREP_ALL}, @{SOURCES_PY}
 		$...CMD $PY_UV_BIN run --python $PY_VERSION ruff check $SOURCES_PY
 
 # Task: py-typecheck
-# Typechecks with ty. The Make recipe called this a lint; it is a typecheck.
+# Typechecks Python sources with ty.
 py-typecheck : @{PREP_ALL}, @{SOURCES_PY}
 	if (gt (count SOURCES_PY) 0)
 		$...CMD $PY_UV_BIN run --python $PY_VERSION ty check $SOURCES_PY
 
 # Task: py-fmt
-# Fixes lint and formats. Make defined `uv fmt` but py-fmt never called it.
+# Fixes lint with ruff and formats with uv fmt.
 py-fmt : @{PREP_ALL}, @{SOURCES_PY}
 	if (gt (count SOURCES_PY) 0)
 		$...CMD $PY_UV_BIN run --python $PY_VERSION ruff check --fix $SOURCES_PY
@@ -183,7 +185,8 @@ py-test : @{PREP_ALL}, @{TESTS_PY}
 	if (gt (count TESTS_PY) 0)
 		$...CMD $PY_UV_BIN run --python $PY_VERSION --with pytest $PY_BIN -m pytest $TESTS_PY
 
-# Explicit package requirements, e.g. ["requests==2.32.3" "rich>=13"].
+# Task: py-prep
+# Installs USE_PYTHON requirements into .venv; an empty selection is a no-op.
 py-prep : @(if (= (sdk-list USE_PYTHON) []) [] (std-tool-prep))
 	if (not (= (sdk-list USE_PYTHON) []))
 		(std-prepare-output! ./.venv/.sdk-venv-check)
@@ -195,10 +198,6 @@ py-prep : @(if (= (sdk-list USE_PYTHON) []) [] (std-tool-prep))
 py-info :
 	printf "%s\n" $SOURCES_PY
 
-# Task: py-dist-deps
-# Compatibility aggregate for the declared dependency package files.
-py-dist-deps : @{PREP_ALL}, @{PY_DEPS_DIST}
-
 # -----------------------------------------------------------------------------
 #
 # ARTIFACTS
@@ -206,8 +205,8 @@ py-dist-deps : @{PREP_ALL}, @{PY_DEPS_DIST}
 # -----------------------------------------------------------------------------
 
 # Artifact: python distribution copy
-# Copies one project source or dependency package file into dist/lib/py.
-@{PATH_DIST}/lib/py/{path:**} : @(py-dist-source path), @(std-mode-inputs (py-dist-source path)) @{SDK_SCRIPT_INPUTS} @(std-sdk-file "src/km/sdk/py/py-dist.py")
+# Copies one project source or dependency package file beneath PATH_DIST/lib/py.
+@{PATH_DIST}/lib/py/{path:**} : @(py-dist-source path), @(std-mode-inputs (py-dist-source path)) @(std-sdk-file "src/km/sdk/py/py-dist.py")
 	$PY_DIST_BIN (std-sdk-file "src/km/sdk/py/py-dist.py") copy $PATH_DIST (py-ownership-dir) (first inputs) (first outputs)
 
 # EOF

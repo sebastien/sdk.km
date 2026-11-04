@@ -15,18 +15,35 @@ CLOUDFLARE_PORT ?= "8000"
 # Follow the selected web output root unless explicitly overridden.
 CLOUDFLARE_PAGES_PATH ?= (if (sdk-module? "www") WWW_DIST_PATH (joinpath PATH_DIST "www"))
 
-# Symbol: JS_BIN
-# Fallback when the js module is disabled.
-JS_BIN ?= "bun"
-# Symbol: CLOUDFLARE_BIN
-# Wrangler command. A string or an argv list.
-CLOUDFLARE_BIN ?= (concat CMD [JS_BIN "x" "wrangler"])
+# Symbol: CLOUDFLARE_COMMAND
+# Complete typed argv, including CMD; not just an executable path.
+# JS_BIN is the executable supplied by std/bun.kmk.
+CLOUDFLARE_COMMAND ?= (concat CMD [JS_BIN "x" "wrangler"])
 # Symbol: CLOUDFLARE_PREP
 # Tasks that must finish before Wrangler runs.
 CLOUDFLARE_PREP ?= (if (and (sdk-module? "mise") (not (= MISE_CONFIGS []))) ["mise-prep"] [])
 
-(cloudflare-command) = (if (string? CLOUDFLARE_BIN) [CLOUDFLARE_BIN] CLOUDFLARE_BIN)
-(cloudflare-validate-pages) = (let
+HELP += [[name: "cloudflare-dev" kind: "service" summary: "Run wrangler dev"]]
+HELP += [[name: "cloudflare-login" kind: "task" summary: "Log in to wrangler"]]
+HELP += [[name: "cloudflare-deploy-pages" kind: "task" summary: "Deploy CLOUDFLARE_PAGES_PATH"]]
+
+# -----------------------------------------------------------------------------
+#
+# FUNCTIONS
+#
+# -----------------------------------------------------------------------------
+
+# Function: cloudflare-command
+# Validate complete command argv without changing its wrapper policy.
+(cloudflare-command) = (if
+  (and (list? CLOUDFLARE_COMMAND) (not (= CLOUDFLARE_COMMAND []))
+    (= (filter-out string? CLOUDFLARE_COMMAND) [])
+    (not (blank? (first CLOUDFLARE_COMMAND))))
+    CLOUDFLARE_COMMAND
+  (fail! "CLOUDFLARE_COMMAND requires a nonempty string argv list, including any command prefix"))
+# Function: cloudflare-validate-pages!
+# Validate the selected publication tree, including runtime file checks.
+(cloudflare-validate-pages!) = (let
   [declared (filter ([path] (std-within? CLOUDFLARE_PAGES_PATH path)) (std-dist-files))
    actual (files (str CLOUDFLARE_PAGES_PATH "/**"))]
   (if (and (sdk-module? "www") WWW_BUNDLE
@@ -34,6 +51,7 @@ CLOUDFLARE_PREP ?= (if (and (sdk-module? "mise") (not (= MISE_CONFIGS []))) ["mi
     (not (std-within? CLOUDFLARE_PAGES_PATH JS_BUNDLE_OUTPUT)))
       (fail! "the generated Pages index requires JS_BUNDLE_OUTPUT inside CLOUDFLARE_PAGES_PATH"))
   (if (and (sdk-module? "www") WWW_BUNDLE
+    (has? (joinpath WWW_DIST_PATH "index.html") declared)
     (not (= (filter-out ([path] (std-within? CLOUDFLARE_PAGES_PATH path)) (www-bundle-styles :false)) [])))
       (fail! "the generated Pages index requires WWW_BUNDLE_STYLES inside CLOUDFLARE_PAGES_PATH"))
   (if (and (sdk-module? "www") WWW_BUNDLE_DEBUG
@@ -41,6 +59,7 @@ CLOUDFLARE_PREP ?= (if (and (sdk-module? "mise") (not (= MISE_CONFIGS []))) ["mi
     (not (std-within? CLOUDFLARE_PAGES_PATH JS_BUNDLE_DEBUG_OUTPUT)))
       (fail! "the generated Pages debug index requires JS_BUNDLE_DEBUG_OUTPUT inside CLOUDFLARE_PAGES_PATH"))
   (if (and (sdk-module? "www") WWW_BUNDLE_DEBUG
+    (has? (joinpath WWW_DIST_PATH "index.debug.html") declared)
     (not (= (filter-out ([path] (std-within? CLOUDFLARE_PAGES_PATH path)) (www-bundle-styles :true)) [])))
       (fail! "the generated Pages debug index requires WWW_BUNDLE_DEBUG_STYLES inside CLOUDFLARE_PAGES_PATH"))
   (if (or (= declared [])
@@ -49,10 +68,6 @@ CLOUDFLARE_PREP ?= (if (and (sdk-module? "mise") (not (= MISE_CONFIGS []))) ["mi
       (fail! "Pages directory must contain exactly its declared DIST_ALL files, without symlinks"))
   (std-require-dist-files! declared))
 
-HELP += [[name: "cloudflare-dev" kind: "service" summary: "Run wrangler dev"]]
-HELP += [[name: "cloudflare-login" kind: "task" summary: "Log in to wrangler"]]
-HELP += [[name: "cloudflare-deploy-pages" kind: "task" summary: "Deploy CLOUDFLARE_PAGES_PATH"]]
-
 # -----------------------------------------------------------------------------
 #
 # RULES
@@ -60,7 +75,7 @@ HELP += [[name: "cloudflare-deploy-pages" kind: "task" summary: "Deploy CLOUDFLA
 # -----------------------------------------------------------------------------
 
 # Service: cloudflare-dev
-# Runs wrangler dev until stopped. Make named this cloudflare-start-wrangler.
+# Runs wrangler dev until stopped; never part of an aggregate phase.
 service cloudflare-dev : cloudflare-prep
 	wrangler = (cloudflare-command)
 	$...wrangler dev --ip 127.0.0.1 --port $CLOUDFLARE_PORT
@@ -78,7 +93,7 @@ cloudflare-login : cloudflare-prep
 # Task: cloudflare-deploy-pages
 # Deploys the pages directory.
 cloudflare-deploy-pages : cloudflare-prep, dist
-	(cloudflare-validate-pages)
+	(cloudflare-validate-pages!)
 	wrangler = (cloudflare-command)
 	$...wrangler pages deploy $CLOUDFLARE_PAGES_PATH
 

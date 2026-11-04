@@ -136,6 +136,11 @@ has no effect. The convention is one name per setting
 | `SHELLCHECK`, `SHELLCHECK_OPTS` | `SH_CHECK_BIN`, `SH_CHECK_OPTS` |
 | `SHFMT`, `SHFMT_OPTS` | `SH_FMT_BIN`, `SH_FMT_OPTS` |
 | `TF_CLI` | `TF_BIN` |
+| `JS_RUNTIME` | Retired. Bun is the only runtime; configure `JS_BIN` and `CMD`. |
+| `AWS_SSO_TENANCY` | Retired. Configure SSO through the AWS CLI. |
+| `TF_DYNAMODB_NAME` | Retired. It did not configure a backend or lock table. |
+| `SH_AUDIT_SOURCES` | `SH_SOURCES`, shared by audit and formatting. |
+| `CLJS_CONFIG` | `CLJS_CONFIG_INPUT`, a tracking-only dependency, not a compiler-config selector. |
 | `TERRAFORM_WORKSPACE` | `TF_WORKSPACE` and the `workspace=` argument |
 | `TERRAFORM_INTERACTIVE` | `NO_INTERACTIVE` |
 | `TERRAFORM_DEPS` | Retired. The legacy symbol was declared with no rule using it. |
@@ -148,7 +153,7 @@ has no effect. The convention is one name per setting
 | `WWW_DIST_MODE` | `WWW_BUNDLE` / `WWW_BUNDLE_DEBUG` typed booleans |
 | `WWW_BUNDLE_INDEX`, `WWW_BUNDLE_DEBUG_INDEX` | The same booleans; paths come from `JS_BUNDLE_OUTPUT` / `JS_BUNDLE_DEBUG_OUTPUT` |
 | `WWW_BUNDLE_UICSS`, `WWW_BUNDLE_CSS` | `WWW_BUNDLE_STYLES` |
-| `CLOUDFLARE_WRANGLER` | `CLOUDFLARE_BIN` (a string or an argv list) |
+| `CLOUDFLARE_WRANGLER`, `CLOUDFLARE_BIN` | `CLOUDFLARE_COMMAND` (a complete typed argv list, including wrappers) |
 | `CLOUDFLARE_WRANGLER_PORT` | `CLOUDFLARE_PORT` |
 | `CLOUDFLARE_PAGES_ALL` | Retired. Deployment membership is `DIST_ALL` beneath `CLOUDFLARE_PAGES_PATH`. |
 | `PROJECT_VERSION_FILE` | Retired. `VERSION` is the source; project tasks synchronize other files. See [Release](ref-release.md). |
@@ -162,3 +167,8 @@ Retired aggregates have no replacement because the phase lists are the interface
 `BUILD_JS`, `BUILD_TF`, `CLJS_BUILD_ALL`, `CLJS_RUN`, `SOURCES_ALL`, `TESTS_ALL`,
 `DEPS_ALL`, `PACKAGE_ALL`, `FMT_PREFIX`, `CLEAN_ALL`, `SDK_HLO`, `SDK_LOGGING`,
 `SHORTCODES`, `SYSTEM_PACKAGE_MANAGER`, and the colour variables.
+
+Task aliases are not retained: use `check` rather than `lint`, `tf-init` rather
+than `tf-workspace`, `cljs-build` rather than `cljs-check`, and `test` for the
+std-owned shell tests rather than `sh-test`. Python dependency copies are part
+of `dist`, without a separate `py-dist-deps` aggregate.

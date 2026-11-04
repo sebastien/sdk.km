@@ -14,14 +14,6 @@ MISE_VERSION ?= "v2026.1.5"
 # Symbol: MISE_BIN
 # Installed binary.
 MISE_BIN ?= (joinpath PATH_RUN "bin/mise")
-# Conservative project-local inventory, not mise's active-config selection.
-# Environment variants are included without reading MISE_ENV; mise owns precedence.
-(mise-config-files root name) = (wildcard
-  (joinpath root (str name ".toml")) (joinpath root (str name ".*.toml")))
-# Guard each directory level: an executable named ./mise is not a config tree.
-# Directory symlinks are not traversed by default; inventory them explicitly if needed.
-(mise-config-dirs) = (concat (dirs ./mise ./.mise)
-  (flatmap ([root] (dirs (joinpath root "mise"))) (dirs ./.config)))
 # Symbol: MISE_CONFIGS
 # Project-local mise config files. Empty disables managed exec.
 MISE_CONFIGS ?= (sorted (unique (concat
@@ -40,6 +32,21 @@ PREP_ALL +=
 HELP +=
   [[name: "mise-prep" kind: "task" summary: "Prepare managed mise and configured tools"]]
 HELP += [[name: "mise-trust" kind: "task" summary: "Explicitly approve reviewed mise configuration"]]
+
+# -----------------------------------------------------------------------------
+#
+# FUNCTIONS
+#
+# -----------------------------------------------------------------------------
+
+# Conservative inventory, not mise's active-config selection.
+# Environment variants are included without reading MISE_ENV; mise owns precedence.
+(mise-config-files root name) = (wildcard
+  (joinpath root (str name ".toml")) (joinpath root (str name ".*.toml")))
+# Guard each directory level: an executable named ./mise is not a config tree.
+# Directory symlinks are not traversed by default; inventory them explicitly if needed.
+(mise-config-dirs) = (concat (dirs ./mise ./.mise)
+  (flatmap ([root] (dirs (joinpath root "mise"))) (dirs ./.config)))
 
 # -----------------------------------------------------------------------------
 #
@@ -65,7 +72,7 @@ mise-trust : @{MISE_BIN}
 
 # Artifact: mise binary
 # Explicit Bash boundary stages the upstream installer protocol before publication.
-@{PATH_RUN}/bin/mise : @(std-sdk-file "src/km/sdk/mise.kmk") @{SDK_SCRIPT_INPUTS}
+@{PATH_RUN}/bin/mise : @(std-sdk-file "src/km/sdk/mise.kmk") @(std-sdk-file "src/km/sdk/mise/install-mise.sh") @{STD_OUTPUT_INPUTS}
 	bash (std-sdk-file "src/km/sdk/mise/install-mise.sh") (first outputs) $MISE_VERSION
 
 # EOF

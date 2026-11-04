@@ -8,7 +8,7 @@
 # -----------------------------------------------------------------------------
 
 # Symbol: APPDEPLOY_SCRIPTS
-# Script basenames, without .sh, copied from src/sh to dist.
+# Script basenames, without .sh, copied from PATH_SRC/sh to PATH_DIST.
 APPDEPLOY_SCRIPTS ?= ["env" "run" "check"]
 
 # Symbol: APPDEPLOY_SOURCES
@@ -28,6 +28,12 @@ HELP +=
       name: "appdeploy-dist"
       kind: "task"
       summary: "Copy selected deployment scripts into dist"]]
+
+# -----------------------------------------------------------------------------
+#
+# FUNCTIONS
+#
+# -----------------------------------------------------------------------------
 
 # Function: appdeploy-source
 # Selections are basenames, not paths outside the shell source directory.
@@ -55,7 +61,7 @@ appdeploy-dist : @{PREP_ALL}, @{APPDEPLOY_DIST}
 
 # Artifact: deploy script
 # Copies one shell script. DIST_ALL lists the selected existing scripts.
-@{PATH_DIST}/{name:*}.sh : @(str PATH_SRC "/sh/" name ".sh"), @(std-mode-inputs (str PATH_SRC "/sh/" name ".sh")) @{SDK_SCRIPT_INPUTS}
+@{PATH_DIST}/{name:*}.sh : @(str PATH_SRC "/sh/" name ".sh"), @(std-mode-inputs (str PATH_SRC "/sh/" name ".sh")) @(std-sdk-file "src/km/sdk/std/output.kash")
 	(std-prepare-output! (first outputs))
 	cp -L --preserve=mode -- (first inputs) (first outputs)
 

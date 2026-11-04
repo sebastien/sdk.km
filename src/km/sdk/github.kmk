@@ -24,13 +24,13 @@ PREP_ALL += (if (= (sdk-list USE_GITHUB) []) [] ["github-prep"])
 # -----------------------------------------------------------------------------
 
 # Task: github-install
-# spec is user/repo or user/repo@version. SSH remote, same as the Make rule.
-github-install {spec} :
+# spec is user/repo or user/repo@version; GITHUB_BASE_URL selects the remote.
+github-install {spec} : @(std-sdk-file "src/km/sdk/github/github-install.sh") @(std-sdk-file "src/km/sdk/std/link-config.sh")
 	bash (std-sdk-file "src/km/sdk/github/github-install.sh") $PATH_DEPS $PATH_RUN $GITHUB_BASE_URL $spec
 
 # Task: github-prep
 # Clones each USE_GITHUB spec. Does not switch an existing checkout.
-github-prep : @(std-sdk-file "src/km/sdk/github/github-install.sh")
+github-prep : @(std-sdk-file "src/km/sdk/github/github-install.sh") @(std-sdk-file "src/km/sdk/std/link-config.sh")
 	(map ([spec] (run! "bash" (std-sdk-file "src/km/sdk/github/github-install.sh") PATH_DEPS PATH_RUN GITHUB_BASE_URL spec)) (sdk-list USE_GITHUB))
 
 # EOF

@@ -14,11 +14,10 @@ CLJS_PACKAGE ?= "squint-cljs"
 # Symbol: CLJS_BUILD_PATH
 # Output directory for compiled modules.
 CLJS_BUILD_PATH ?= (joinpath PATH_BUILD "lib/cljs")
-# Symbol: CLJS_CONFIG
-# Squint configuration making compiled outputs stale. Squint reads the
-# project-root squint.edn itself, so this declares the tracked file, not a
-# replacement path: selecting another file must be done by Squint, not here.
-CLJS_CONFIG ?= "./squint.edn"
+# Symbol: CLJS_CONFIG_INPUT
+# Tracking-only input that invalidates compiled outputs, not a compiler option.
+# Squint reads project-root squint.edn; this does not select its configuration.
+CLJS_CONFIG_INPUT ?= "./squint.edn"
 # CLJS_SOURCE_PATH and SOURCES_CLJS defaults live in std. Set SOURCES_CLJS to select files.
 # Symbol: CLJS_EXTENSION
 # Output suffix. Accepts a leading dot or a bare extension.
@@ -29,35 +28,33 @@ CLJS_FILE_EXTENSION = (if (not (string? CLJS_EXTENSION))
   (let [extension (if (starts? "." CLJS_EXTENSION) (slice 1 CLJS_EXTENSION) CLJS_EXTENSION)]
     (if (match? "{extension:~[A-Za-z0-9][A-Za-z0-9._-]*}" extension) extension
       (fail! "CLJS_EXTENSION must be a filename extension with an optional leading dot"))))
-# Symbol: JS_BIN
-# Fallback when the js module is disabled.
-JS_BIN ?= "bun"
-
-(cljs-sources) = (let [sources (sdk-list SOURCES_CLJS)]
-  (if (= (filter-out ([path] (and (starts? (str CLJS_SOURCE_PATH "/") path)
-    (std-within? CLJS_SOURCE_PATH path) (ends? ".cljs" path))) sources) []) sources
-    (fail! "SOURCES_CLJS must contain .cljs paths beneath CLJS_SOURCE_PATH")))
-
 # Symbol: CLJS_OUTPUTS
 # Squint strips --paths from each input, preserving nested directories.
 CLJS_OUTPUTS =
   (sub @{CLJS_SOURCE_PATH}/{path:**}.cljs @{CLJS_BUILD_PATH}/{path}.@{CLJS_FILE_EXTENSION} (cljs-sources))
 
-CHECK_ALL += ["cljs-check"]
-BUILD_ALL += ["cljs-build"]
+CHECK_ALL += ["cljs-build"]
+BUILD_ALL += CLJS_OUTPUTS
 
-HELP +=
-  [
-    [
-      name: "cljs-check"
-      kind: "task"
-      summary: "Check ClojureScript by building Squint modules"]]
 HELP +=
   [
     [
       name: "cljs-build"
       kind: "task"
-      summary: "Build ClojureScript modules with Squint"]]
+      summary: "Build and check ClojureScript modules with Squint"]]
+
+# -----------------------------------------------------------------------------
+#
+# FUNCTIONS
+#
+# -----------------------------------------------------------------------------
+
+# Function: cljs-sources
+# Validates the selected sources before deriving compiler inputs and outputs.
+(cljs-sources) = (let [sources (sdk-list SOURCES_CLJS)]
+  (if (= (filter-out ([path] (and (starts? (str CLJS_SOURCE_PATH "/") path)
+    (std-within? CLJS_SOURCE_PATH path) (ends? ".cljs" path))) sources) []) sources
+    (fail! "SOURCES_CLJS must contain .cljs paths beneath CLJS_SOURCE_PATH")))
 
 # -----------------------------------------------------------------------------
 #
@@ -65,19 +62,21 @@ HELP +=
 #
 # -----------------------------------------------------------------------------
 
-# Task: cljs-check
-# Compatibility aggregate: compilation is the check.
-cljs-check : cljs-build
-
 # Task: cljs-build
-# Builds declared modules; an empty source set is a valid no-op.
+# Builds declared modules as the ClojureScript check; empty sources are a no-op.
 cljs-build : @{PREP_ALL}, @{CLJS_OUTPUTS}
+
+# -----------------------------------------------------------------------------
+#
+# ARTIFACTS
+#
+# -----------------------------------------------------------------------------
 
 # Artifact: compiled ClojureScript module
 # Explicit paths/extension override squint.edn's output mapping. Raw JSX, which
-# Squint emits as .jsx, is not supported by this .mjs artifact rule.
+# Squint emits as .jsx, is not supported by this fixed-extension artifact rule.
 # Track all sources conservatively for local macro/namespace dependencies.
-@{CLJS_BUILD_PATH}/{path:**}.@{CLJS_FILE_EXTENSION} : @(str CLJS_SOURCE_PATH "/" path ".cljs") @(std-bun-config-state) @(std-bun-version-state), @(cljs-sources) @(filter exists? [CLJS_CONFIG]) @(std-bun-project-configs) @{SDK_SCRIPT_INPUTS} @(std-command-configs) | @(std-bun-prep)
+@{CLJS_BUILD_PATH}/{path:**}.@{CLJS_FILE_EXTENSION} : @(str CLJS_SOURCE_PATH "/" path ".cljs") @(std-bun-config-state) @(std-bun-version-state), @(cljs-sources) @(filter exists? [CLJS_CONFIG_INPUT]) @(std-bun-project-configs) @(std-sdk-file "src/km/sdk/std/output.kash") @(std-command-configs) | @(std-bun-prep)
 	(std-prepare-output! (first outputs))
 	$...CMD $JS_BIN x --package $CLJS_PACKAGE squint compile --paths $CLJS_SOURCE_PATH --extension (str "." CLJS_FILE_EXTENSION) --source-map false --output-dir $CLJS_BUILD_PATH (first inputs)
 

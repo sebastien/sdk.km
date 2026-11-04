@@ -46,22 +46,7 @@ TF_SHELL ?= ["bash" "--noprofile"]
 # Symbol: TF_LOG_OPERATIONS
 # Append a private operation log. Typed boolean.
 TF_LOG_OPERATIONS ?= :false
-TF_SCRIPT_INPUTS = [(std-sdk-file "src/km/sdk/tf/tf-run.sh") (std-sdk-file "src/km/sdk/tf/tf-log.py")]
-
-(tf-operation-log ws) = (if (or (= TF_LOG_OPERATIONS :true) (eq TF_LOG_OPERATIONS "1") (eq TF_LOG_OPERATIONS "true"))
-  (abspath (joinpath (joinpath TF_RUN_PATH ws) ".sdk-operations.log")) "")
-
-(tf-var-flags) = (map ([path] (str "-var-file=" (abspath path))) TF_VAR_FILES)
-(tf-backend-flags) = (concat
-  (map ([path] (str "-backend-config=" (abspath path))) TF_BACKEND_FILES)
-  (map ([config] (str "-backend-config=" config)) TF_BACKEND_CONFIG))
-(tf-noninteractive?) = (or (= NO_INTERACTIVE :true) (eq NO_INTERACTIVE "1"))
-(tf-input-flags) = (if (tf-noninteractive?) ["-input=false"] [])
-
-# Symbol: TF_DYNAMODB_NAME
-# Compatibility value only: not used to configure/create a backend or lock table.
-# Set backend options explicitly with TF_BACKEND_FILES/TF_BACKEND_CONFIG.
-TF_DYNAMODB_NAME ?= "sdk-terraform-locking"
+TF_SCRIPT_INPUTS = [(std-sdk-file "src/km/sdk/tf/run.kash") (std-sdk-file "src/km/sdk/tf/tf-capture.sh") (std-sdk-file "src/km/sdk/tf/tf-shell.sh") (std-sdk-file "src/km/sdk/tf/tf-log.py")]
 
 HELP +=
   [
@@ -77,7 +62,7 @@ HELP += [[name: "tf-lint" kind: "task" summary: "terraform fmt -check"]]
 HELP += [[name: "tf-refresh" kind: "task" summary: "Refresh state"]]
 HELP += [[name: "tf-list" kind: "task" summary: "List state"]]
 HELP += [[name: "tf-output" kind: "task" summary: "Print outputs"]]
-HELP += [[name: "tf-workspace" kind: "task" summary: "Initialize and select/create a copied workspace"]]
+HELP += [[name: "tf-clean" kind: "task" summary: "Remove only manifest-owned source copies, preserving state/providers"]]
 HELP += [[name: "tf-reinit" kind: "task" summary: "Explicitly reconfigure the backend without migrating state"]]
 HELP += [[name: "tf-destroy-plan" kind: "task" summary: "Plan destruction without applying it"]]
 HELP += [[name: "tf-import" kind: "task" summary: "Import one explicit address/id into the selected workspace"]]
@@ -107,6 +92,16 @@ HELP +=
       (match? "{name:~[A-Za-z0-9][A-Za-z0-9_.-]*}" name)
         name
       (fail! "Terraform workspace must be a simple name, not a path")))
+
+(tf-operation-log ws) = (if (or (= TF_LOG_OPERATIONS :true) (eq TF_LOG_OPERATIONS "1") (eq TF_LOG_OPERATIONS "true"))
+  (abspath (joinpath (joinpath TF_RUN_PATH ws) ".sdk-operations.log")) "")
+
+(tf-var-flags) = (map ([path] (str "-var-file=" (abspath path))) TF_VAR_FILES)
+(tf-backend-flags) = (concat
+  (map ([path] (str "-backend-config=" (abspath path))) TF_BACKEND_FILES)
+  (map ([config] (str "-backend-config=" config)) TF_BACKEND_CONFIG))
+(tf-noninteractive?) = (or (= NO_INTERACTIVE :true) (eq NO_INTERACTIVE "1"))
+(tf-input-flags) = (if (tf-noninteractive?) ["-input=false"] [])
 
 (tf-operand value label) = (if (or (blank? value) (starts? "-" value))
   (fail! (str label " must be nonempty and must not start with a flag")) value)
@@ -147,54 +142,11 @@ HELP +=
         (str root "/" path))
     (fail! "Invalid Terraform source manifest path"))
 
-# Function: tf-sync!
-# Run on every operation, not only init. Only manifest-owned files are removed;
-# pre-existing copies from before manifest tracking are deliberately left alone.
-# ponytail: failed copies may remain untracked; a successful retry adopts them.
-tf-sync! =
-  (kash
-    """
-ws = (tf-ws args.0)
-root = (joinpath TF_RUN_PATH ws)
-manifest = (str root "/.sdk-sources.json")
-sources = (filter tf-source-path? (map ([path] (relpath TF_SOURCE_PATH path)) (files (str TF_SOURCE_PATH "/**"))))
-previous = (if (exists? manifest) (parse-json (text (read manifest))) [])
-if test -d $TF_SOURCE_PATH
-    (tf-sync-path root "source-check")
-else
-    (fail! (str "Terraform source path is missing or not a directory: " TF_SOURCE_PATH))
-if (not (eq [] (filter tf-source-path? (map ([path] (relpath TF_SOURCE_PATH path)) (wildcard :+symlinks (str TF_SOURCE_PATH "/**"))))))
-    (fail! "Terraform source symlinks are not supported; use regular files")
-if (has? manifest (wildcard :+symlinks (str root "/*")))
-    (fail! "Terraform source manifest must not be a symlink")
-if (not (list? previous))
-    (fail! "Invalid Terraform source manifest")
-(map ([path] (tf-sync-path root path)) (unique (concat previous sources)))
-mkdir -p $root
-(map ([path] (run! "rm" "-f" "--" (tf-sync-path root path))) (filter-out ([path] (has? path sources)) previous))
-(map ([path] (nop (run! "test" "!" "-d" (tf-sync-path root path)) (run! "mkdir" "-p" "--" (dirname (tf-sync-path root path))) (run! "cp" "-a" "--" (joinpath TF_SOURCE_PATH path) (tf-sync-path root path)))) sources)
-printf %s (json sources) > $manifest
-""")
-
 # Keep command prefixes/environment typed. Clear TF_WORKSPACE *after* wrappers so
 # inherited or mise-provided values cannot override the explicitly selected state.
-tf-run! = (kash
-  """
-ws = (tf-ws args.0)
-operation = args.1
-(tf-sync! ws)
-root = (abspath (joinpath TF_RUN_PATH ws))
-:env $TF_ENV bash (std-sdk-file "src/km/sdk/tf/tf-run.sh") $ws $root run (tf-operation-log ws) (count operation) $operation $CMD env -u TF_WORKSPACE $TF_BIN $TF_GLOBAL_FLAGS (str "-chdir=" root)
-""")
+(tf-prefix root) = (concat CMD ["env" "-u" "TF_WORKSPACE" TF_BIN] TF_GLOBAL_FLAGS [(str "-chdir=" root)])
 
-tf-initialize! = (kash
-  """
-ws = (tf-ws args.0)
-(tf-sync! ws)
-root = (abspath (joinpath TF_RUN_PATH ws))
-operation = (concat ["init"] args.1 (tf-input-flags) (tf-backend-flags) TF_FLAGS)
-:env $TF_ENV bash (std-sdk-file "src/km/sdk/tf/tf-run.sh") $ws $root init (tf-operation-log ws) (count operation) $operation $CMD env -u TF_WORKSPACE $TF_BIN $TF_GLOBAL_FLAGS (str "-chdir=" root)
-""")
+(include ./tf/run.kash)
 
 # -----------------------------------------------------------------------------
 #
@@ -206,9 +158,6 @@ operation = (concat ["init"] args.1 (tf-input-flags) (tf-backend-flags) TF_FLAGS
 # Synchronizes src/tf into run/terraform/WORKSPACE and runs init.
 # Make retried init from inside plan. This port does not. Re-run tf-init.
 tf-init {workspace=auto} : @(std-tool-prep), @{SOURCES_TF} @{TF_BACKEND_FILES} @{TF_SCRIPT_INPUTS}
-	(tf-initialize! workspace [])
-
-tf-workspace {workspace=auto} : @(std-tool-prep), @{SOURCES_TF} @{TF_BACKEND_FILES} @{TF_SCRIPT_INPUTS}
 	(tf-initialize! workspace [])
 
 tf-reinit {workspace=auto} : @(std-tool-prep), @{SOURCES_TF} @{TF_BACKEND_FILES} @{TF_SCRIPT_INPUTS}
@@ -283,7 +232,8 @@ tf-export {workspace=auto} {kind=outputs} : @(std-tool-prep), @{SOURCES_TF} @{TF
 	(tf-sync! ws)
 	root = (abspath (joinpath TF_RUN_PATH ws))
 	command = (concat operation TF_FLAGS)
-	:env $TF_ENV python3 (std-sdk-file "src/km/sdk/tf/tf-export.py") $root $kind bash (std-sdk-file "src/km/sdk/tf/tf-run.sh") $ws $root run "" (count command) $command $CMD env -u TF_WORKSPACE $TF_BIN $TF_GLOBAL_FLAGS (str "-chdir=" root)
+	(tf-invoke! "select" ws root "" (tf-prefix root) [])
+	:env $TF_ENV python3 (std-sdk-file "src/km/sdk/tf/tf-export.py") $root $kind $...CMD env -u TF_WORKSPACE $TF_BIN $TF_GLOBAL_FLAGS (str "-chdir=" root) $...command
 
 # Task: tf-shell
 # Opens a shell in the workspace directory.
@@ -294,8 +244,8 @@ tf-shell {workspace=auto} : @(std-tool-prep), @{SOURCES_TF} @{TF_SCRIPT_INPUTS}
 	command = (sdk-list TF_SHELL)
 	if (= command [])
 		(fail! "TF_SHELL requires a nonempty argv list")
-	:env $TF_ENV bash (std-sdk-file "src/km/sdk/tf/tf-run.sh") $ws $root select (tf-operation-log ws) 0 $CMD env -u TF_WORKSPACE $TF_BIN $TF_GLOBAL_FLAGS (str "-chdir=" root)
-	:env $TF_ENV $...CMD env (str "TF_WORKSPACE=" ws) bash (std-sdk-file "src/km/sdk/tf/tf-run.sh") $ws $root shell "" (count command) $command
+	(tf-invoke! "select" ws root (tf-operation-log ws) (tf-prefix root) [])
+	:env $TF_ENV $...CMD env (str "TF_WORKSPACE=" ws) bash (std-sdk-file "src/km/sdk/tf/tf-shell.sh") $root $...command
 
 # Task: tf-clean
 # Removes only manifest-owned copied sources, never state/providers or the tree.
@@ -305,7 +255,11 @@ tf-clean {workspace=auto} :
 	owned = (str root "/.sdk-sources.json")
 	if test -L $owned
 		(fail! "Terraform source manifest must not be a symlink")
-	if test -f $owned
+	if test -e $owned
+		if test ! -f $owned
+			(fail! "Terraform source manifest must be a regular file")
+		if (not (eq (line $(stat -c %h -- $owned)) "1"))
+			(fail! "Terraform source manifest must not have multiple links")
 		previous = (parse-json (text (read owned)))
 		if (not (list? previous))
 			(fail! "Invalid Terraform source manifest")

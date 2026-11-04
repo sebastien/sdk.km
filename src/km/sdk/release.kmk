@@ -51,28 +51,9 @@ HELP +=
 
 # -----------------------------------------------------------------------------
 #
-# RULES
+# FUNCTIONS
 #
 # -----------------------------------------------------------------------------
-
-# Function: release-files-safe!
-# Validate both destinations before reading or synchronizing release metadata.
-(release-files-safe!) = (nop
-  (std-prepare-output! ./VERSION)
-  (std-prepare-output! ./package.json))
-
-# Function: release-sync-package
-# Writes version into package.json when that file exists. JSON is stable, not tab-indented.
-(release-sync-package version) =
-  (if
-    (exists? ./package.json)
-      (write!
-        ./package.json
-        (str
-          (json
-            (set "version" version (parse-json (text (read ./package.json)))))
-          "\n"))
-    :nil)
 
 # Function: release-version
 # Only a committed, synchronized MAJOR.MINOR.PATCH is a release version.
@@ -97,10 +78,10 @@ HELP +=
 # Preserve the distribution-relative tree instead of flattening file basenames.
 (release-rsync-path path) = (str (abspath PATH_DIST) "/./" (relpath PATH_DIST path))
 
-# Function: release-validate
+# Function: release-validate!
 # Run both before gates and immediately before irreversible operations.
-(release-validate) =
-  (nop (release-files-safe!) (let
+(release-validate!) =
+  (nop (run! "python3" (std-sdk-file "src/km/sdk/release/metadata.py") "check") (let
     [version (release-version)]
     (if
       (or (not (string? RELEASE_REVISION)) (not (match? "{revision:~[0-9a-f]+}" RELEASE_REVISION)))
@@ -149,29 +130,34 @@ HELP +=
     (nop $(bash -c "command -v rsync"))
     version))
 
+# -----------------------------------------------------------------------------
+#
+# RULES
+#
+# -----------------------------------------------------------------------------
+
 # Task: release-preflight
-# Preflight has no commit/tag/push/deploy side effects and runs before gates.
-release-preflight : @{SDK_SCRIPT_INPUTS}
-	(release-validate)
+# Read-only metadata, Git, configuration and tool checks before the gates.
+release-preflight : @(std-sdk-file "src/km/sdk/release/metadata.py")
+	(release-validate!)
 
 # Task: update-version
 # Writes PROJECT_VERSION into ./VERSION and, when present, package.json.
-# Make rewrote a Makefile assignment. This port's version source is VERSION.
+# VERSION is the version source; project tasks synchronize any additional files.
 update-version : release-sync-version
 
-release-write-version : @{SDK_SCRIPT_INPUTS}
-	(release-files-safe!)
+release-write-version : @(std-sdk-file "src/km/sdk/release/metadata.py")
+	python3 (std-sdk-file "src/km/sdk/release/metadata.py") check
 	version = (release-version)
-	printf "%s\n" $version > ./VERSION
-	(release-sync-package version)
+	python3 (std-sdk-file "src/km/sdk/release/metadata.py") sync $version
 
 release-sync-version : release-write-version, @{RELEASE_VERSION_TASKS}
 
 # Task: release
 # Tags exactly the revision validated by ordered check/test/dist gates.
 # No nested Kame invocation: configuration and environment stay in this graph.
-release : release-preflight, check, test, dist, @(std-sdk-file "src/km/sdk/std/require-dist-files.sh")
-	version = (release-validate)
+release : release-preflight, check, test, dist, @(std-sdk-file "src/km/sdk/std/process.kash")
+	version = (release-validate!)
 	(std-require-dist-files! RELEASE_DEPLOY_FILES)
 	tag = (str "v" version)
 	git tag -- $tag $RELEASE_REVISION
@@ -181,8 +167,8 @@ release : release-preflight, check, test, dist, @(std-sdk-file "src/km/sdk/std/r
 
 # Task: release-deploy
 # Direct deployment uses the same gates, without creating or pushing a tag.
-release-deploy : release-preflight, check, test, dist, @(std-sdk-file "src/km/sdk/std/require-dist-files.sh")
-	(release-validate)
+release-deploy : release-preflight, check, test, dist, @(std-sdk-file "src/km/sdk/std/process.kash")
+	(release-validate!)
 	(std-require-dist-files! RELEASE_DEPLOY_FILES)
 	files = (map release-rsync-path RELEASE_DEPLOY_FILES)
 	rsync -a --relative --mkpath --protect-args -- $files $RELEASE_DEPLOY_URI

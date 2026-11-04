@@ -1,0 +1,89 @@
+# Shared process helpers. Included by rules; Bash entry points run this file.
+(include ./output.kash)
+
+# Refuse a symlinked ancestor between root and path, excluding root itself.
+def std-refuse-link! root path label
+	let parent = (line $(dirname -- $path))
+	let ancestors = (reduce ([paths part] (concat [(str (first paths) "/" part)] paths)) [root] (if (eq? parent root) [] (split "/" (slice (count (str root "/")) parent))))
+	for item in (slice 0 -1 ancestors)
+		if test -L $item
+			printf "%s: %s\n" $label $item >&err
+			exit 1
+def std-tool-version! output command
+	if (= command [])
+		exit 1
+	(std-prepare-output! output)
+	let temporary = (line $(mktemp -- (str output ".XXXXXX")))
+	defer rm -f -- $temporary
+	$...command > $temporary
+	if test ! -s $temporary
+		printf "Version command produced no output\n" >&err
+		exit 1
+	if test -f $output && cmp -s -- $temporary $output
+		exit 0
+	mv -fT -- $temporary $output
+def std-archive! root output format level files
+	if (= files [])
+		printf "SDK refuses an empty archive\n" >&err
+		exit 1
+	let compressor = (if (and (eq? format "gz") (match? {~[1-9]} level)) ["gzip" "-n" (str "-" level)] (and (eq? format "bz2") (match? {~[1-9]} level)) ["bzip2" (str "-" level)] (and (eq? format "xz") (match? {~[0-9]} level)) ["xz" "--threads=1" (str "-" level)] [])
+	if (= compressor [])
+		printf "Unsupported archive format or compression level\n" >&err
+		exit 1
+	(std-prepare-output! output)
+	let temporary = (line $(mktemp -- (str output ".XXXXXX")))
+	defer rm -f -- $temporary
+	python3 -c "import sys; z=chr(0).encode(); sys.stdout.buffer.write(z.join(a.encode() for a in sys.argv[1:])+z)" $files | sort -z | env -u GZIP -u BZIP -u BZIP2 -u XZ_DEFAULTS -u XZ_OPT LC_ALL=C tar -C $root --null --verbatim-files-from --no-recursion --format=gnu "--mtime=\@0" --owner=0 --group=0 --numeric-owner -cf - -T - | env -u GZIP -u BZIP -u BZIP2 -u XZ_DEFAULTS -u XZ_OPT LC_ALL=C $...compressor > $temporary
+	mv -fT -- $temporary $output
+def std-link-config! source destination
+	let resolved = (line $(realpath -e -- $source))
+	let root = (line $(pwd -P))
+	let target = (line $(realpath -ms -- $destination))
+	if (not (starts? (str root "/") target))
+		printf "SDK config destination must be inside the project\n" >&err
+		exit 1
+	(std-refuse-link! root target "SDK refuses a symlinked config parent")
+	if test -L $target
+		if (not (eq? (line $(realpath -m -- $target)) resolved))
+			printf "SDK preserves a conflicting config link: %s\n" $target >&err
+			exit 1
+	elif test -e $target
+		printf "SDK preserves consumer-owned config: %s\n" $target >&err
+	else
+		mkdir -p -- (line $(dirname -- $target))
+		ln -sT -- $resolved $target
+def std-dist-info! paths
+	for path in paths
+		if test -L $path
+			printf "symlink %s\n" $path
+		elif test -f $path
+			stat -c "%s %n" -- $path
+		elif test -e $path
+			printf "not-file %s\n" $path
+		else
+			printf "missing %s\n" $path
+def std-check-dist-members! root paths
+	def fail subject
+		printf "Distribution member must be a regular file beneath %s without symlinks: %s\n" $root $subject >&err
+		exit 1
+	if (not (starts? "./" root))
+		(fail root)
+	let root-parts = (split "/" (slice 2 root))
+	if (or (has? "" root-parts) (has? "." root-parts) (has? ".." root-parts))
+		(fail root)
+	let root-chain = (reduce ([found part] (concat [(str (first found) "/" part)] found)) ["."] root-parts)
+	for item in root-chain
+		if test -L $item
+			(fail item)
+	for path in paths
+		if (or (eq? path "") (starts? "/" path))
+			(fail path)
+		let parts = (split "/" path)
+		if (or (has? "" parts) (has? "." parts) (has? ".." parts))
+			(fail path)
+		let chain = (reduce ([found part] (concat [(str (first found) "/" part)] found)) [root] parts)
+		for item in chain
+			if test -L $item
+				(fail path)
+		if test ! -f (str root "/" path)
+			(fail path)

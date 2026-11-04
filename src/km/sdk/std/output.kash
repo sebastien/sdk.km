@@ -1,0 +1,21 @@
+# Prepare one project-local output. Bash entry points run this file directly.
+def std-prepare-output! output
+	if (includes? "/../" (str "/" output "/"))
+		printf "SDK output must not contain parent traversal\n" >&err
+		exit 1
+	let root = (line $(pwd -P))
+	let target = (line $(realpath -ms -- $output))
+	if (not (starts? (str root "/") target))
+		printf "SDK output must be inside the project\n" >&err
+		exit 1
+	let parent = (line $(dirname -- $target))
+	# Materialize ancestry without recursive calls or mutable loop bindings.
+	let ancestors = (reduce ([paths part] (concat [(str (first paths) "/" part)] paths)) [root] (if (eq? parent root) [] (split "/" (slice (count (str root "/")) parent))))
+	for path in (slice 0 -1 ancestors)
+		if test -L $path
+			printf "SDK refuses a symlinked output parent: %s\n" $path >&err
+			exit 1
+	if test -L $target || test -d $target
+		printf "SDK output conflicts with a link or directory: %s\n" $target >&err
+		exit 1
+	mkdir -p -- $parent

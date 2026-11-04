@@ -1,5 +1,53 @@
 # Port validation
 
+## Kash 0.4.0 (2026-11-08)
+
+`bash automation/acceptance.sh` passed on native C Kame 0.4.0
+(`18987c06f7f0`; development; release; C). Recipes call Kash for output guards,
+archives, tool versions, distribution checks, config links, bundle publication,
+whitelist install, and Terraform sequencing. Bash remains for env grants,
+`export %q`, terminal `exec`, and the mise/AWS installer protocols. This is not
+a Node/WASM or live-vendor result.
+
+## Structure cleanup (2026-11-07)
+
+Static checks pass for all 19 SDK `.kmk` files, 18 SDK shell helpers, the existing
+acceptance harness and five Python helpers. `bin/*` is unchanged. Focused
+disposable checks pass for:
+
+- OpenCode executable overrides, disabled dependency manifests and multiline
+  source-only `help-vars` diagnostics.
+- Kame literal-over-template precedence and duplicate-literal `TGT_AMBIG` errors.
+- Terraform unowned/hard-linked destination refusal, failed-copy preservation,
+  regular singly-linked manifest checks and source-only cleanup.
+- Pages validation of a separate publication subtree, and prior-output
+  preservation/temporary-file cleanup after failed XML/CSS transforms.
+- Release metadata staging, malformed JSON, symlinks, hard links, nonregular
+  destinations, permission preservation and optional package absence.
+
+These checks use the installed native C Kame 0.3.5 development build reporting
+`500cda95f326`; its uncommitted upstream fixes are described in
+`KAME_SURPRISES.md`, so this is not evidence for an unmodified released revision.
+The adapted full disposable acceptance suite **passed** on this build on
+2026-11-07. The harness uses the new canonical settings/task names and verifies
+literal bundle-sidecar precedence without the removed SDK collision registry.
+An earlier run exposed an incorrect inspection-option order in the updated
+harness; that invocation was corrected before the passing full run. Timeout and
+server-restart interruptions are not counted as passing runs.
+No live vendor operations, servers, credentials or commits are involved.
+
+## Earlier migration baseline
+
+The subsequent imported-library/rule-local refactor is **not validated** on native
+C 0.3.5 (`27f8c5089970`). A retry of the unchanged acceptance suite still fails its
+first no-op compiler-count assertion. Both `$()` and `capture!` now pass focused
+reuse probes, but nonempty Kash `for` loops prevent reuse directly and inside
+shared callables. The imported output guard reuses for a project-root output
+(empty ancestry), but nested outputs exercise the failing ancestry loop.
+The global-callable-value reuse defect also remains; expression-function wrappers
+avoid that separate issue. See `KAME_SURPRISES.md`. The passing first-batch result
+below predates this refactor.
+
 ## Reproduce
 
 ```sh
@@ -7,7 +55,19 @@ kame --version
 bash automation/acceptance.sh
 ```
 
-The full disposable suite passed on Linux with native C Kame **0.3.4
+The full disposable suite passed on Linux with native C Kame **0.3.5
+(`d7623a7ed098`; development; release; C)** on 2026-11-06, both on
+unmodified HEAD and after the first Kash helper migration batch. The Bash
+acceptance harness was unchanged. Focused disposable comparisons additionally
+checked output guards (including nested/dangling symlinks, Unicode, spaces,
+newlines, traversal and 90-directory ancestry), download success/failure with
+prior-output preservation, Tidy success/warning/fatal/empty/signal outcomes,
+and git-deps unsupported/failed probes and failed checkout. Status, stdout and
+filesystem effects matched the Bash helpers; guard diagnostics also matched.
+Unhandled external failures can additionally emit Kame runtime diagnostics.
+This does not establish other backends or live vendor interoperability.
+
+The full disposable suite previously passed with native C Kame **0.3.4
 (`a86ae89fa6ed`; development; release; C)** on 2026-11-01, and previously with
 0.3.3 (`96c318a358ad`) on 2026-10-27. Earlier full runs
 passed with native C 0.3.2 (`8b2c2fba4410` and `e947f018b8a5`); earlier evidence
@@ -18,8 +78,8 @@ working directory; see `KAME_SURPRISES.md`. 0.3.4 also rejects a repeated
 `NAME = ...` definition in one project file, so the legacy-selection fixture keeps
 one declaration and covers override precedence through the CLI. No example checks
 are skipped.
-The pure supported-module catalogue is restored, and the complete suite now
-passes directly from this checkout. Filesystem discovery must not select modules
+At that validated revision the pure supported-module catalogue was restored and
+the complete suite passed directly from the checkout. Filesystem discovery must not select modules
 inside include conditions; see `KAME_SURPRISES.md` for the earlier failed approach.
 The script creates disposable consumers beneath `/tmp/opencode`, keeps failing
 fixtures for diagnosis, and removes successful fixtures. It does not install

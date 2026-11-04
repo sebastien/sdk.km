@@ -754,13 +754,13 @@ REQUIRE_PREP_MARKER=$PWD/shell-prepared kame --set 'SDK_MODULES=["sh"]' --set 'P
 grep -q '^shfmt <-d> <-i> <4> <./spec/imports.test.sh>$' "$FAKE_LOG"
 grep -q '^shellcheck <./spec/imports.test.sh>$' "$FAKE_LOG"
 : > "$FAKE_LOG"
-kame --set 'SDK_MODULES=["sh"]' --set 'SH_AUDIT_SOURCES=["./source/sh/launch.sh"]' sh-audit > "$work/sh-audit-override.log" 2>&1 || { cat "$work/sh-audit-override.log"; exit 1; }
+kame --set 'SDK_MODULES=["sh"]' --set 'SH_SOURCES=["./source/sh/launch.sh"]' sh-audit > "$work/sh-audit-override.log" 2>&1 || { cat "$work/sh-audit-override.log"; exit 1; }
 grep -q '^shellcheck <./source/sh/launch.sh>$' "$FAKE_LOG"
 : > "$FAKE_LOG"
-kame --set 'SDK_MODULES=["sh"]' --set 'SH_AUDIT_SOURCES=[]' sh-audit sh-fmt > "$work/sh-empty.log" 2>&1 || { cat "$work/sh-empty.log"; exit 1; }
+kame --set 'SDK_MODULES=["sh"]' --set 'SH_SOURCES=[]' sh-audit sh-fmt > "$work/sh-empty.log" 2>&1 || { cat "$work/sh-empty.log"; exit 1; }
 ! grep -Eq '^(shellcheck|shfmt)' "$FAKE_LOG"
 for tool in shellcheck shfmt; do
-  if FAIL_SHELL_TOOL=$tool kame --set 'SDK_MODULES=["sh"]' --set 'SH_AUDIT_SOURCES=["./source/sh/launch.sh"]' sh-audit sh-fmt > "$work/sh-failure-$tool.log" 2>&1; then exit 1; fi
+  if FAIL_SHELL_TOOL=$tool kame --set 'SDK_MODULES=["sh"]' --set 'SH_SOURCES=["./source/sh/launch.sh"]' sh-audit sh-fmt > "$work/sh-failure-$tool.log" 2>&1; then exit 1; fi
 done
 
 # Package preparation preserves requirement argv and blocks consumers on failure.
@@ -1211,7 +1211,7 @@ KM
   tar -tzf out/dist/archive/assets.tar.gz > "$work/js-sidecar-members"
   for file in "${group[@]}" out/dist/bin/assets-server.map; do grep -Fxq "${file#out/dist/}" "$work/js-sidecar-members"; done
   ! grep -Eq '^site/scripts/app\.(js|css|assets/)' "$work/js-sidecar-members"
-  kame CLOUDFLARE_BIN=wrangler CLOUDFLARE_PAGES_PATH=./out/dist/site cloudflare-deploy-pages > "$work/js-sidecar-pages.log" 2>&1 || { cat "$work/js-sidecar-pages.log"; exit 1; }
+  kame --set 'CLOUDFLARE_COMMAND=["wrangler"]' CLOUDFLARE_PAGES_PATH=./out/dist/site cloudflare-deploy-pages > "$work/js-sidecar-pages.log" 2>&1 || { cat "$work/js-sidecar-pages.log"; exit 1; }
   grep -q '^wrangler <pages> <deploy> <./out/dist/site>' "$FAKE_LOG"
   kame js-bundle-debug > "$work/js-sidecars-debug.log" 2>&1 || { cat "$work/js-sidecars-debug.log"; exit 1; }
   [[ -s out/dist/site/scripts/app.js && -s out/dist/site/scripts/app.css && -s out/dist/site/scripts/app.js.map && -s out/dist/site/scripts/app.assets/logo.svg ]]
@@ -1247,13 +1247,8 @@ KM
   if kame --set 'JS_BUNDLE_SIDECARS=["./outside.css"]' js-bundle > "$work/js-sidecars-outside.log" 2>&1; then exit 1; fi
   [[ ! -e outside.css ]]
   ! grep -q '^bun ' "$FAKE_LOG"
-  if kame --set 'JS_BUNDLE_SIDECARS=["./out/dist/site/lib/css/project.css"]' js-bundle > "$work/js-sidecars-collision.log" 2>&1; then exit 1; fi
-  grep -q 'JS output collides with module/web artifact' "$work/js-sidecars-collision.log"
-  mkdir -p deps/dependency/src/py/package
-  printf 'Python package data\n' > deps/dependency/src/py/package/logo.svg
-  if kame --set 'SDK_MODULES=["js" "www" "py"]' --set 'JS_BUNDLE_SIDECARS=["./out/dist/lib/py/package/logo.svg"]' js-bundle > "$work/js-sidecars-python-collision.log" 2>&1; then exit 1; fi
-  grep -q 'JS output collides with module/web artifact' "$work/js-sidecars-python-collision.log"
-  [[ ! -e out/dist/lib/py/package/logo.svg ]]
+  # A literal bundle sidecar may override WWW's broader CSS copy rule.
+  kame do plan --set 'JS_BUNDLE_OUTPUT="./out/dist/site/app.min.js"' --set 'JS_BUNDLE_SIDECARS=["./out/dist/site/lib/css/project.css"]' ./out/dist/site/lib/css/project.css > "$work/js-sidecars-specific.log" 2>&1 || { cat "$work/js-sidecars-specific.log"; exit 1; }
   kame --set 'WWW_BUNDLE_STYLES=["./out/dist/site/scripts/app.min.css" "./out/dist/site/lib/css/project.css"]' www-bundle > "$work/js-sidecars-project-style.log" 2>&1 || { cat "$work/js-sidecars-project-style.log"; exit 1; }
   grep -Fq 'href="lib/css/project.css"' out/dist/site/index.html
   if kame --set 'WWW_BUNDLE_STYLES=["./out/dist/site/undeclared.css"]' www-bundle > "$work/js-sidecars-style-selection.log" 2>&1; then exit 1; fi
@@ -1264,7 +1259,7 @@ DIST_ALL += [./out/dist/outside.css]
 	"body {}\n"
 KM
   : > "$FAKE_LOG"
-  if kame --set 'WWW_BUNDLE_STYLES=["./out/dist/outside.css"]' CLOUDFLARE_BIN=wrangler CLOUDFLARE_PAGES_PATH=./out/dist/site cloudflare-deploy-pages > "$work/js-sidecars-outside-style.log" 2>&1; then exit 1; fi
+  if kame --set 'WWW_BUNDLE_STYLES=["./out/dist/outside.css"]' --set 'CLOUDFLARE_COMMAND=["wrangler"]' CLOUDFLARE_PAGES_PATH=./out/dist/site cloudflare-deploy-pages > "$work/js-sidecars-outside-style.log" 2>&1; then exit 1; fi
   grep -q 'requires WWW_BUNDLE_STYLES inside' "$work/js-sidecars-outside-style.log"
   ! grep -q '^wrangler <pages> <deploy>' "$FAKE_LOG"
 )
@@ -1288,7 +1283,7 @@ JS_BUNDLE_SIDECARS = [./out/dist/site/debug.min.css]
 JS_BUNDLE_DEBUG_OUTPUT = ./out/dist/site/scripts/debug.js
 JS_BUNDLE_DEBUG_SIDECARS = [./out/dist/site/scripts/debug.css ./out/dist/site/scripts/debug.js.map]
 JS_BUNDLE_DEBUG_OPTS = ["--sourcemap=external"]
-CLOUDFLARE_BIN = "wrangler"
+CLOUDFLARE_COMMAND = ["wrangler"]
 CLOUDFLARE_PAGES_PATH = ./out/dist/site
 DIST_FORMATS = "gz"
 (include ./sdk/src/km/sdk.kmk)
@@ -1372,7 +1367,7 @@ PATH_BUILD = ./out/build
 PATH_RUN = ./out/run
 PATH_DIST = ./out/dist
 WWW_DIST_PATH = ./out/dist/custom-site
-CLOUDFLARE_BIN = "wrangler"
+CLOUDFLARE_COMMAND = ["wrangler"]
 (include ./sdk/src/km/sdk.kmk)
 KM
   printf '<html><head></head><body>configured root</body></html>\n' > source/html/index.html
@@ -1399,7 +1394,7 @@ SDK_MODULES = ["cloudflare"]
 SDK_CONFIGS = []
 PATH_DIST = ./out/dist
 DIST_ALL = [./out/dist/www/index.html]
-CLOUDFLARE_BIN = "wrangler"
+CLOUDFLARE_COMMAND = ["wrangler"]
 (include ./sdk/src/km/sdk.kmk)
 ./out/dist/www/index.html : ; [shell: kame]
 	"<html>standalone Pages</html>\n"
@@ -1521,7 +1516,7 @@ KM
   printf 'name = "base"\n' > 'vars/base values.tfvars'
   printf 'name = "override"\n' > vars/override.tfvars
   export TF_REQUIRE_INIT=1 TF_WORKSPACE=caller-wrong FAKE_MISE_TF_WORKSPACE=wrapper-wrong TF_EXPECT_SOURCE='# fresh'
-  for task in tf-init tf-workspace tf-reinit; do
+  for task in tf-init tf-reinit; do
     : > "$FAKE_LOG"
     kame "$task" workspace=staging > "$work/$task.log" 2>&1 || { cat "$work/$task.log"; exit 1; }
     grep -Fq "<-backend-config=$PWD/backend/base.hcl> <-backend-config=$PWD/backend/later layer.hcl> <-backend-config=path=state/final.tfstate>" "$FAKE_LOG"
@@ -2245,11 +2240,11 @@ KM
 
 # Deploy contract uses a fake Wrangler and refuses undeclared directory members.
 : > "$FAKE_LOG"
-kame --set 'SDK_MODULES=["js" "www" "cloudflare"]' CLOUDFLARE_BIN=wrangler cloudflare-deploy-pages > "$work/cloudflare.log" 2>&1 || { cat "$work/cloudflare.log"; exit 1; }
+kame --set 'SDK_MODULES=["js" "www" "cloudflare"]' --set 'CLOUDFLARE_COMMAND=["wrangler"]' cloudflare-deploy-pages > "$work/cloudflare.log" 2>&1 || { cat "$work/cloudflare.log"; exit 1; }
 grep -q '^wrangler <pages> <deploy> <./out/dist/www>' "$FAKE_LOG"
 printf 'stale\n' > out/dist/www/undeclared.txt
 : > "$FAKE_LOG"
-if kame --set 'SDK_MODULES=["js" "www" "cloudflare"]' CLOUDFLARE_BIN=wrangler cloudflare-deploy-pages > "$work/cloudflare-stale.log" 2>&1; then exit 1; fi
+if kame --set 'SDK_MODULES=["js" "www" "cloudflare"]' --set 'CLOUDFLARE_COMMAND=["wrangler"]' cloudflare-deploy-pages > "$work/cloudflare-stale.log" 2>&1; then exit 1; fi
 ! grep -q '^wrangler <pages>' "$FAKE_LOG"
 rm out/dist/www/undeclared.txt
 
@@ -2267,7 +2262,7 @@ grep -q 'PATH_SRC ?=' "$work/help-vars.log"
 kame --set 'SDK_MODULES=["py" "cljs"]' help-vars > "$work/help-vars-modules.log" 2>&1 || { cat "$work/help-vars-modules.log"; exit 1; }
 grep -q 'PY_VERSION ?=' "$work/help-vars-modules.log"
 grep -q 'PY_BANDIT_OPTS ?=' "$work/help-vars-modules.log"
-grep -q 'CLJS_CONFIG ?=' "$work/help-vars-modules.log"
+grep -q 'CLJS_CONFIG_INPUT ?=' "$work/help-vars-modules.log"
 ! grep -q 'PYTHON_VERSION ?=' "$work/help-vars-modules.log"
 
 # Diagnostics observe disk/source, not producers or secret-bearing definitions.
@@ -2519,9 +2514,9 @@ printf 'console.log("typescript bundle");\n' > source/ts/sample/index.ts
 printf 'console.log("server");\n' > source/ts/sample/server/index.ts
 kame --set 'SDK_MODULES=["js" "www"]' --set WWW_BUNDLE=:true dist > "$work/bundle.log" 2>&1 || { cat "$work/bundle.log"; exit 1; }
 grep -q 'src="sample.min.js"' out/dist/www/index.html
-kame --set 'SDK_MODULES=["js" "www" "cloudflare"]' --set WWW_BUNDLE=:true CLOUDFLARE_BIN=wrangler cloudflare-deploy-pages > "$work/cloudflare-bundle.log" 2>&1 || { cat "$work/cloudflare-bundle.log"; exit 1; }
+kame --set 'SDK_MODULES=["js" "www" "cloudflare"]' --set WWW_BUNDLE=:true --set 'CLOUDFLARE_COMMAND=["wrangler"]' cloudflare-deploy-pages > "$work/cloudflare-bundle.log" 2>&1 || { cat "$work/cloudflare-bundle.log"; exit 1; }
 : > "$FAKE_LOG"
-if kame --set 'SDK_MODULES=["js" "www" "cloudflare"]' --set WWW_BUNDLE=:true JS_BUNDLE_OUTPUT=./out/dist/outside-bundle.js CLOUDFLARE_BIN=wrangler cloudflare-deploy-pages > "$work/cloudflare-outside-bundle.log" 2>&1; then exit 1; fi
+if kame --set 'SDK_MODULES=["js" "www" "cloudflare"]' --set WWW_BUNDLE=:true JS_BUNDLE_OUTPUT=./out/dist/outside-bundle.js --set 'CLOUDFLARE_COMMAND=["wrangler"]' cloudflare-deploy-pages > "$work/cloudflare-outside-bundle.log" 2>&1; then exit 1; fi
 grep -q 'generated Pages index requires JS_BUNDLE_OUTPUT inside' "$work/cloudflare-outside-bundle.log"
 ! grep -q '^wrangler <pages>' "$FAKE_LOG"
 [[ -x out/dist/bin/sample-server ]]

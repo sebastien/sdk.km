@@ -131,7 +131,7 @@ Port of `sdk.mk` onto Kame. High-level phases and vendor CLIs are kept. Make met
   resolution; the standalone helper's explicit `--no-install` contract is separate.
 - Bundle/debug/server primaries and explicit `*_SIDECARS` form native grouped
   outputs (`JS_BUNDLE_FILES`, `JS_BUNDLE_DEBUG_FILES`, `JS_SERVER_FILES`). The
-  authored `js-bundle.sh` boundary invokes the original Bun CLI in private staging
+  authored `js-bundle!` callable invokes the original Bun CLI in private staging
   and requires exactly the declared regular files before publishing. Extra/missing
   files, links and compiler failures cannot replace a prior successful group.
   Missing siblings regenerate; configured asset inputs invalidate compilation.

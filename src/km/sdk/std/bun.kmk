@@ -1,0 +1,31 @@
+# Shared Bun configuration for JavaScript, ClojureScript, web assets and Wrangler.
+# This is an internal core library, not a selectable SDK module.
+
+# Symbol: JS_BIN
+# Bun executable. CMD supplies the project environment and optional mise prefix.
+JS_BIN ?= "bun"
+
+# Functions: shared Bun preparation and compiler inputs
+(std-bun-prep) = (concat (std-tool-prep)
+  (if (and (sdk-module? "js") (not (= (sdk-list USE_NODE) []))) ["js-prep"] []))
+
+(std-bun-project-configs) = (concat
+  (wildcard "./tsconfig*.json" "./jsconfig*.json")
+  (filter exists?
+    [./package.json ./bun.lock ./bun.lockb ./bunfig.toml ./.npmrc ./mise.toml ./.mise.toml]))
+
+# Refresh after prep; unchanged version text keeps compiler consumers reusable.
+(std-bun-version-state) = (if (or (sdk-module? "js") (sdk-module? "cljs") (sdk-module? "www"))
+  [(joinpath PATH_RUN ".sdk/bun-version.txt")] [])
+
+# A normal file edge defers config discovery without making every compiler task-stale.
+(std-bun-config-state) = (if (sdk-module? "js") [(joinpath PATH_RUN ".sdk/js-config.json")] [])
+
+# Internal task: refresh the version only after selected preparation.
+std-bun-version-check : @(std-bun-prep)
+
+# Artifact: selected Bun version
+@{PATH_RUN}/.sdk/bun-version.txt : std-bun-version-check @{STD_VERSION_INPUTS}
+	(std-tool-version! (first outputs) (concat CMD [JS_BIN "--version"]))
+
+# EOF

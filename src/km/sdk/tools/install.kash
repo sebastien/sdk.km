@@ -1,0 +1,62 @@
+# Install one whitelist package. Absence uses the startup-PATH resolver.
+# tools-download! stages privately so a failed download cannot replace a good binary.
+def tools-install! whitelist run manager name
+	if (not (match? {~[a-zA-Z0-9][a-zA-Z0-9_.+-]*} name))
+		printf "Invalid tool name\n" >&err
+		exit 1
+	let brew = (tool "brew" | ?)
+	let apt = (tool "apt-get" | ?)
+	let dnf = (tool "dnf" | ?)
+	let yum = (tool "yum" | ?)
+	let selected = (if (not (eq? manager "auto")) manager (not (nil? brew)) "brew" (not (nil? apt)) "deb" (or (not (nil? dnf)) (not (nil? yum))) "rpm" "")
+	if (eq? selected "")
+		printf "No supported package manager\n" >&err
+		exit 1
+	if (not (has? selected ["brew" "deb" "rpm"]))
+		printf "Unknown package manager: %s\n" $selected >&err
+		exit 1
+	let lines = (filter ([line] (starts? (str name "=") line)) (split "\n" (text (read whitelist))))
+	if (= lines [])
+		printf "No whitelist package for %s/%s\n" $name $selected >&err
+		exit 1
+	let specifications = (slice (count (str name "=")) (first lines))
+	let chosen = (filter ([entry] (starts? (str selected ":") entry)) (split "," specifications))
+	if (= chosen [])
+		printf "No whitelist package for %s/%s\n" $name $selected >&err
+		exit 1
+	let fields = (split ":" (first chosen))
+	let package = (if (gt (count fields) 1) (first (slice 1 fields)) "")
+	let alias = (if (gt (count fields) 2) (first (slice 2 fields)) "")
+	if (or (eq? package "") (starts? "-" package))
+		printf "No whitelist package for %s/%s\n" $name $selected >&err
+		exit 1
+	let binary = (if (eq? alias "") name alias)
+	if (not (match? {~[a-zA-Z0-9][a-zA-Z0-9_.+-]*} binary))
+		printf "Invalid whitelist alias\n" >&err
+		exit 1
+	if (nil? (tool binary | ?))
+		if (eq? selected "brew")
+			if (nil? brew)
+				brew install $package
+			else
+				$brew install $package
+		elif (eq? selected "deb")
+			sudo $apt update
+			sudo $apt install -y $package
+		elif (not (nil? dnf))
+			sudo $dnf install -y $package
+		else
+			sudo $yum install -y $package
+	let installed = (if (nil? (tool binary | ?)) (line $(bash -c "command -v \"\$1\"" lookup $binary)) (tool binary | ?))
+	if (eq? installed "")
+		printf "Installed tool is missing: %s\n" $binary >&err
+		exit 1
+	if (and (not (eq? alias "")) (not (eq? alias name)))
+		(std-link-config! installed (str run "/bin/" name))
+def tools-download! output url
+	(std-prepare-output! output)
+	let temporary = (line $(mktemp -- ${output}.XXXXXX))
+	defer rm -f -- $temporary
+	curl -fsSL -o $temporary -- $url
+	chmod +x $temporary
+	mv -fT -- $temporary $output

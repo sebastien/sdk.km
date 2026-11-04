@@ -1,0 +1,45 @@
+# Bundle publication. Included by js.kmk.
+# std-prepare-output! comes from std/output.kash, already loaded with std.
+
+def js-bundle! mode dist outputs command
+	let root = (line $(realpath -ms -- $dist))
+	if (not (has? mode ["browser" "server"]))
+		printf "SDK bundle: invalid mode\n" >&err
+		exit 1
+	if (or (= outputs []) (= command []))
+		printf "SDK bundle: expected outputs and command argv\n" >&err
+		exit 1
+	let primary = (first outputs)
+	let base = (line $(dirname -- (line $(realpath -ms -- $primary))))
+	let workspace = (line $(mktemp -d))
+	defer rm -rf -- $workspace
+	let stage = (str workspace "/files")
+	mkdir -- $stage
+	for output in outputs
+		if (includes? "/../" (str "/" output "/"))
+			printf "SDK bundle: parent traversal in output\n" >&err
+			exit 1
+		let absolute = (line $(realpath -ms -- $output))
+		if (not (starts? (str root "/") absolute))
+			printf "SDK bundle: outputs must be beneath PATH_DIST\n" >&err
+			exit 1
+		if (not (starts? (str base "/") absolute))
+			printf "SDK bundle: sidecars must be beneath the primary output directory\n" >&err
+			exit 1
+		(std-prepare-output! output)
+		python3 (std-sdk-file "src/km/sdk/js/bundle-check.py") append (str workspace "/names") (slice (count (str base "/")) absolute)
+	python3 (std-sdk-file "src/km/sdk/js/bundle-check.py") duplicates (str workspace "/names")
+	let primary-name = (line $(python3 (std-sdk-file "src/km/sdk/js/bundle-check.py") first (str workspace "/names")))
+	if (eq? mode "server")
+		$...command --outfile (str stage "/" primary-name)
+	else
+		let naming = (if (ends? ".js" primary-name) (str (slice 0 -3 primary-name) ".[ext]") primary-name)
+		$...command (str "--outdir=" stage) (str "--entry-naming=" naming)
+	python3 (std-sdk-file "src/km/sdk/js/bundle-check.py") compare $stage (str workspace "/names")
+	if (eq? mode "server")
+		chmod +x -- (str stage "/" primary-name)
+	for output in outputs
+		let absolute = (line $(realpath -ms -- $output))
+		let name = (slice (count (str base "/")) absolute)
+		(std-prepare-output! output)
+		mv -fT -- (str stage "/" name) $output

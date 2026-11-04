@@ -47,10 +47,6 @@ HELP += [[name: "opencode-install" kind: "task" summary: "Install the OpenCode C
 #
 # -----------------------------------------------------------------------------
 
-# Function: opencode-root
-# SDK OpenCode asset root.
-(opencode-root) = OPENCODE_ASSETS_PATH
-
 # Function: opencode-name
 # Selections are names, not paths that can escape the managed destinations.
 (opencode-name name) = (if (match? "{name:~[A-Za-z0-9][A-Za-z0-9_.-]*}" name) name (fail! "OpenCode selections must be simple names, not paths"))
@@ -63,9 +59,9 @@ HELP += [[name: "opencode-install" kind: "task" summary: "Install the OpenCode C
   [(str ".opencode/skills/" name) src (str ".agents/skills/" name) src])
 
 # Function: opencode-agent-links
-(opencode-agent-links name) = (let [name (opencode-name name)] [(str ".opencode/agents/" name ".md") (joinpath (opencode-root) "agents" (str name ".md"))])
+(opencode-agent-links name) = (let [name (opencode-name name)] [(str ".opencode/agents/" name ".md") (joinpath OPENCODE_ASSETS_PATH "agents" (str name ".md"))])
 
-(opencode-rule-links name) = (let [name (opencode-name name)] [(str ".opencode/rules/" name ".md") (joinpath (opencode-root) "rules" (str name ".md"))])
+(opencode-rule-links name) = (let [name (opencode-name name)] [(str ".opencode/rules/" name ".md") (joinpath OPENCODE_ASSETS_PATH "rules" (str name ".md"))])
 
 # -----------------------------------------------------------------------------
 #
@@ -75,7 +71,7 @@ HELP += [[name: "opencode-install" kind: "task" summary: "Install the OpenCode C
 
 # Task: opencode-prep
 # Links selected skills and agents into .opencode and .agents.
-opencode-prep : @{SDK_SCRIPT_INPUTS} @(if OPENCODE_REQUIRE_CLI ["opencode-check"] []) @(if (sdk-module? "github") ["github-prep"] []) @(if (and (sdk-module? "tools") (or (exists? ./.gitdeps) (exists? ./.jjdeps))) ["tools-gitdeps"] [])
+opencode-prep : @{STD_OUTPUT_INPUTS} @(std-sdk-file "src/km/sdk/opencode/reconcile-links.sh") @(if OPENCODE_REQUIRE_CLI ["opencode-check"] []) @(if (sdk-module? "github") ["github-prep"] []) @(if (and (sdk-module? "tools") (not (blank? GITDEPS_FILE))) ["tools-gitdeps"] [])
 	links = (concat (flatmap opencode-skill-links (sdk-list OPENCODE_SKILLS)) (flatmap opencode-agent-links (sdk-list OPENCODE_AGENTS)) (flatmap opencode-rule-links (sdk-list OPENCODE_RULES)))
 	bash (std-sdk-file "src/km/sdk/opencode/reconcile-links.sh") $OPENCODE_LINKS_FILE $links
 
@@ -87,18 +83,20 @@ opencode-check :
 # Task: opencode-list
 # Prints selection and what the SDK ships.
 opencode-list :
-	printf "skills=%s\nagents=%s\nrules=%s\nroot=%s\n" (join " " (sdk-list OPENCODE_SKILLS)) (join " " (sdk-list OPENCODE_AGENTS)) (join " " (sdk-list OPENCODE_RULES)) (opencode-root)
+	printf "skills=%s\nagents=%s\nrules=%s\nroot=%s\n" (join " " (sdk-list OPENCODE_SKILLS)) (join " " (sdk-list OPENCODE_AGENTS)) (join " " (sdk-list OPENCODE_RULES)) (str OPENCODE_ASSETS_PATH)
 	(map ([root] (out! (str (join "\n" (wildcard (str root "/*/SKILL.md"))) "\n"))) OPENCODE_SKILL_ROOTS)
-	(out! (str (join "\n" (wildcard (str (opencode-root) "/agents/*.md"))) "\n"))
-	(out! (str (join "\n" (wildcard (str (opencode-root) "/rules/*.md"))) "\n"))
+	(out! (str (join "\n" (wildcard (str OPENCODE_ASSETS_PATH "/agents/*.md"))) "\n"))
+	(out! (str (join "\n" (wildcard (str OPENCODE_ASSETS_PATH "/rules/*.md"))) "\n"))
 
 # Task: opencode-install
-# Runs the upstream installer only when the CLI is missing.
+# Installs only the default CLI. Explicit executable paths are user-managed.
 opencode-install :
-	if command -v opencode
-		command -v opencode
+	if command -v $OPENCODE_BIN
+		command -v $OPENCODE_BIN
 	else
+		if (not (eq OPENCODE_BIN "opencode"))
+			(fail! "OPENCODE_BIN is externally managed; install it outside the SDK")
 		curl -fsSL https://opencode.ai/install | bash
-		command -v opencode
+		command -v $OPENCODE_BIN
 
 # EOF

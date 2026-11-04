@@ -9,9 +9,12 @@ commands do not create commits.
 `VERSION` is the version source. Set `PROJECT_VERSION` for `kame update-version`,
 which synchronizes `VERSION`, `package.json`, then typed
 `RELEASE_VERSION_TASKS`. Project tasks replace `RELEASE_VERSION_EXTRA` shell text
-and may depend on their own version files. `VERSION` and `package.json` must not
-be symlinks; both destinations are checked before synchronization to avoid
-overwriting a shared external file.
+and may depend on their own version files. The metadata helper requires Python
+3.10+. Existing `VERSION` and `package.json` destinations must be singly linked
+regular files with no symlinked parents. Both destinations and package JSON are
+validated before all writes are staged; replacements are atomic per file and
+preserve existing permission bits, not a multi-file transaction or concurrent-editor
+guarantee. Preflight checks metadata without creating directories or rewriting files.
 Automatic commits and `RELEASE_COMMIT_FILES` are not used; review and commit
 release changes manually.
 

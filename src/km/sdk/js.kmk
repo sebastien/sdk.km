@@ -7,14 +7,6 @@
 #
 # -----------------------------------------------------------------------------
 
-# Symbol: JS_RUNTIME
-# Compatibility selector. Only bun is supported; commands below are overridable.
-JS_RUNTIME ?= "bun"
-
-# Symbol: JS_BIN
-# bun executable. The mise prefix is CMD.
-JS_BIN ?= (if (eq JS_RUNTIME "bun") "bun" (fail! "only JS_RUNTIME=bun is supported; JS_BIN/CMD override invocation, not runtime semantics"))
-
 # Symbol: JS_BUNDLE_EXTERNAL
 # Module names passed to bun as --external. Empty adds no flags.
 JS_BUNDLE_EXTERNAL ?= []
@@ -100,8 +92,10 @@ JS_MODULE_DIST = (concat
   (sub @{PATH_SRC}/ts/{path:**}.ts @{JS_DIST_PATH}/ts/{path}.js SOURCES_TS))
 
 # Symbol: JS_BUILD_CONFIGS
-# Existing package/tool/compiler settings read by the build commands.
-JS_BUILD_CONFIGS ?= (concat SDK_SCRIPT_INPUTS (std-command-configs) (std-bun-project-configs))
+# Bundle helper and its output preparation dependencies, plus command/project settings.
+JS_BUILD_CONFIGS ?= (concat
+  (map std-sdk-file ["src/km/sdk/js/bundle.kash" "src/km/sdk/js/bundle-check.py" "src/km/sdk/std/output.kash"])
+  (std-command-configs) (std-bun-project-configs))
 
 CHECK_ALL += ["js-check"]
 FMT_ALL += ["js-fmt"]
@@ -123,7 +117,7 @@ HELP +=
 HELP +=
   [[name: "js-typecheck" kind: "task" summary: "Typecheck TypeScript with tsc"]]
 HELP +=
-  [[name: "js-fmt" kind: "task" summary: "Format JS and TS with biome --fix"]]
+  [[name: "js-fmt" kind: "task" summary: "Format JS and TS with biome --write"]]
 HELP += [[name: "js-test" kind: "task" summary: "Run bun tests"]]
 HELP +=
   [
@@ -140,6 +134,8 @@ HELP +=
 HELP += [[name: "js-server" kind: "task" summary: "Compile the server entry"]]
 HELP +=
   [[name: "js-info" kind: "task" summary: "Show the JS and TS source set"]]
+HELP += [[name: "js-install" kind: "task" summary: "Install one Bun package with name=PACKAGE"]]
+HELP += [[name: "js-prep" kind: "task" summary: "Install the Bun packages selected by USE_NODE"]]
 
 # -----------------------------------------------------------------------------
 #
@@ -162,19 +158,9 @@ HELP +=
 (js-output-group primary sidecars) = (let [paths (concat [primary] (sdk-list sidecars))]
   (if (= (count paths) (count (unique paths))) paths (fail! "duplicate JS output group member")))
 
-# Literal group members must not silently override another module's pattern producer.
-(js-validate-group paths) = (let
-  [others (map abspath (concat JS_MODULE_OUTPUTS JS_MODULE_DIST
-    (if (sdk-module? "www") (concat WWW_ALL WWW_BUILD_HTML WWW_BUILD_XML WWW_BUILD_CSS WWW_RUNTIME) [])
-    (if (sdk-module? "py") PY_DIST [])
-    (if (sdk-module? "cljs") CLJS_OUTPUTS [])
-    (if (sdk-module? "appdeploy") APPDEPLOY_DIST [])))
-   conflicts (filter ([path] (has? (abspath path) others)) paths)]
-  (if (= conflicts []) [] (fail! (str "JS output collides with module/web artifact: " (join " " conflicts)))))
-
 # -----------------------------------------------------------------------------
 #
-# RULES
+# TASKS
 #
 # -----------------------------------------------------------------------------
 
@@ -189,7 +175,7 @@ js-check : @{PREP_ALL}, @{SOURCES_JS} @{SOURCES_TS}
 		$...CMD $JS_BIN x --package typescript tsc --noEmit
 
 # Task: js-typecheck
-# Typechecks. Make's comment called this a lint.
+# Typechecks TypeScript when tsconfig.json exists.
 js-typecheck : @{PREP_ALL}, @{SOURCES_TS}
 	if test -f ./tsconfig.json
 		$...CMD $JS_BIN x --package typescript tsc --noEmit
@@ -219,15 +205,17 @@ js-bundle-debug : @{PREP_ALL}, @{JS_BUNDLE_DEBUG_FILES}
 js-server : @{PREP_ALL}, @{JS_SERVER_FILES}
 
 # Task: js-info
-# Prints entries and source counts.
+# Prints the Bun executable, entries and source counts.
 js-info :
-	printf "runtime=%s\nentry=%s\nserver=%s\njs=%s\nts=%s\n" $JS_RUNTIME (join " " (js-entries JS_BUNDLE_ENTRY)) (join " " (js-entries JS_SERVER_ENTRY)) (count SOURCES_JS) (count SOURCES_TS)
+	printf "executable=%s\nentry=%s\nserver=%s\njs=%s\nts=%s\n" $JS_BIN (join " " (js-entries JS_BUNDLE_ENTRY)) (join " " (js-entries JS_SERVER_ENTRY)) (count SOURCES_JS) (count SOURCES_TS)
 
 # Task: js-install
-# Installs one npm package. Replaces the install-node-module-% stamp rule.
+# Installs one Bun package selected with name=PACKAGE.
 js-install {name} : @(std-tool-prep)
 	$...CMD $JS_BIN add $name
 
+# Task: js-prep
+# Installs USE_NODE packages; an empty selection is a no-op.
 js-prep : @(if (= (sdk-list USE_NODE) []) [] (std-tool-prep))
 	if (not (= (sdk-list USE_NODE) []))
 		$...CMD $JS_BIN add (sdk-list USE_NODE)
@@ -244,31 +232,33 @@ js-prep : @(if (= (sdk-list USE_NODE) []) [] (std-tool-prep))
 	(std-prepare-output! (first outputs))
 	(yield! (json (map ([path] [path: path digest: (digest "sha256" (read path))]) JS_BUILD_CONFIGS)))
 
+(include ./js/bundle.kash)
+
 # Artifact: minified bundle
 # Browser bundle. Fails with a clear message when no entry exists.
-@{JS_BUNDLE_FILES} : @(js-validate-group JS_BUNDLE_FILES) @(std-bun-config-state) @(std-bun-version-state), @{JS_BUNDLE_ENTRY} @{JS_BUNDLE_INPUTS} @{JS_BUILD_CONFIGS} @(std-sdk-file "src/km/sdk/js/js-bundle.sh")
+@{JS_BUNDLE_FILES} : @(std-bun-config-state) @(std-bun-version-state), @{JS_BUNDLE_ENTRY} @{JS_BUNDLE_INPUTS} @{JS_BUILD_CONFIGS}
 	if (gt (count JS_BUNDLE_ENTRY) 0)
 		flags = (js-external-flags JS_BUNDLE_EXTERNAL)
-		bash (std-sdk-file "src/km/sdk/js/js-bundle.sh") browser $PATH_DIST (count outputs) $outputs $CMD $JS_BIN build (js-entry JS_BUNDLE_ENTRY) --bundle --minify --target=browser --format=esm $flags $JS_BUNDLE_OPTS
+		(js-bundle! "browser" PATH_DIST outputs (concat CMD [JS_BIN "build" (js-entry JS_BUNDLE_ENTRY) "--bundle" "--minify" "--target=browser" "--format=esm"] flags JS_BUNDLE_OPTS))
 	else
 		echo (std-fmt-error (str "set JS_BUNDLE_ENTRY or provide " PATH_SRC "/ts/" PROJECT "/index.ts or " PATH_SRC "/js/" PROJECT "/index.js"))
 		false
 
 # Artifact: debug bundle
 # Same graph as the minified bundle, without --minify.
-@{JS_BUNDLE_DEBUG_FILES} : @(js-validate-group JS_BUNDLE_DEBUG_FILES) @(std-bun-config-state) @(std-bun-version-state), @{JS_BUNDLE_ENTRY} @{JS_BUNDLE_INPUTS} @{JS_BUILD_CONFIGS} @(std-sdk-file "src/km/sdk/js/js-bundle.sh")
+@{JS_BUNDLE_DEBUG_FILES} : @(std-bun-config-state) @(std-bun-version-state), @{JS_BUNDLE_ENTRY} @{JS_BUNDLE_INPUTS} @{JS_BUILD_CONFIGS}
 	if (gt (count JS_BUNDLE_ENTRY) 0)
 		flags = (js-external-flags JS_BUNDLE_EXTERNAL)
-		bash (std-sdk-file "src/km/sdk/js/js-bundle.sh") browser $PATH_DIST (count outputs) $outputs $CMD $JS_BIN build (js-entry JS_BUNDLE_ENTRY) --bundle --target=browser --format=esm $flags $JS_BUNDLE_DEBUG_OPTS
+		(js-bundle! "browser" PATH_DIST outputs (concat CMD [JS_BIN "build" (js-entry JS_BUNDLE_ENTRY) "--bundle" "--target=browser" "--format=esm"] flags JS_BUNDLE_DEBUG_OPTS))
 	else
 		echo (std-fmt-error (str "set JS_BUNDLE_ENTRY or provide " PATH_SRC "/ts/" PROJECT "/index.ts or " PATH_SRC "/js/" PROJECT "/index.js"))
 		false
 
 # Artifact: server executable
 # Standalone bun compile of the server entry.
-@{JS_SERVER_FILES} : @(js-validate-group JS_SERVER_FILES) @(std-bun-config-state) @(std-bun-version-state), @{JS_SERVER_ENTRY} @{JS_BUNDLE_INPUTS} @{JS_BUILD_CONFIGS} @(std-sdk-file "src/km/sdk/js/js-bundle.sh")
+@{JS_SERVER_FILES} : @(std-bun-config-state) @(std-bun-version-state), @{JS_SERVER_ENTRY} @{JS_BUNDLE_INPUTS} @{JS_BUILD_CONFIGS}
 	if (gt (count JS_SERVER_ENTRY) 0)
-		bash (std-sdk-file "src/km/sdk/js/js-bundle.sh") server $PATH_DIST (count outputs) $outputs $CMD $JS_BIN build --compile (js-entry JS_SERVER_ENTRY) $JS_SERVER_OPTS
+		(js-bundle! "server" PATH_DIST outputs (concat CMD [JS_BIN "build" "--compile" (js-entry JS_SERVER_ENTRY)] JS_SERVER_OPTS))
 	else
 		echo (std-fmt-error (str "set JS_SERVER_ENTRY or provide " PATH_SRC "/ts/" PROJECT "/server/index.ts or " PATH_SRC "/js/" PROJECT "/server/index.js"))
 		false
@@ -281,18 +271,20 @@ js-prep : @(if (= (sdk-list USE_NODE) []) [] (std-tool-prep))
 	$...CMD $JS_BIN build --external "*" (first inputs) > (first outputs)
 
 # Artifact: built JavaScript module
-# Copies one JavaScript module into build/lib/js.
-@{JS_BUILD_PATH}/js/{path:**}.js : @(str PATH_SRC "/js/" path ".js"), @(std-mode-inputs (str PATH_SRC "/js/" path ".js")) @{SDK_SCRIPT_INPUTS}
+# Copies one JavaScript module beneath JS_BUILD_PATH/js.
+@{JS_BUILD_PATH}/js/{path:**}.js : @(str PATH_SRC "/js/" path ".js"), @(std-mode-inputs (str PATH_SRC "/js/" path ".js")) @(std-sdk-file "src/km/sdk/std/output.kash")
 	(std-prepare-output! (first outputs))
 	cp -L --preserve=mode -- (first inputs) (first outputs)
 
 # Artifact: distributed TypeScript module
-# Minifies one TypeScript module into dist/lib/js.
+# Minifies one TypeScript module beneath JS_DIST_PATH/ts.
 @{JS_DIST_PATH}/ts/{path:**}.js : @(str PATH_SRC "/ts/" path ".ts") @(std-bun-config-state) @(std-bun-version-state), @{JS_BUILD_CONFIGS}
 	(std-prepare-output! (first outputs))
 	$...CMD $JS_BIN build --minify --external "*" (first inputs) > (first outputs)
 
-@{JS_DIST_PATH}/js/{path:**}.js : @(str PATH_SRC "/js/" path ".js"), @(std-mode-inputs (str PATH_SRC "/js/" path ".js")) @{SDK_SCRIPT_INPUTS}
+# Artifact: distributed JavaScript module
+# Copies one JavaScript module beneath JS_DIST_PATH/js.
+@{JS_DIST_PATH}/js/{path:**}.js : @(str PATH_SRC "/js/" path ".js"), @(std-mode-inputs (str PATH_SRC "/js/" path ".js")) @(std-sdk-file "src/km/sdk/std/output.kash")
 	(std-prepare-output! (first outputs))
 	cp -L --preserve=mode -- (first inputs) (first outputs)
 

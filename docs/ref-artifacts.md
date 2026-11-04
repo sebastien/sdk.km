@@ -27,15 +27,16 @@ preserving paths relative to `CLJS_SOURCE_PATH` (default `PATH_SRC/cljs`).
 It accepts typed path lists or space-separated text, and an empty list is a
 valid no-op. Paths must be explicit `.cljs` files beneath the configured source
 root. Use typed lists for filenames with spaces.
-`CLJS_EXTENSION` accepts both legacy `.mjs`/`.js` and bare `mjs`/`js` spellings;
+`CLJS_EXTENSION` accepts a leading dot (`.mjs`/`.js`) or bare `mjs`/`js` spellings;
 one normalized suffix controls declarations and the compiler's extension flag.
 Empty, path-like or nonstring extensions fail before invoking a compiler.
 `CLJS_PACKAGE` selects the Squint
 package specification (default `squint-cljs`); the command is
-`bun x --package PACKAGE squint compile ...`. `CLJS_CONFIG` declares the tracked
-configuration file (default `./squint.edn`); Squint itself reads the project-root
-file, so arbitrary config-file selection is not exposed. `cljs-check`
-checks by requesting those artifacts. Raw JSX output is unsupported.
+`bun x --package PACKAGE squint compile ...`. `CLJS_CONFIG_INPUT` declares a
+tracking-only dependency (default `./squint.edn`); Squint itself reads the
+project-root file, so arbitrary config-file selection is not exposed.
+`cljs-build` requests those artifacts for both build and check phases.
+Raw JSX output is unsupported.
 
 `APPDEPLOY_SCRIPTS` selects script basenames (typed list or legacy text). Missing
 scripts are skipped, unselected scripts are excluded, and source executable
@@ -48,8 +49,10 @@ complete companion-file lists. Derived `*_FILES` lists group each primary and
 its companions into one producer; a missing sibling regenerates the group.
 Minified/server groups join build and dist automatically. Debug groups remain
 explicit unless `WWW_BUNDLE_DEBUG` is enabled or the project adds them to a phase.
-Group files must be under `PATH_DIST`, companions below the primary's directory,
-and paths must not collide with other module/web artifacts.
+Group files must be unique and under `PATH_DIST`, with companions below the
+primary's directory. Kame selects between producers: literal outputs override
+templates, narrower templates override broader ones, and equal or incomparable
+matches are ambiguous. The SDK does not maintain a cross-module collision registry.
 
 Typed `JS_BUNDLE_OPTS`, `JS_BUNDLE_DEBUG_OPTS` and `JS_SERVER_OPTS` pass vendor
 flags unchanged; the SDK owns output-placement flags. `JS_BUNDLE_INPUTS` tracks
@@ -72,6 +75,9 @@ Web settings include `WWW_BUILD_HTML`, `WWW_BUILD_XML`, `WWW_DIST_HTML` and
 include authored HTML/CSS, JS/TS modules, JSON, data, static files and compiled
 CSS. XML pages use `www/xml/`; compiled CSS uses `www/lib/css/compiled/`.
 Conflicting authored destinations fail rather than silently dropping a category.
+These are source-mapping checks within one rule, not restrictions on more-specific
+Kame producers. HTML, XML and CSS transforms stage their output before replacement;
+a failed tool does not truncate the previous output.
 
 `kame --set WWW_BUNDLE=:true www-bundle` reserves `index.html` for the bundle
 page. Without this typed flag, authored HTML (including `index.html` and

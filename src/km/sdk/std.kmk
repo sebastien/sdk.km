@@ -84,14 +84,11 @@ PATH_TESTS ?= ./tests
 # Symbol: PATH_DIST_ARCHIVE
 # Archive directory. Must stay under PATH_DIST.
 PATH_DIST_ARCHIVE ?= (joinpath PATH_DIST "archive")
-# Bash helper argv are opaque to Kame; declare their source files explicitly.
-SDK_SCRIPT_INPUTS = (map ([path] (std-sdk-file path))
-  ["src/km/sdk/std/archive.sh" "src/km/sdk/std/dist-info.sh" "src/km/sdk/std/link-config.sh"
-    "src/km/sdk/std/list-vars.sh" "src/km/sdk/std/prepare-output.sh" "src/km/sdk/std/require-dist-files.sh"
-    "src/km/sdk/std/with-env.sh" "src/km/sdk/aws/aws-shell.sh" "src/km/sdk/github/github-install.sh"
-    "src/km/sdk/mise/install-mise.sh" "src/km/sdk/opencode/reconcile-links.sh"
-    "src/km/sdk/secrets/export-env.sh" "src/km/sdk/tools/download-tool.sh" "src/km/sdk/tools/gitdeps-prep.sh"
-    "src/km/sdk/tools/tool-install.sh" "src/km/sdk/www/serve.sh" "src/km/sdk/www/tidy.sh"])
+# Bash helpers delegate output preparation to this shared library/entry point.
+STD_OUTPUT_INPUTS = (map std-sdk-file
+  ["src/km/sdk/std/prepare-output.sh" "src/km/sdk/std/output.kash"])
+STD_VERSION_INPUTS = (concat STD_OUTPUT_INPUTS [(std-sdk-file "src/km/sdk/std/process.kash")])
+STD_ARCHIVE_INPUTS = (concat STD_OUTPUT_INPUTS [(std-sdk-file "src/km/sdk/std/process.kash")])
 
 # Optional pure suffix; never invoke Git/date while registering outputs.
 # Symbol: REVISION
@@ -100,27 +97,6 @@ REVISION ?= ""
 # Symbol: DIST_NAME
 # Archive basename.
 DIST_NAME ?= (str PROJECT (if (blank? REVISION) "" (str "-" REVISION)))
-
-# Validate lexical boundaries without filesystem effects during loading.
-(std-within? root path) = (starts? (str (abspath root) "/") (abspath path))
-(std-output-root? path) = (and
-  (string? path)
-  (starts? "./" path)
-  (not (eq path "./"))
-  (not (ends? "/" path))
-  (not (has? ".." (split "/" path)))
-  (not (has? "." (slice 1 (split "/" path))))
-  (not (includes? "//" path))
-  (not (or (eq (abspath path) (abspath PATH_SRC)) (std-within? PATH_SRC path)))
-  (not (or (eq (abspath path) (abspath PATH_DEPS)) (std-within? PATH_DEPS path)))
-  (not (or (eq (abspath path) (abspath PATH_TESTS)) (std-within? PATH_TESTS path)))
-  (not (or (eq (abspath path) (abspath ./.git)) (std-within? ./.git path)))
-  (not (or (eq (abspath path) (abspath ./.jj)) (std-within? ./.jj path))))
-
-(std-validate-roots) = (if
-  (and (std-output-root? PATH_BUILD) (std-output-root? PATH_RUN) (std-output-root? PATH_DIST)
-    (std-within? PATH_DIST PATH_DIST_ARCHIVE)) :true
-  (fail! "output roots must be explicit project-local paths outside source/dependency/test/VCS trees; archives must be inside PATH_DIST"))
 
 # Symbol: DIST_FORMATS
 # Space-separated archive formats: gz, bz2, xz.
@@ -154,11 +130,11 @@ SOURCES_JS ?= (wildcard (str PATH_SRC "/js/**/*.js"))
 # TypeScript sources.
 SOURCES_TS ?= (wildcard (str PATH_SRC "/ts/**/*.ts"))
 
-# Symbol: SOURCES_CLJS
-# ClojureScript sources.
 # Symbol: CLJS_SOURCE_PATH
 # ClojureScript source root.
 CLJS_SOURCE_PATH ?= (joinpath PATH_SRC "cljs")
+# Symbol: SOURCES_CLJS
+# ClojureScript sources.
 SOURCES_CLJS ?= (wildcard (str CLJS_SOURCE_PATH "/**/*.cljs"))
 
 # Symbol: SOURCES_SH
@@ -195,11 +171,11 @@ SOURCES_DATA ?= (files (str PATH_SRC "/data/**"))
 # Files under the static tree.
 SOURCES_STATIC ?= (files (str PATH_SRC "/static/**"))
 
-# Symbol: SOURCES_TF
-# Terraform sources.
 # Symbol: TF_SOURCE_PATH
 # Terraform source root.
 TF_SOURCE_PATH ?= (joinpath PATH_SRC "tf")
+# Symbol: SOURCES_TF
+# Terraform sources.
 SOURCES_TF ?= (wildcard (str TF_SOURCE_PATH "/**/*.tf"))
 
 # Symbol: TESTS_PY
@@ -315,19 +291,36 @@ HELP += [[name: "help-vars" kind: "task" summary: "List configuration defaults a
 
 # Function: std-show-dist!
 # Prints the size of one distribution path, or missing.
-(std-show-dist! path) = (run! "bash" (std-sdk-file "src/km/sdk/std/dist-info.sh") path)
+(std-show-dist! path) = (std-dist-info! [path])
 
-# Function: std-words
-# Splits TEXT on spaces. An empty string is an empty list, not [""].
-(std-words text) = (sdk-list text)
+# Validate lexical boundaries without filesystem effects during loading.
+(std-within? root path) = (starts? (str (abspath root) "/") (abspath path))
+(std-output-root? path) = (and
+  (string? path)
+  (starts? "./" path)
+  (not (eq path "./"))
+  (not (ends? "/" path))
+  (not (has? ".." (split "/" path)))
+  (not (has? "." (slice 1 (split "/" path))))
+  (not (includes? "//" path))
+  (not (or (eq (abspath path) (abspath PATH_SRC)) (std-within? PATH_SRC path)))
+  (not (or (eq (abspath path) (abspath PATH_DEPS)) (std-within? PATH_DEPS path)))
+  (not (or (eq (abspath path) (abspath PATH_TESTS)) (std-within? PATH_TESTS path)))
+  (not (or (eq (abspath path) (abspath ./.git)) (std-within? ./.git path)))
+  (not (or (eq (abspath path) (abspath ./.jj)) (std-within? ./.jj path))))
 
-# Function: std-quiet?
+(std-validate-roots) = (if
+  (and (std-output-root? PATH_BUILD) (std-output-root? PATH_RUN) (std-output-root? PATH_DIST)
+    (std-within? PATH_DIST PATH_DIST_ARCHIVE)) :true
+  (fail! "output roots must be explicit project-local paths outside source/dependency/test/VCS trees; archives must be inside PATH_DIST"))
+
+# Function: std-color-disabled?
 # True when NO_COLOR is 1 or true.
-(std-quiet?) = (or (= NO_COLOR :true) (eq NO_COLOR "1") (eq NO_COLOR "true"))
+(std-color-disabled?) = (or (= NO_COLOR :true) (eq NO_COLOR "1") (eq NO_COLOR "true"))
 
 # Function: std-paint
 # Applies FN unless color is disabled.
-(std-paint fn text) = (if (std-quiet?) text (fn text))
+(std-paint fn text) = (if (std-color-disabled?) text (fn text))
 
 # Function: std-fmt-action
 # Renders an action line.
@@ -349,38 +342,15 @@ HELP += [[name: "help-vars" kind: "task" summary: "List configuration defaults a
   (if (and (sdk-module? "mise")
     (or (sdk-enabled? "mise" USE_TOOLS) (not (= MISE_CONFIGS [])))) ["mise-prep"] []))
 
-(std-bun-prep) = (concat (std-tool-prep)
-  (if (and (sdk-module? "js") (not (= (sdk-list USE_NODE) []))) ["js-prep"] []))
-
-# Project package/compiler and root command settings read by Bun transforms.
-(std-bun-project-configs) = (concat
-  (wildcard "./tsconfig*.json" "./jsconfig*.json")
-  (filter exists?
-    [./package.json ./bun.lock ./bun.lockb ./bunfig.toml ./.npmrc ./mise.toml ./.mise.toml]))
-
-# Refresh after prep; unchanged version text keeps compiler consumers reusable.
-(std-bun-version-state) = (if (or (sdk-module? "js") (sdk-module? "cljs") (sdk-module? "www"))
-  [(joinpath PATH_RUN ".sdk/bun-version.txt")] [])
-
-# A normal file edge defers config discovery without making every compiler task-stale.
-(std-bun-config-state) = (if (sdk-module? "js") [(joinpath PATH_RUN ".sdk/js-config.json")] [])
+(include ./std/bun.kmk)
 
 (std-command-configs) = (if (sdk-module? "mise") MISE_CONFIGS [])
 
-(std-prepare-output! path) = (run! "bash" (std-sdk-file "src/km/sdk/std/prepare-output.sh") path)
+(include ./std/process.kash)
 
 # Observe available metadata after prerequisites; dry-run does not materialize files.
 # Return every original file prerequisite so real missing-input failures stay intact.
 (std-mode-inputs value) = (nop (map stat (filter exists? (if (list? value) value [value]))) value)
-
-# Function: std-blank?
-# True for nil or an empty string. Rule arguments use this, not CLI booleans.
-(std-blank? value) = (blank? value)
-
-# Function: std-link-config!
-# Explicit Bash filesystem boundary; never force-replaces unmanaged paths.
-(std-link-config! src dest) =
-  (run! "bash" (std-sdk-file "src/km/sdk/std/link-config.sh") (str src) (str dest))
 
 # Function: std-config!
 # Config selection is explicit; links are task effects, not claimed file outputs.
@@ -411,7 +381,7 @@ HELP += [[name: "help-vars" kind: "task" summary: "List configuration defaults a
 (std-help-page) =
   (str
     (std-paint bold "[sdk]")
-    (if (std-blank? SDK_TITLE) "" (str " — " SDK_TITLE))
+    (if (blank? SDK_TITLE) "" (str " — " SDK_TITLE))
     "\nprep   prepare tools and config\nbuild  produce outputs\nrun    prepare runtime files\ndist   assemble a distribution\ncheck  lint and typecheck\ntest   run tests\n\nCommands:\n"
     (std-help-text)
     "\n")
@@ -420,7 +390,7 @@ HELP += [[name: "help-vars" kind: "task" summary: "List configuration defaults a
 # PROJECT_VERSION, or the VERSION file when that symbol is blank.
 (std-version-text) =
   (if
-    (std-blank? PROJECT_VERSION)
+    (blank? PROJECT_VERSION)
       (if (exists? ./VERSION) (strip (text (read ./VERSION))) "")
     PROJECT_VERSION)
 
@@ -446,11 +416,7 @@ HELP += [[name: "help-vars" kind: "task" summary: "List configuration defaults a
 # Function: std-require-dist-files!
 # Explicit filesystem boundary: parent metadata reads must not demand producers.
 (std-require-dist-files! paths) =
-  (run!
-    "sh"
-    (std-sdk-file "src/km/sdk/std/require-dist-files.sh")
-    PATH_DIST
-    (map ([path] (relpath PATH_DIST path)) paths))
+  (std-check-dist-members! PATH_DIST (map ([path] (relpath PATH_DIST path)) paths))
 
 # Function: std-archive-files!
 # Verify file members at execution time; never recursively scan PATH_DIST.
@@ -466,8 +432,6 @@ HELP += [[name: "help-vars" kind: "task" summary: "List configuration defaults a
 #
 # -----------------------------------------------------------------------------
 
-std-bun-version-check : @(std-bun-prep)
-
 std-archive-version-check :
 
 # Target: default
@@ -480,16 +444,12 @@ prep : @{PREP_ALL}
 
 # Task: std-prep-config
 # Preserve consumer files without registering them as SDK-owned artifacts.
-std-prep-config : @(std-sdk-file "src/km/sdk/std/link-config.sh")
+std-prep-config : @(std-sdk-file "src/km/sdk/std/process.kash")
 	(map std-config! (sdk-list SDK_CONFIGS))
 
 # Shell tests are a std capability, independent of source linting selection.
-std-test-shell : @{PREP_ALL}, @{TESTS_SH}
+std-test-shell : @{PREP_ALL}, @{TESTS_SH} @(std-sdk-file "src/km/sdk/std/with-env.sh")
 	(map ([path] (run! "bash" (std-sdk-file "src/km/sdk/std/with-env.sh") PATH_SRC PATH_DEPS PATH_RUN "bash" path)) TESTS_SH)
-
-# Task: lint
-# Alias of check.
-lint : check
 
 # Task: check
 # Runs CHECK_ALL after prep.
@@ -528,8 +488,10 @@ dist-archive : @{PREP_ALL}, @{DIST_TASKS}, @(map ([format] (str PATH_DIST_ARCHIV
 help :
 	echo (std-help-page)
 
-help-vars :
-	sources = (concat [(std-sdk-file "src/km/sdk.kmk") (std-sdk-file "src/km/sdk/std.kmk")] (map ([name] (std-sdk-file (str "src/km/sdk/" name ".kmk"))) (sdk-list SDK_MODULES)))
+# Task: help-vars
+# Prints authored configuration expressions without evaluating project values.
+help-vars : @(std-sdk-file "src/km/sdk/std/list-vars.sh")
+	sources = (concat (map std-sdk-file ["src/km/sdk.kmk" "src/km/sdk/std.kmk" "src/km/sdk/std/bun.kmk"]) (map ([name] (std-sdk-file (str "src/km/sdk/" name ".kmk"))) (sdk-list SDK_MODULES)))
 	bash (std-sdk-file "src/km/sdk/std/list-vars.sh") $sources
 
 # Task: info
@@ -546,7 +508,7 @@ todo :
 
 # Task: shell
 # Opens PROJECT_SHELL through CMD with project identity exported. Does not prep.
-shell : @(std-sdk-file "src/km/sdk/std/project-shell.py")
+shell : @(std-sdk-file "src/km/sdk/std/project-shell.py") @(std-sdk-file "src/km/sdk/std/with-env.sh")
 	command = (sdk-list PROJECT_SHELL)
 	if (= command [])
 		(fail! "PROJECT_SHELL requires nonempty command argv")
@@ -559,7 +521,7 @@ shell : @(std-sdk-file "src/km/sdk/std/project-shell.py")
 # Shows sizes for file members of DIST_ALL.
 dist-info :
 	echo (std-fmt-action "distribution")
-	bash (std-sdk-file "src/km/sdk/std/dist-info.sh") (std-dist-files)
+	(std-dist-info! (std-dist-files))
 
 # -----------------------------------------------------------------------------
 #
@@ -567,39 +529,35 @@ dist-info :
 #
 # -----------------------------------------------------------------------------
 
-# Artifact: selected Bun version
-@{PATH_RUN}/.sdk/bun-version.txt : std-bun-version-check @(std-sdk-file "src/km/sdk/std/tool-version.sh")
-	bash (std-sdk-file "src/km/sdk/std/tool-version.sh") (first outputs) $CMD $JS_BIN --version
-
 # Artifact: selected archive utility versions
-@{PATH_RUN}/.sdk/tar-version.txt : std-archive-version-check @(std-sdk-file "src/km/sdk/std/tool-version.sh")
-	bash (std-sdk-file "src/km/sdk/std/tool-version.sh") (first outputs) tar --version
+@{PATH_RUN}/.sdk/tar-version.txt : std-archive-version-check @{STD_VERSION_INPUTS}
+	(std-tool-version! (first outputs) ["tar" "--version"])
 
-@{PATH_RUN}/.sdk/gzip-version.txt : std-archive-version-check @(std-sdk-file "src/km/sdk/std/tool-version.sh")
-	bash (std-sdk-file "src/km/sdk/std/tool-version.sh") (first outputs) gzip --version
+@{PATH_RUN}/.sdk/gzip-version.txt : std-archive-version-check @{STD_VERSION_INPUTS}
+	(std-tool-version! (first outputs) ["gzip" "--version"])
 
-@{PATH_RUN}/.sdk/bzip2-version.txt : std-archive-version-check @(std-sdk-file "src/km/sdk/std/tool-version.sh")
-	bash (std-sdk-file "src/km/sdk/std/tool-version.sh") (first outputs) bash -c "bzip2 --version 2>&1 >/dev/null"
+@{PATH_RUN}/.sdk/bzip2-version.txt : std-archive-version-check @{STD_VERSION_INPUTS}
+	(std-tool-version! (first outputs) ["bash" "-c" "bzip2 --version 2>&1 >/dev/null"])
 
-@{PATH_RUN}/.sdk/xz-version.txt : std-archive-version-check @(std-sdk-file "src/km/sdk/std/tool-version.sh")
-	bash (std-sdk-file "src/km/sdk/std/tool-version.sh") (first outputs) xz --version
+@{PATH_RUN}/.sdk/xz-version.txt : std-archive-version-check @{STD_VERSION_INPUTS}
+	(std-tool-version! (first outputs) ["xz" "--version"])
 
 # Artifact: gzip archive
 # Packs only declared files. mtime is epoch; stale files never leak into archives.
-@{PATH_DIST_ARCHIVE}/@{DIST_NAME}.tar.gz : @{PATH_RUN}/.sdk/tar-version.txt @{PATH_RUN}/.sdk/gzip-version.txt @(std-dist-files), @(std-mode-inputs (std-dist-files)) @{SDK_SCRIPT_INPUTS}
+@{PATH_DIST_ARCHIVE}/@{DIST_NAME}.tar.gz : @{PATH_RUN}/.sdk/tar-version.txt @{PATH_RUN}/.sdk/gzip-version.txt @(std-dist-files), @(std-mode-inputs (std-dist-files)) @{STD_ARCHIVE_INPUTS}
 	files = (std-archive-files!)
-	bash (std-sdk-file "src/km/sdk/std/archive.sh") $PATH_DIST (first outputs) gz $COMPRESS_GZ_LEVEL $files
+	(std-archive! PATH_DIST (first outputs) "gz" COMPRESS_GZ_LEVEL files)
 
 # Artifact: bzip2 archive
 # Packs PATH_DIST with bzip2.
-@{PATH_DIST_ARCHIVE}/@{DIST_NAME}.tar.bz2 : @{PATH_RUN}/.sdk/tar-version.txt @{PATH_RUN}/.sdk/bzip2-version.txt @(std-dist-files), @(std-mode-inputs (std-dist-files)) @{SDK_SCRIPT_INPUTS}
+@{PATH_DIST_ARCHIVE}/@{DIST_NAME}.tar.bz2 : @{PATH_RUN}/.sdk/tar-version.txt @{PATH_RUN}/.sdk/bzip2-version.txt @(std-dist-files), @(std-mode-inputs (std-dist-files)) @{STD_ARCHIVE_INPUTS}
 	files = (std-archive-files!)
-	bash (std-sdk-file "src/km/sdk/std/archive.sh") $PATH_DIST (first outputs) bz2 $COMPRESS_BZ2_LEVEL $files
+	(std-archive! PATH_DIST (first outputs) "bz2" COMPRESS_BZ2_LEVEL files)
 
 # Artifact: xz archive
 # Packs PATH_DIST with xz.
-@{PATH_DIST_ARCHIVE}/@{DIST_NAME}.tar.xz : @{PATH_RUN}/.sdk/tar-version.txt @{PATH_RUN}/.sdk/xz-version.txt @(std-dist-files), @(std-mode-inputs (std-dist-files)) @{SDK_SCRIPT_INPUTS}
+@{PATH_DIST_ARCHIVE}/@{DIST_NAME}.tar.xz : @{PATH_RUN}/.sdk/tar-version.txt @{PATH_RUN}/.sdk/xz-version.txt @(std-dist-files), @(std-mode-inputs (std-dist-files)) @{STD_ARCHIVE_INPUTS}
 	files = (std-archive-files!)
-	bash (std-sdk-file "src/km/sdk/std/archive.sh") $PATH_DIST (first outputs) xz $COMPRESS_XZ_LEVEL $files
+	(std-archive! PATH_DIST (first outputs) "xz" COMPRESS_XZ_LEVEL files)
 
 # EOF
