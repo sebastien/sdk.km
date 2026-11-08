@@ -13,7 +13,7 @@ if [[ "$run" == *[[:space:]]* || "$archive" == *[[:space:]]* ]]; then
   printf 'SDK AWS: vendor install paths must not contain whitespace; supply AWS_BIN\n' >&2
   exit 1
 fi
-prepare=$(dirname -- "$0")/../std/prepare-output.sh
+prepare=$(dirname -- "$0")/../std/output.kash
 directory=
 phase=preparation
 cleanup() {
@@ -25,22 +25,22 @@ cleanup() {
 trap cleanup EXIT
 case "$mode" in
   download)
-    bash "$prepare" "$archive"
+    kame do run --lang kash "$prepare" -c '(std-prepare-output! args.0)' -- "$archive"
     directory=$(mktemp -d -- "${archive}.XXXXXX")
     phase=download
     curl -fsSL -o "$directory/awscliv2.zip" "https://awscli.amazonaws.com/awscli-exe-linux-$arch.zip"
     [[ -s "$directory/awscliv2.zip" ]] || { printf 'SDK AWS: empty installer archive\n' >&2; exit 1; }
     phase=archive-validation
     unzip -tq "$directory/awscliv2.zip"
-    bash "$prepare" "$archive"
+    kame do run --lang kash "$prepare" -c '(std-prepare-output! args.0)' -- "$archive"
     mv -fT -- "$directory/awscliv2.zip" "$archive"
     ;;
   install)
     bin=$run/bin
     install=$run/share/aws-cli
-    bash "$prepare" "$run/tmp/.sdk-install-check"
-    bash "$prepare" "$bin/.sdk-install-check"
-    bash "$prepare" "$install/v2/.sdk-install-check"
+    kame do run --lang kash "$prepare" -c '(std-prepare-output! args.0)' -- "$run/tmp/.sdk-install-check"
+    kame do run --lang kash "$prepare" -c '(std-prepare-output! args.0)' -- "$bin/.sdk-install-check"
+    kame do run --lang kash "$prepare" -c '(std-prepare-output! args.0)' -- "$install/v2/.sdk-install-check"
     for name in aws aws_completer; do
       target=$bin/$name
       if [[ -e "$target" || -L "$target" ]]; then

@@ -11,10 +11,6 @@ def js-bundle! mode dist outputs command
 		exit 1
 	let primary = (first outputs)
 	let base = (line $(dirname -- (line $(realpath -ms -- $primary))))
-	let workspace = (line $(mktemp -d))
-	defer rm -rf -- $workspace
-	let stage = (str workspace "/files")
-	mkdir -- $stage
 	for output in outputs
 		if (includes? "/../" (str "/" output "/"))
 			printf "SDK bundle: parent traversal in output\n" >&err
@@ -27,15 +23,30 @@ def js-bundle! mode dist outputs command
 			printf "SDK bundle: sidecars must be beneath the primary output directory\n" >&err
 			exit 1
 		(std-prepare-output! output)
-		python3 (std-sdk-file "src/km/sdk/js/bundle-check.py") append (str workspace "/names") (slice (count (str base "/")) absolute)
-	python3 (std-sdk-file "src/km/sdk/js/bundle-check.py") duplicates (str workspace "/names")
-	let primary-name = (line $(python3 (std-sdk-file "src/km/sdk/js/bundle-check.py") first (str workspace "/names")))
+	let names = (map ([output] (slice (count (str base "/")) (abspath output))) outputs)
+	if (not (eq? (count names) (count (unique names))))
+		printf "SDK bundle: duplicate output paths\n" >&err
+		exit 1
+	let primary-name = (first names)
+	let workspace = (line $(mktemp -d -- (str base "/.sdk-bundle.XXXXXX")))
+	defer rm -rf -- $workspace
+	let stage = (str workspace "/files")
+	mkdir -- $stage
 	if (eq? mode "server")
 		$...command --outfile (str stage "/" primary-name)
 	else
 		let naming = (if (ends? ".js" primary-name) (str (slice 0 -3 primary-name) ".[ext]") primary-name)
 		$...command (str "--outdir=" stage) (str "--entry-naming=" naming)
-	python3 (std-sdk-file "src/km/sdk/js/bundle-check.py") compare $stage (str workspace "/names")
+	let expected = (str workspace "/expected")
+	let emitted = (str workspace "/emitted")
+	printf "%s\\0" $names | sort -z > $expected
+	find $stage -mindepth 1 ! -type d -printf "%P\\0" | sort -z > $emitted
+	if (not (eq? (line $(find $stage -mindepth 1 ! -type d ! -type f -print -quit)) ""))
+		printf "SDK bundle: emitted links or nonregular files are not publishable\n" >&err
+		exit 1
+	if (not (success? (run! :accept-exit [1] "cmp" "-s" "--" expected emitted)))
+		printf "SDK bundle: emitted files must exactly match the declared output group\n" >&err
+		exit 1
 	if (eq? mode "server")
 		chmod +x -- (str stage "/" primary-name)
 	for output in outputs

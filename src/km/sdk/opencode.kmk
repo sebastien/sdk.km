@@ -56,12 +56,15 @@ HELP += [[name: "opencode-install" kind: "task" summary: "Install the OpenCode C
 (opencode-skill-links name) = (let [name (opencode-name name)
   candidates (filter ([path] (exists? (joinpath path "SKILL.md"))) (map ([root] (joinpath root name)) OPENCODE_SKILL_ROOTS))
   src (if (= (count candidates) 1) (first candidates) (fail! (str "expected exactly one skill source for " name)))]
-  [(str ".opencode/skills/" name) src (str ".agents/skills/" name) src])
+  [[destination: (str ".opencode/skills/" name) source: src]
+    [destination: (str ".agents/skills/" name) source: src]])
 
 # Function: opencode-agent-links
-(opencode-agent-links name) = (let [name (opencode-name name)] [(str ".opencode/agents/" name ".md") (joinpath OPENCODE_ASSETS_PATH "agents" (str name ".md"))])
+(opencode-agent-links name) = (let [name (opencode-name name)] [[destination: (str ".opencode/agents/" name ".md") source: (joinpath OPENCODE_ASSETS_PATH "agents" (str name ".md"))]])
 
-(opencode-rule-links name) = (let [name (opencode-name name)] [(str ".opencode/rules/" name ".md") (joinpath OPENCODE_ASSETS_PATH "rules" (str name ".md"))])
+(opencode-rule-links name) = (let [name (opencode-name name)] [[destination: (str ".opencode/rules/" name ".md") source: (joinpath OPENCODE_ASSETS_PATH "rules" (str name ".md"))]])
+
+(include ./opencode/reconcile.kash)
 
 # -----------------------------------------------------------------------------
 #
@@ -71,9 +74,9 @@ HELP += [[name: "opencode-install" kind: "task" summary: "Install the OpenCode C
 
 # Task: opencode-prep
 # Links selected skills and agents into .opencode and .agents.
-opencode-prep : @{STD_OUTPUT_INPUTS} @(std-sdk-file "src/km/sdk/opencode/reconcile-links.sh") @(if OPENCODE_REQUIRE_CLI ["opencode-check"] []) @(if (sdk-module? "github") ["github-prep"] []) @(if (and (sdk-module? "tools") (not (blank? GITDEPS_FILE))) ["tools-gitdeps"] [])
+opencode-prep : @{STD_OUTPUT_INPUTS} @(std-sdk-file "src/km/sdk/opencode/reconcile.kash") @(std-sdk-file "src/km/sdk/std/process.kash") @(if OPENCODE_REQUIRE_CLI ["opencode-check"] []) @(if (sdk-module? "github") ["github-prep"] []) @(if (and (sdk-module? "tools") (not (blank? GITDEPS_FILE))) ["tools-gitdeps"] [])
 	links = (concat (flatmap opencode-skill-links (sdk-list OPENCODE_SKILLS)) (flatmap opencode-agent-links (sdk-list OPENCODE_AGENTS)) (flatmap opencode-rule-links (sdk-list OPENCODE_RULES)))
-	bash (std-sdk-file "src/km/sdk/opencode/reconcile-links.sh") $OPENCODE_LINKS_FILE $links
+	(opencode-reconcile! OPENCODE_LINKS_FILE links)
 
 # Task: opencode-check
 # Fails when the CLI is missing.

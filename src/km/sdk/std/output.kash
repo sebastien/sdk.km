@@ -1,4 +1,4 @@
-# Prepare one project-local output. Bash entry points run this file directly.
+# Prepare one project-local output, also invoked by external installers.
 def std-prepare-output! output
 	if (includes? "/../" (str "/" output "/"))
 		printf "SDK output must not contain parent traversal\n" >&err

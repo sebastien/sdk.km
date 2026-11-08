@@ -94,7 +94,7 @@ JS_MODULE_DIST = (concat
 # Symbol: JS_BUILD_CONFIGS
 # Bundle helper and its output preparation dependencies, plus command/project settings.
 JS_BUILD_CONFIGS ?= (concat
-  (map std-sdk-file ["src/km/sdk/js/bundle.kash" "src/km/sdk/js/bundle-check.py" "src/km/sdk/std/output.kash"])
+  (map std-sdk-file ["src/km/sdk/js/bundle.kash" "src/km/sdk/std/output.kash"])
   (std-command-configs) (std-bun-project-configs))
 
 CHECK_ALL += ["js-check"]

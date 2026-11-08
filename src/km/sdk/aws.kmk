@@ -51,7 +51,7 @@ AWS_BIN ?= (joinpath PATH_RUN "bin/aws")
 # Typed argv for aws-shell.
 AWS_SHELL ?= ["bash" "--noprofile"]
 AWS_INSTALL_INPUTS = (map ([path] (std-sdk-file path))
-  ["src/km/sdk/aws/install-aws.sh" "src/km/sdk/std/prepare-output.sh"
+  ["src/km/sdk/aws/install-aws.sh"
     "src/km/sdk/std/output.kash"])
 AWS_SHELL_INPUTS = (map ([path] (std-sdk-file path))
   ["src/km/sdk/aws/aws-shell.sh" "src/km/sdk/std/with-env.sh"])

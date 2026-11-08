@@ -393,12 +393,12 @@ kame --set 'SDK_MODULES=["py"]' DIST_FORMATS=gz COMPRESS_GZ_LEVEL=1 REVISION=fix
 archive=./out/dist/packages/sample-fixture.tar.gz
 [[ -s "$archive" ]]
 before=$(sha256sum "$archive")
-if bash "$sdk/src/km/sdk/std/archive.sh" ./out/dist "$archive" gz 1 > "$work/archive-empty.log" 2>&1; then exit 1; fi
+if kame do run --lang kash "$sdk/src/km/sdk/std/process.kash" -c '(std-archive! args.0 args.1 args.2 args.3 (slice 4 args))' -- ./out/dist "$archive" gz 1 > "$work/archive-empty.log" 2>&1; then exit 1; fi
 [[ $(sha256sum "$archive") == "$before" ]]
 mkdir "$work/failing-compressor"
 printf '#!/bin/sh\nprintf partial\nexit 42\n' > "$work/failing-compressor/gzip"
 chmod +x "$work/failing-compressor/gzip"
-if PATH="$work/failing-compressor:$PATH" bash "$sdk/src/km/sdk/std/archive.sh" ./out/dist "$archive" gz 1 lib/py/project/__init__.py > "$work/archive-failure.log" 2>&1; then exit 1; fi
+if PATH="$work/failing-compressor:$PATH" kame do run --lang kash "$sdk/src/km/sdk/std/process.kash" -c '(std-archive! args.0 args.1 args.2 args.3 (slice 4 args))' -- ./out/dist "$archive" gz 1 lib/py/project/__init__.py > "$work/archive-failure.log" 2>&1; then exit 1; fi
 [[ $(sha256sum "$archive") == "$before" ]]
 [[ -z $(find out/dist/packages -name 'sample-fixture.tar.gz.*' -print -quit) ]]
 
@@ -456,7 +456,7 @@ SH
   kame ./out/dist/archive/archive.tar.gz ./out/dist/archive/archive.tar.bz2 ./out/dist/archive/archive.tar.xz > "$work/archive-tool-version-first.log" 2>&1 || { cat "$work/archive-tool-version-first.log"; exit 1; }
   [[ $(grep -c '^tar$' "$FAKE_ARCHIVE_LOG") == 3 && $(grep -c '^gzip$' "$FAKE_ARCHIVE_LOG") == 1 && $(grep -c '^bzip2$' "$FAKE_ARCHIVE_LOG") == 1 && $(grep -c '^xz$' "$FAKE_ARCHIVE_LOG") == 1 ]]
   [[ $(head -n 1 out/run/.sdk/bzip2-version.txt) == 'bzip2 fixture-v1' ]]
-  if bash ./sdk/src/km/sdk/std/tool-version.sh ./out/run/.sdk/empty-version.txt true > "$work/archive-empty-version.log" 2>&1; then exit 1; fi
+  if kame do run --lang kash ./sdk/src/km/sdk/std/process.kash -c '(std-tool-version! args.0 (slice 1 args))' -- ./out/run/.sdk/empty-version.txt true > "$work/archive-empty-version.log" 2>&1; then exit 1; fi
   [[ ! -e out/run/.sdk/empty-version.txt && -z $(find out/run/.sdk -name 'empty-version.txt.*' -print -quit) ]]
   kame ./out/dist/archive/archive.tar.gz ./out/dist/archive/archive.tar.bz2 ./out/dist/archive/archive.tar.xz > "$work/archive-tool-version-repeat.log" 2>&1 || { cat "$work/archive-tool-version-repeat.log"; exit 1; }
   [[ $(wc -l < "$FAKE_ARCHIVE_LOG") == 6 ]]
@@ -469,11 +469,11 @@ SH
 )
 
 ln -s lib/py/project/__init__.py out/dist/rejected-link
-if sh "$sdk/src/km/sdk/std/require-dist-files.sh" ./out/dist rejected-link > "$work/archive-symlink.log" 2>&1; then exit 1; fi
+if kame do run --lang kash "$sdk/src/km/sdk/std/process.kash" -c '(std-check-dist-members! args.0 (slice 1 args))' -- ./out/dist rejected-link > "$work/archive-symlink.log" 2>&1; then exit 1; fi
 mkdir "$work/publish-external"
 printf 'external\n' > "$work/publish-external/data"
 ln -s "$work/publish-external" out/dist/rejected-parent
-if sh "$sdk/src/km/sdk/std/require-dist-files.sh" ./out/dist rejected-parent/data > "$work/archive-parent-link.log" 2>&1; then exit 1; fi
+if kame do run --lang kash "$sdk/src/km/sdk/std/process.kash" -c '(std-check-dist-members! args.0 (slice 1 args))' -- ./out/dist rejected-parent/data > "$work/archive-parent-link.log" 2>&1; then exit 1; fi
 
 # Python inventories dereference file/directory links without retaining checkout links.
 (
@@ -704,18 +704,18 @@ grep -q -- '-rwxr-x--- 0/0.* second.sh$' "$work/archive-updated-modes"
 kame --set 'SDK_MODULES=["py" "appdeploy"]' --set 'APPDEPLOY_SCRIPTS=[]' dist-archive > "$work/appdeploy-removed.log" 2>&1 || { cat "$work/appdeploy-removed.log"; exit 1; }
 if tar -tzf out/dist/archive/sample.tar.gz | grep -q '^second.sh$'; then exit 1; fi
 printf 'owned\n' > user-config
-bash "$sdk/src/km/sdk/std/link-config.sh" "$sdk/etc/_editorconfig" user-config
+kame do run --lang kash "$sdk/src/km/sdk/std/process.kash" -c '(std-link-config! args.0 args.1)' -- "$sdk/etc/_editorconfig" user-config
 [[ $(cat user-config) == owned ]]
 printf 'original\n' > config-source
-bash "$sdk/src/km/sdk/std/link-config.sh" ./config-source managed-config
+kame do run --lang kash "$sdk/src/km/sdk/std/process.kash" -c '(std-link-config! args.0 args.1)' -- ./config-source managed-config
 printf 'refreshed\n' > config-source
-bash "$sdk/src/km/sdk/std/link-config.sh" ./config-source managed-config
+kame do run --lang kash "$sdk/src/km/sdk/std/process.kash" -c '(std-link-config! args.0 args.1)' -- ./config-source managed-config
 [[ $(cat managed-config) == refreshed ]]
-if bash "$sdk/src/km/sdk/std/link-config.sh" "$sdk/etc/_editorconfig" managed-config 2>/dev/null; then exit 1; fi
+if kame do run --lang kash "$sdk/src/km/sdk/std/process.kash" -c '(std-link-config! args.0 args.1)' -- "$sdk/etc/_editorconfig" managed-config 2>/dev/null; then exit 1; fi
 [[ $(cat managed-config) == refreshed ]]
 mkdir outside
 ln -s outside linked
-if bash "$sdk/src/km/sdk/std/link-config.sh" "$sdk/etc/_editorconfig" linked/config 2>/dev/null; then exit 1; fi
+if kame do run --lang kash "$sdk/src/km/sdk/std/process.kash" -c '(std-link-config! args.0 args.1)' -- "$sdk/etc/_editorconfig" linked/config 2>/dev/null; then exit 1; fi
 if SECRETS_TEST=data bash "$sdk/src/km/sdk/secrets/export-env.sh" linked/secret SECRETS_TEST 2>/dev/null; then exit 1; fi
 TIDY_STATUS=1 kame build > "$work/tidy-warning.log" 2>&1 || { cat "$work/tidy-warning.log"; exit 1; }
 if TIDY_STATUS=2 kame build > "$work/tidy-fatal.log" 2>&1; then printf 'Fatal Tidy status accepted\n'; exit 1; fi
@@ -2083,8 +2083,6 @@ KM
   mkdir "$work/mise-external-bin"
   ln -s "$work/mise-external-bin" out/linked
   : > "$FAKE_LOG"
-  if bash "$sdk/src/km/sdk/mise/install-mise.sh" ./out/linked/bin/mise vfixture > "$work/mise-installer-helper-link.log" 2>&1; then exit 1; fi
-  [[ -z $(find "$work/mise-external-bin" -mindepth 1 -print -quit) ]]
   if kame PATH_RUN=./out/linked ./out/linked/bin/mise > "$work/mise-installer-parent-link.log" 2>&1; then exit 1; fi
   ! grep -q '^curl' "$FAKE_LOG"
   [[ ! -e "$work/mise-external-bin/bin/mise" ]]
@@ -3337,6 +3335,10 @@ kame -f ./.fixture.kmk RELEASE_REVISION="$revision" release > "$work/vcs-release
 grep -q 'intercepted Git push' "$FAKE_LOG"
 
 # Provision real local repositories without creating commits or contacting GitHub.
+github_install() {
+  kame do run --lang kash "$sdk/src/km/sdk/std/process.kash" "$sdk/src/km/sdk/github/install.kash" \
+    -c '(github-install! args.0 args.1 args.2 args.3)' -- "$@"
+}
 mkdir -p "$work/local-remotes/owner" "$work/github-consumer"
 export GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null GIT_TEMPLATE_DIR=$work/no-hooks
 "$real_git" clone --quiet --bare --no-hardlinks -- "$sdk" "$work/local-remotes/owner/pkg.git"
@@ -3344,30 +3346,30 @@ export GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null GIT_TEMPLATE_DIR=$work/
 pin=$("$real_git" -C "$work/local-remotes/owner/pkg.git" rev-parse HEAD)
 older=$("$real_git" -C "$work/local-remotes/owner/pkg.git" rev-parse 'HEAD^')
 cd "$work/github-consumer"
-bash "$sdk/src/km/sdk/github/github-install.sh" ./deps ./run "$work/local-remotes" owner/pkg@fixture-pin > "$work/github-real.log" 2>&1 || { cat "$work/github-real.log"; exit 1; }
+github_install ./deps ./run "$work/local-remotes" owner/pkg@fixture-pin > "$work/github-real.log" 2>&1 || { cat "$work/github-real.log"; exit 1; }
 [[ $("$real_git" -C deps/pkg rev-parse HEAD) == "$pin" ]]
 if "$real_git" -C deps/pkg symbolic-ref -q HEAD > /dev/null; then exit 1; fi
 printf 'dirty fixture\n' >> deps/pkg/VERSION
 printf 'untracked fixture\n' > deps/pkg/untracked.txt
 before=$("$real_git" -C deps/pkg status --porcelain --untracked-files=all)
-bash "$sdk/src/km/sdk/github/github-install.sh" ./deps ./run "$work/local-remotes" owner/pkg@fixture-pin > "$work/github-real-repeat.log" 2>&1 || { cat "$work/github-real-repeat.log"; exit 1; }
+github_install ./deps ./run "$work/local-remotes" owner/pkg@fixture-pin > "$work/github-real-repeat.log" 2>&1 || { cat "$work/github-real-repeat.log"; exit 1; }
 [[ $("$real_git" -C deps/pkg status --porcelain --untracked-files=all) == "$before" ]]
-if bash "$sdk/src/km/sdk/github/github-install.sh" ./deps ./run "$work/local-remotes" "owner/pkg@$older" > "$work/github-real-mismatch.log" 2>&1; then exit 1; fi
+if github_install ./deps ./run "$work/local-remotes" "owner/pkg@$older" > "$work/github-real-mismatch.log" 2>&1; then exit 1; fi
 grep -q 'Preserving checkout' "$work/github-real-mismatch.log"
 [[ $("$real_git" -C deps/pkg rev-parse HEAD) == "$pin" ]]
 [[ $("$real_git" -C deps/pkg status --porcelain --untracked-files=all) == "$before" ]]
-if bash "$sdk/src/km/sdk/github/github-install.sh" ./deps ./run "$work/local-remotes" other/pkg > "$work/github-real-conflict.log" 2>&1; then exit 1; fi
+if github_install ./deps ./run "$work/local-remotes" other/pkg > "$work/github-real-conflict.log" 2>&1; then exit 1; fi
 grep -q 'Conflicting repository' "$work/github-real-conflict.log"
 mv deps/pkg "$work/github-development"
 ln -s "$work/github-development" deps/pkg
-bash "$sdk/src/km/sdk/github/github-install.sh" ./deps ./run "$work/local-remotes" owner/pkg@fixture-pin > "$work/github-real-symlink.log" 2>&1 || { cat "$work/github-real-symlink.log"; exit 1; }
+github_install ./deps ./run "$work/local-remotes" owner/pkg@fixture-pin > "$work/github-real-symlink.log" 2>&1 || { cat "$work/github-real-symlink.log"; exit 1; }
 [[ -L deps/pkg && $(cat deps/pkg/untracked.txt) == 'untracked fixture' ]]
-if bash "$sdk/src/km/sdk/github/github-install.sh" ./missing ./run "$work/local-remotes" owner/pkg@missing-revision > "$work/github-real-missing.log" 2>&1; then exit 1; fi
+if github_install ./missing ./run "$work/local-remotes" owner/pkg@missing-revision > "$work/github-real-missing.log" 2>&1; then exit 1; fi
 [[ ! -e missing/pkg && -z $(find missing -name '.sdk-clone.*' -print -quit) ]]
 "$real_git" -c advice.detachedHead=false clone --quiet -- "$work/local-remotes/owner/pkg.git" "$work/github-nested"
 cd "$work/github-nested"
 mkdir -p deps/pkg
-if bash "$sdk/src/km/sdk/github/github-install.sh" ./deps ./run "$work/local-remotes" owner/pkg > "$work/github-real-nested.log" 2>&1; then exit 1; fi
+if github_install ./deps ./run "$work/local-remotes" owner/pkg > "$work/github-real-nested.log" 2>&1; then exit 1; fi
 grep -q 'not a repository root' "$work/github-real-nested.log"
 [[ -z $(find deps/pkg -mindepth 1 -print -quit) ]]
 

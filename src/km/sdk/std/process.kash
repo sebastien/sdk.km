@@ -1,4 +1,4 @@
-# Shared process helpers. Included by rules; Bash entry points run this file.
+# Shared process helpers. Included by rules and invoked by external processes.
 (include ./output.kash)
 
 # Refuse a symlinked ancestor between root and path, excluding root itself.
@@ -33,7 +33,7 @@ def std-archive! root output format level files
 	(std-prepare-output! output)
 	let temporary = (line $(mktemp -- (str output ".XXXXXX")))
 	defer rm -f -- $temporary
-	python3 -c "import sys; z=chr(0).encode(); sys.stdout.buffer.write(z.join(a.encode() for a in sys.argv[1:])+z)" $files | sort -z | env -u GZIP -u BZIP -u BZIP2 -u XZ_DEFAULTS -u XZ_OPT LC_ALL=C tar -C $root --null --verbatim-files-from --no-recursion --format=gnu "--mtime=\@0" --owner=0 --group=0 --numeric-owner -cf - -T - | env -u GZIP -u BZIP -u BZIP2 -u XZ_DEFAULTS -u XZ_OPT LC_ALL=C $...compressor > $temporary
+	printf "%s\\0" $files | sort -z | env -u GZIP -u BZIP -u BZIP2 -u XZ_DEFAULTS -u XZ_OPT LC_ALL=C tar -C $root --null --verbatim-files-from --no-recursion --format=gnu "--mtime=\@0" --owner=0 --group=0 --numeric-owner -cf - -T - | env -u GZIP -u BZIP -u BZIP2 -u XZ_DEFAULTS -u XZ_OPT LC_ALL=C $...compressor > $temporary
 	mv -fT -- $temporary $output
 def std-link-config! source destination
 	let resolved = (line $(realpath -e -- $source))

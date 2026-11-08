@@ -1,5 +1,38 @@
 # Port validation
 
+## Mise installer Kash recipe (2026-11-09)
+
+`bash automation/acceptance.sh` passed on native C Kame 0.4.0
+(`b6d050b3a7e2`; development; release; C) after moving the managed mise
+installer orchestration into its artifact recipe and deleting
+`mise/install-mise.sh`. Fake upstream installers verify successful publication,
+version changes, failed/empty/nonexecutable/linked results, interrupted
+downloads, preservation of an existing good binary, and refusal of a
+symlinked output parent. The vendor installer remains external `sh` code.
+No live mise installer, Node/WASM, or other platform result is claimed.
+
+## GitHub Kash provisioning (2026-11-09)
+
+`bash automation/acceptance.sh` passed on native C Kame 0.4.0
+(`b6d050b3a7e2`; development; release; C) after replacing
+`github/github-install.sh` with the included `github/install.kash` function.
+The suite covers fake-tool preparation and real local Git repositories, including
+repeated dirty-checkout preservation, revision mismatch, conflicting origins,
+linked development checkouts, missing revisions, and nested checkout refusal.
+Focused invalid-spec, direct local clone/repeat, plan and dry-run probes also
+passed. No live GitHub/network or Node/WASM result is claimed.
+
+## Kash helper consolidation (2026-11-09)
+
+`bash automation/acceptance.sh` passed on native C Kame 0.4.0
+(`b6d050b3a7e2`; development; release; C) after deleting five `std` shell
+adapters and `js/bundle-check.py`. Their callers invoke the shared Kash
+libraries directly; bundle membership and NUL-framed archive filenames are
+handled without Python. Focused disposable checks additionally covered archive
+filenames with spaces/newlines/leading dashes, nested bundle sidecars, unsafe
+emissions, and preservation of an existing bundle on failed validation.
+This does not validate Node/WASM or live vendor integrations.
+
 ## Kash 0.4.0 (2026-11-08)
 
 `bash automation/acceptance.sh` passed on native C Kame 0.4.0

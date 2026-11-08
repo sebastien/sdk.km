@@ -71,8 +71,19 @@ mise-trust : @{MISE_BIN}
 # -----------------------------------------------------------------------------
 
 # Artifact: mise binary
-# Explicit Bash boundary stages the upstream installer protocol before publication.
-@{PATH_RUN}/bin/mise : @(std-sdk-file "src/km/sdk/mise.kmk") @(std-sdk-file "src/km/sdk/mise/install-mise.sh") @{STD_OUTPUT_INPUTS}
-	bash (std-sdk-file "src/km/sdk/mise/install-mise.sh") (first outputs) $MISE_VERSION
+# Stage the upstream shell installer without replacing a good managed binary on failure.
+@{PATH_RUN}/bin/mise : @(std-sdk-file "src/km/sdk/mise.kmk") @{STD_OUTPUT_INPUTS}
+	output = (first outputs)
+	(std-prepare-output! output)
+	let directory = (line $(mktemp -d -- (str output ".XXXXXX")))
+	defer rm -rf -- $directory
+	let candidate = (str (abspath directory) "/mise")
+	let installer-env = [MISE_VERSION: MISE_VERSION MISE_INSTALL_PATH: candidate]
+	curl -fsSL https://mise.run | :env $installer-env sh
+	if test ! -f $candidate || test ! -x $candidate || test -L $candidate
+		printf "SDK mise installer did not produce a regular executable\n" >&err
+		exit 1
+	(std-prepare-output! output)
+	mv -fT -- $candidate $output
 
 # EOF

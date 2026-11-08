@@ -17,6 +17,8 @@ GITHUB_BASE_URL ?= "https://github.com"
 HELP += [[name: "github-install" kind: "task" summary: "Clone user/repo or user/repo@version into deps"]]
 PREP_ALL += (if (= (sdk-list USE_GITHUB) []) [] ["github-prep"])
 
+(include ./github/install.kash)
+
 # -----------------------------------------------------------------------------
 #
 # RULES
@@ -25,12 +27,13 @@ PREP_ALL += (if (= (sdk-list USE_GITHUB) []) [] ["github-prep"])
 
 # Task: github-install
 # spec is user/repo or user/repo@version; GITHUB_BASE_URL selects the remote.
-github-install {spec} : @(std-sdk-file "src/km/sdk/github/github-install.sh") @(std-sdk-file "src/km/sdk/std/link-config.sh")
-	bash (std-sdk-file "src/km/sdk/github/github-install.sh") $PATH_DEPS $PATH_RUN $GITHUB_BASE_URL $spec
+github-install {spec} : @(std-sdk-file "src/km/sdk/github/install.kash") @(std-sdk-file "src/km/sdk/std/process.kash") @{STD_OUTPUT_INPUTS}
+	(github-install! PATH_DEPS PATH_RUN GITHUB_BASE_URL spec)
 
 # Task: github-prep
 # Clones each USE_GITHUB spec. Does not switch an existing checkout.
-github-prep : @(std-sdk-file "src/km/sdk/github/github-install.sh") @(std-sdk-file "src/km/sdk/std/link-config.sh")
-	(map ([spec] (run! "bash" (std-sdk-file "src/km/sdk/github/github-install.sh") PATH_DEPS PATH_RUN GITHUB_BASE_URL spec)) (sdk-list USE_GITHUB))
+github-prep : @(std-sdk-file "src/km/sdk/github/install.kash") @(std-sdk-file "src/km/sdk/std/process.kash") @{STD_OUTPUT_INPUTS}
+	for spec in (sdk-list USE_GITHUB)
+		(github-install! PATH_DEPS PATH_RUN GITHUB_BASE_URL spec)
 
 # EOF
