@@ -36,11 +36,14 @@ package specification (default `squint-cljs`); the command is
 tracking-only dependency (default `./squint.edn`); Squint itself reads the
 project-root file, so arbitrary config-file selection is not exposed.
 `cljs-build` requests those artifacts for both build and check phases.
+Distribution copies them under `CLJS_DIST_PATH` (default `PATH_DIST/lib/cljs`)
+and includes those copies in `DIST_ALL`; `CLJS_BUILD_PATH` remains the compiler
+output root.
 Raw JSX output is unsupported.
 
-`APPDEPLOY_SCRIPTS` selects script basenames (typed list or legacy text). Missing
-scripts are skipped, unselected scripts are excluded, and source executable
-permissions are preserved.
+`APPDEPLOY_SCRIPTS` lists optional candidate script basenames (typed list or
+legacy text). Missing scripts are intentionally skipped, unselected scripts are
+excluded, and source executable permissions are preserved.
 
 ## JavaScript bundle groups
 
@@ -86,6 +89,8 @@ build. Its page links declared bundle CSS by default. `WWW_BUNDLE_STYLES` select
 published stylesheets, including project styles; every selection must be in
 `DIST_ALL`. URLs follow the configured output layout, and Pages deployment needs
 the bundle and selected styles inside its root.
+When `js` is disabled, `www` supplies bundle output paths but not producers:
+the consumer must provide rules for those JS files before enabling either bundle mode.
 
 `kame --set WWW_BUNDLE_DEBUG=:true www-bundle-debug` reserves `index.debug.html`
 for an unminified page built from the same source `html/index.html`. It references

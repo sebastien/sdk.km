@@ -8,11 +8,11 @@
 # -----------------------------------------------------------------------------
 
 # Symbol: APPDEPLOY_SCRIPTS
-# Script basenames, without .sh, copied from PATH_SRC/sh to PATH_DIST.
+# Optional candidate basenames, without .sh; existing scripts are copied.
 APPDEPLOY_SCRIPTS ?= ["env" "run" "check"]
 
 # Symbol: APPDEPLOY_SOURCES
-# The declared scripts that exist.
+# Existing selected scripts; missing candidates are skipped.
 APPDEPLOY_SOURCES =
   (filter exists? (map appdeploy-source (sdk-list APPDEPLOY_SCRIPTS)))
 

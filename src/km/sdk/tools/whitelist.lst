@@ -1,5 +1,5 @@
-# A whitelist for tools that can be installed, the format is
-# tool-name=repo:packagename,…
+# Whitelisted packages for tools-install!, selected by package manager.
+# Format: name=manager:package[:binary-alias],... (managers: brew, deb, rpm).
+# binary-alias names the installed executable when it differs from the tool key.
 psql=brew:libpq:psql,rpm:postgres
 gmake=brew:gmake,rpm:make
-

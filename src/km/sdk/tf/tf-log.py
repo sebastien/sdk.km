@@ -23,7 +23,7 @@ def main() -> int:
 	command = sys.argv[3:]
 	if not path.is_absolute() or not path.is_relative_to(Path.cwd()) or ".." in path.parts:
 		raise ValueError("log must stay inside the project")
-	if path.name != ".sdk-operations.log" or phase not in {"init", "select", "operation"} or not command:
+	if path.name != ".sdk-operations.log" or phase not in {"init", "select", "operation", "export"} or not command:
 		raise ValueError("invalid operation log arguments")
 	if any(parent.is_symlink() for parent in path.parents):
 		raise ValueError("log parents must not contain symlinks")

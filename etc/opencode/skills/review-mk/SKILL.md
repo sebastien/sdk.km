@@ -1,166 +1,51 @@
 ---
 name: review-mk
-description: Review and update Makefile documentation following SDK conventions.
+description: Review and update Kame/Kash build-source documentation using sdk.km conventions.
 ---
 
-## What I do
+# Build-source documentation review
 
-Review and update Makefile documentation, ensuring clarity, consistency, and compliance with SDK conventions. I check for:
+Use after adding or changing SDK settings, helpers, tasks or artifact rules in
+`.kmk` and `.kash` files. The skill name is retained for existing selections; the
+current SDK uses Kame, not GNU Make.
 
-- Proper comment formatting with `#` markers
-- Section delimiters with separator lines
-- Variable documentation with `##` descriptions
-- Function documentation using `define` with parameter descriptions
-- Task/rule documentation with `.PHONY` declarations and `##` descriptions
-- Consistent naming conventions (UPPER_CASE for globals, kebab-case for tasks)
-- Proper EOF marker at file end
+## Authority
 
-## When to use me
+Read the project's `AGENTS.md` and the SDK's
+[conventions and documentation standard](../../../../docs/ref-conventions.md#documentation-standard).
+In a consumer project, locate the SDK through `SDK_PATH` rather than assuming it
+is the current directory. The standard is authoritative; this skill is a review
+workflow, not a second style guide.
 
-- After writing or modifying a Makefile
-- When adding new variables, functions, or rules
-- When refactoring build logic that changes the API surface
-- Before committing Makefile changes
-- When you need to ensure consistent documentation style across Makefiles
+Read related specifications as target contracts and references as descriptions
+of verified behavior. Report deviations or missing decisions; do not silently
+rewrite specified intent to match code.
 
-## Principles
+## Workflow
 
-- Be concise and direct
-- Assume technical competence (documentation is a reference, not a tutorial)
-- Use examples to illustrate usage for complex functions
-- Use fenced code blocks for all examples
-- Follow SDK conventions from AGENTS.md
+1. Read the changed source, its callers, relevant reference sections and existing
+   checks. Identify the language and execution phase; load the Kame skill before
+   changing syntax. Do not run installation, release or deployment tasks merely
+   to review their documentation.
+2. Check file context and interface contracts: responsibility, argument shapes,
+   path origins, output ownership, observable effects and failure limits. Keep
+   established `Module`, `Symbol`, `Function`, `Task` and `Artifact` markers.
+3. Explain non-obvious data relationships and phases near the implementation,
+   especially prerequisite ordering, staging, publication, receipts and cleanup.
+   Do not claim rollback, atomicity or concurrency safety beyond the evidence.
+4. Keep public `?=` settings documented and public tasks represented in `HELP`.
+   Do not introduce GNU Make's `.PHONY`, `define` or inline `##` help conventions
+   into Kame. Avoid line-by-line narration, duplicated defaults and empty sections.
+5. Update affected references, check local links, and syntax-check comment changes
+   with the installed Kame's `do parse --lang LANG --check FILE`. Inspect formatter
+   output before applying it; consult `KAME_SURPRISES.md` for known limitations.
+   Report checks and remaining gaps accurately; do not add tests unless requested.
 
-## Documentation Format
+## Source examples
 
-SDK Makefile conventions with markdown support.
-
-### File Template
-
-```makefile
-# -----------------------------------------------------------------------------
-#
-# SECTION
-#
-# -----------------------------------------------------------------------------
-
-# --
-# ## Description for a subsection or concept
-
-# Description of a variable or simple definition
-VARIABLE?=default_value ## Brief description of purpose
-
-# --
-# Function: function_name
-# Description of what the function does.
-# - param1: Description of first parameter
-# - param2: Description of second parameter
-# Returns: Description of return value
-
-define function_name
-	# function body using $(1), $(2), etc.
-endef
-
-# -----------------------------------------------------------------------------
-#
-# RULES
-#
-# -----------------------------------------------------------------------------
-
-# Target with documentation comment
-.PHONY: target-name
-target-name: dependencies ## Description of what this rule does
-	@$(call rule_pre_cmd)
-	# rule commands here
-	@$(call rule_post_cmd)
-
-# EOF
-```
-
-### Rules
-
-- **Variables**: Global variables use `UPPER_CASE`, environment variables use `VARNAME?=DEFAULT` syntax, document with `##` at end of line
-- **Section delimiters**: Use `# -----------------------------------------------------------------------------` separators with `# SECTION` headers
-- **Subsections**: Use `# --` prefix followed by `##` for subsection descriptions
-- **Functions**: Document with `# --` prefix, include function name, description, parameter list using `- param:`, and return value
-- **Rules**: Define with `.PHONY:` for non-file targets, use kebab-case names, document with `##` after target definition
-- **Comments**: Use `#` for all comments; inline comments with `##` for documentation
-- **Naming**: Tasks/rules use `kebab-case`, functions use `snake_case`, variables use `UPPER_CASE`
-- **Function parameters**: Single uppercase letters `$(foreach V,A B C,$V)` when iterating
-- **EOF marker**: Files end with explicit `# EOF` comment
-
-### Examples
-
-```makefile
-# -----------------------------------------------------------------------------
-#
-# BUILD
-#
-# -----------------------------------------------------------------------------
-
-# --
-# ## Project Configuration
-
-# The project name, defaults to current directory name
-PROJECT?=$(notdir $(CURDIR)) ## Project identifier for distributions
-
-# Where build artifacts are stored
-PATH_BUILD?=build ## Build output directory
-
-# -----------------------------------------------------------------------------
-#
-# FUNCTIONS
-#
-# -----------------------------------------------------------------------------
-
-# --
-# ## File Operations
-
-# --
-# Function: file_find
-# Finds files matching pattern within path (up to 10 levels deep).
-# - PATH: Directory to search
-# - PATTERN: File pattern to match (e.g., *.py)
-# Returns: Space-separated list of matching files
-file_find=$(wildcard $(subst SUF,$(strip $(if $2,$2,.)),$(strip $(subst PRE,$(if $1,$1,.),PRE/SUF PRE/*/SUF ...))))
-
-# --
-# Function: ensure_dir
-# Creates directory if it doesn't exist, with error handling.
-# - DIR: Directory path to create
-# - MSG: Optional error message
-
-define ensure_dir
-	if [ ! -d "$(1)" ]; then
-		if ! mkdir -p "$(1)"; then
-			echo "$(call fmt_error,$(if $2,$2,Failed to create $(1)))"
-			exit 1
-		fi
-	fi
-endef
-
-# -----------------------------------------------------------------------------
-#
-# RULES
-#
-# -----------------------------------------------------------------------------
-
-# --
-# ## Build Targets
-
-.PHONY: build
-build: $(PREP_ALL) $(BUILD_ALL) ## Builds all outputs in BUILD_ALL
-	@$(call rule_post_cmd)
-
-.PHONY: clean
-clean: ## Removes build, run, and dist directories
-	@$(call rule_pre_cmd)
-	rm -rf $(PATH_BUILD) $(PATH_RUN) $(PATH_DIST)
-
-# Rule with parameters (-- syntax for passing arguments)
-.PHONY: print-%
-print-%: ## Shows the value of any variable
-	@$(info $(BOLD)$*=$(RESET)$(strip $($*)))
-
-# EOF
-```
+- [Bundle publication](../../../../src/km/sdk/js/bundle.kash): ordered output
+  groups, private staging, exact membership and per-file publication limits.
+- [Output preparation](../../../../src/km/sdk/std/output.kash): path origins,
+  ancestry checks and the boundary between validation and ownership.
+- [Shared process helpers](../../../../src/km/sdk/std/process.kash): tool
+  snapshots, archive framing and preservation of consumer-owned configuration.

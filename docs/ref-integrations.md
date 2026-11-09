@@ -142,12 +142,15 @@ manage retention/size outside the SDK. Logging failures fail the task rather tha
 accepting an unlogged success, and Terraform failures retain their actual status;
 there are no retries or implicit approvals.
 
-Initialization, workspace selection and copied-workspace operations are covered.
+Initialization, workspace selection, copied-workspace operations and exports
+are covered.
 `tf-shell` logs selection only, not commands later entered in the shell.
 `tf-info`, `tf-fmt` and `tf-lint` have no copied-workspace operation log.
-`tf-export` always bypasses operation logging, even when enabled, to avoid copying
-JSON export payloads into another file. Default-off operations preserve separate
-stdout/stderr; enabled operation logging merges them. Logging has no rotation,
+`tf-export` logs selection and export-helper status when enabled. Terraform's JSON
+stdout goes directly into the private staged export, not the operation log;
+helper diagnostics and vendor stderr can still contain sensitive text.
+Default-off operations preserve separate stdout/stderr; enabled operation logging
+merges them. Logging has no rotation,
 transactional snapshot, concurrent-writer or crash-recovery guarantee.
 
 ## Cloudflare

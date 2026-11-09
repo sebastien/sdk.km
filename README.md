@@ -29,8 +29,7 @@ GitHub, AWS, Cloudflare, OpenCode and secrets management with
 Use a Unix-like environment with Bash, Git, and GNU core utilities. Install
 `kame` using its [upstream installation instructions](https://github.com/sebastien/kame/blob/master/docs/ref-installation.md),
 then check `kame --version`. The full acceptance suite is recorded passing on
-native C 0.3.4 (`a86ae89fa6ed`), 0.3.3 (`96c318a358ad`) and 0.3.2
-(`8b2c2fba4410`); installation reproducibility and other build targets remain
+native C 0.4.0 (`b6d050b3a7e2`); installation reproducibility and other build targets remain
 unverified. See
 [VALIDATION.md](VALIDATION.md) for toolchain coverage. The SDK does not ship a
 Make bootstrap or install Kame for you.
@@ -92,7 +91,8 @@ explicitly when needed.
 
 - [SDK interface](docs/ref-sdk-interface.md): modules, commands, arguments,
   paths and phase lists.
-- [Conventions](docs/ref-conventions.md): file layout and symbol names.
+- [Conventions](docs/ref-conventions.md): file layout, symbol names and the
+  project-wide documentation standard.
 - [Execution and toolchain](docs/ref-runtime.md): command environment, mise,
   package preparation and dependency provisioning.
 - [Build artifacts](docs/ref-artifacts.md): language outputs, bundles and web

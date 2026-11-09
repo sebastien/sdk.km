@@ -46,7 +46,8 @@ installs into the project `.venv`, never system Python. Python prep refuses a
 symlinked `.venv`. `PY_VERSION` selects the interpreter requested from uv
 (default `3.14`), `PY_BIN` names the project interpreter and `PY_UV_BIN` the uv
 executable; `PY_BANDIT_OPTS` adds arguments to `py-audit`. Review an existing
-environment before changing its interpreter version. `USE_NODE` accepts Bun package specifications. JavaScript commands
+environment before changing its interpreter version. `USE_BUN` accepts Bun
+package specifications. JavaScript commands
 support Bun only; `JS_BIN` and `CMD` override invocation, not compiler/runtime
 semantics. The shared `std/bun.kmk` library owns `JS_BIN` and common compiler
 preparation, including when the `js` module is disabled. There is no runtime
@@ -95,9 +96,15 @@ environment, so inherited `GIT_DEPS_FILE` and `GIT_DEPS_SOURCE` cannot redirect
 it. Existing paths follow the vendor's missing-only preservation policy;
 removing a manifest entry does not delete a checkout or change source discovery.
 
-GitHub prep clones only missing `owner/repo[@revision]` dependencies. Existing
-repository roots, including symlinked development checkouts, must match the
-configured remote and requested commit; a mismatch fails without checkout or
+GitHub prep clones only missing `owner/repo[@revision]` dependencies. Checkouts
+live under `PATH_DEPS/owner~repo`, preserving owner identity and flat
+dependency discovery. Old `PATH_DEPS/repo` checkouts are not migrated
+automatically.
+Managed links use `PATH_RUN/bin/owner~repo` for an executable and
+`PATH_RUN/lib/py/owner~repo/repo` for a Python package; identical Python package
+names can still collide when published to `DIST_ALL`.
+Existing repository roots, including symlinked development checkouts, must match
+the configured remote and requested commit; a mismatch fails without checkout or
 fetch. Dirty files and detached HEAD are preserved. Omit the revision to leave
 an existing development revision alone, or use a tag/full commit for a stable pin.
 
@@ -105,7 +112,7 @@ an existing development revision alone, or use a tag/full commit for a stable pi
 
 Direct compiler/transform artifact requests prepare selected `tools`/`mise`
 prerequisites without running unrelated `PREP_ALL` contributions. Bun artifacts
-also wait for `USE_NODE` preparation when `js` is selected. Python/JS package
+also wait for `USE_BUN` preparation when `js` is selected. Python/JS package
 preparation waits for selected runtime/tool setup.
 
 Content-producing tools are fingerprinted by their reported version text. Bun

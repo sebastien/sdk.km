@@ -1,5 +1,13 @@
-# Install one whitelist package. Absence uses the startup-PATH resolver.
-# tools-download! stages privately so a failed download cannot replace a good binary.
+# Package installation and vendored downloads, included by tools.kmk.
+# Loading defines helpers only; calls can install host packages or fetch URLs.
+# Uses std's output/config-link helpers. Consumer contract: docs/ref-runtime.md.
+
+# Function: tools-install!
+# whitelist is a mapping file (format: src/km/sdk/tools/whitelist.lst); name is
+# its tool key. manager is auto/brew/deb/rpm; run is the project-local runtime root.
+# Reuse an installed binary or install the selected package, then link an explicit
+# binary alias as run/bin/name when needed. Whitelist/manager validation always
+# applies. Host installation is not undone if later lookup or linking fails.
 def tools-install! whitelist run manager name
 	if (not (match? {~[a-zA-Z0-9][a-zA-Z0-9_.+-]*} name))
 		printf "Invalid tool name\n" >&err
@@ -8,6 +16,7 @@ def tools-install! whitelist run manager name
 	let apt = (tool "apt-get" | ?)
 	let dnf = (tool "dnf" | ?)
 	let yum = (tool "yum" | ?)
+	# Automatic selection prefers Brew, then Debian, then RPM (dnf before yum).
 	let selected = (if (not (eq? manager "auto")) manager (not (nil? brew)) "brew" (not (nil? apt)) "deb" (or (not (nil? dnf)) (not (nil? yum))) "rpm" "")
 	if (eq? selected "")
 		printf "No supported package manager\n" >&err
@@ -47,12 +56,19 @@ def tools-install! whitelist run manager name
 			sudo $dnf install -y $package
 		else
 			sudo $yum install -y $package
+	# The startup-PATH resolver may retain an earlier absence. Probe through Bash
+	# after installation when needed rather than treating that cached result as final.
 	let installed = (if (nil? (tool binary | ?)) (line $(bash -c "command -v \"\$1\"" lookup $binary)) (tool binary | ?))
 	if (eq? installed "")
 		printf "Installed tool is missing: %s\n" $binary >&err
 		exit 1
 	if (and (not (eq? alias "")) (not (eq? alias name)))
 		(std-link-config! installed (str run "/bin/" name))
+
+# Function: tools-download!
+# Fetch URL bytes into private staging beside a project-local output, mark them
+# executable, then replace output. Curl failure preserves the prior file; ordinary
+# completion/failure removes staging. No checksum or content validation is performed.
 def tools-download! output url
 	(std-prepare-output! output)
 	let temporary = (line $(mktemp -- ${output}.XXXXXX))

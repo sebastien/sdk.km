@@ -4,6 +4,8 @@ Run from the example directory, with the tool requirements below already
 available. These source-relative includes use this checkout; in a separate
 project, clone the SDK into `deps/sdk`, set `SDK_PATH = ./deps/sdk`, and include
 `./deps/sdk/src/km/sdk.kmk` instead.
+The examples set `SDK_CONFIGS = []` to skip linking the SDK's default editor and
+tool configuration into the example directories; remove that override to use those links.
 
 | Example | Commands | Tools / effects |
 | --- | --- | --- |

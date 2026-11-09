@@ -1,5 +1,12 @@
 # Conventions
 
+These conventions cover module layout, shared names and documentation. A module
+groups SDK configuration and rules; optional modules are selected through
+`SDK_MODULES`. An internal helper implements behavior for its owning module or
+the shared core.
+
+## Module layout
+
 One public `.kmk` entry point per module. Looking at `src/km/sdk/` is the module list.
 Internal libraries live under their owner, such as `std/bun.kmk` for shared Bun
 configuration and `std/output.kash` for output preparation. Process
@@ -10,6 +17,8 @@ wrappers. Standalone `.kash` entry points need an external caller, not merely a
 reusable implementation. Bash
 or Python boundaries remain for inherited environment without an env grant,
 Bash export quoting, terminal handoff, and vendor installer protocols. Stderr routing and typed capture do not require Bash.
+
+## Names and organization
 
 | Kind | Shape | Example |
 | --- | --- | --- |
@@ -38,3 +47,93 @@ Declare each producer's actual helper dependencies, including helpers invoked by
 other helpers. Do not use a repository-wide script inventory to invalidate
 unrelated outputs. Kame owns precedence and ambiguity between rules; source
 inventory checks remain appropriate when multiple inputs map through one rule.
+
+## Documentation standard
+
+This standard applies to all maintained project code, including `src/`, `bin/`,
+`automation/` and `examples/`. It defines authoring and review obligations, not a
+claim that every existing file already meets them. New code must follow it; when
+changing existing behavior, bring the affected file and interfaces up to this
+standard. Shared helpers and safety-sensitive code need the same care as public
+interfaces.
+
+### File purpose and context
+
+Start each nontrivial source file with a short explanation of its responsibility
+and place in the project. Put it after the shebang and any existing metadata.
+State who includes or invokes it, whether loading it only defines behavior, and
+which external tools or shared helpers it relies on when that is not evident.
+Link the relevant reference for consumer-facing contracts instead of copying it.
+Keep metadata and established `Module`, `Symbol`, `Function`, `Task` and
+`Artifact` markers intact.
+
+A reader should know what the file is for before studying its commands. A title
+such as "Bundle publication" alone does not establish that context.
+
+### Interface contracts
+
+Document public settings and entry points, reusable helpers, and nontrivial
+internal functions immediately above their definitions. Use ordinary comments in
+Kame/Kash and shell, and docstrings where appropriate in Python. Keep trivial,
+self-explanatory definitions brief. Explain the applicable parts of the contract:
+
+- **Purpose and relationships:** the responsibility and the caller's part in it.
+- **Inputs:** value shapes, allowed values, path origins, ordering, units,
+  defaults and empty-input meaning where relevant. Distinguish an argv list from
+  shell text, a primary output from its sidecars, and declared files from a
+  directory scan.
+- **Results and effects:** returned values or stdout, files created or replaced,
+  state retained, ownership and cleanup responsibility. Distinguish diagnostics
+  on stderr from data on stdout.
+- **Failures and limits:** what stops the operation, what existing state is
+  preserved, what may already have changed, and whether retry or cleanup is the
+  caller's responsibility. Do not imply rollback, atomic group publication,
+  concurrency safety or a security sandbox unless actually provided.
+
+For consumer `?=` settings, retain `# Symbol: NAME` followed by their meaning;
+include non-obvious value types and constraints. Public tasks also need `HELP`
+entries. For artifact rules, explain the input/output relationship and any
+non-obvious prerequisite ordering or invalidation dependencies, not just the
+compiler command.
+
+### Implementation commentary
+
+Introduce the concepts and data being manipulated before describing the steps.
+For a multi-stage operation, mark the meaningful phases and explain why their
+order matters. Comment non-obvious transformations, invariants, safety checks,
+format boundaries and consequential alternatives near the code that depends on
+them. Prefer "NUL framing preserves newlines in filenames" to "sort the files".
+
+Do not narrate every assignment, repeat an error message, maintain a second
+signature in prose, or add comments merely to meet a quota. Explain necessary
+complexity; simplify needless complexity rather than documenting around it.
+Deferred work must name the actual limitation, not make an unsupported promise.
+
+See [bundle publication](../src/km/sdk/js/bundle.kash) for a staged operation and
+[output preparation](../src/km/sdk/std/output.kash) for a shared guard with explicit
+responsibility limits.
+
+### Authority and maintenance
+
+Keep each kind of information in its proper place:
+
+| Location | Responsibility |
+| --- | --- |
+| Source comments and docstrings | Local purpose, current contracts, invariants and rationale needed to modify the code safely. |
+| `docs/ref-*.md` | Verified consumer behavior, configuration, formats and usage; preserve existing reference paths. |
+| `docs/specs/spec-{000}-{spec_name}.md` | Approved target contracts and design rationale, distinct from current implementation. |
+| `VALIDATION.md` and execution/backlog records | Verification evidence, limits, readiness and remaining work. |
+
+Update affected comments and references with a behavior change. Read callers,
+related contracts, configuration and relevant existing checks before describing
+behavior. Report deviations from a specification rather than redefining its
+intent. Identify proposals and unresolved decisions explicitly. Keep one
+preferred term for each concept and link authoritative detail rather than
+maintaining competing copies.
+
+During review, read the header and contracts without the body: they should explain
+what the code does, how it fits and what a caller can rely on. Then check the
+explanation against the implementation and existing evidence, verify local links
+and examples where practical, and report verification limits. Comment-only
+changes still need syntax checks; do not add tests or documentation tooling solely
+to count comments. Do not describe unreviewed files as compliant.

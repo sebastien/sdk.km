@@ -306,12 +306,13 @@ HELP += [[name: "help-vars" kind: "task" summary: "List configuration defaults a
   (not (or (eq (abspath path) (abspath PATH_DEPS)) (std-within? PATH_DEPS path)))
   (not (or (eq (abspath path) (abspath PATH_TESTS)) (std-within? PATH_TESTS path)))
   (not (or (eq (abspath path) (abspath ./.git)) (std-within? ./.git path)))
-  (not (or (eq (abspath path) (abspath ./.jj)) (std-within? ./.jj path))))
+  (not (or (eq (abspath path) (abspath ./.jj)) (std-within? ./.jj path)))
+  (not (or (eq (abspath path) (abspath ./.kame)) (std-within? ./.kame path))))
 
 (std-validate-roots) = (if
   (and (std-output-root? PATH_BUILD) (std-output-root? PATH_RUN) (std-output-root? PATH_DIST)
     (std-within? PATH_DIST PATH_DIST_ARCHIVE)) :true
-  (fail! "output roots must be explicit project-local paths outside source/dependency/test/VCS trees; archives must be inside PATH_DIST"))
+  (fail! "output roots must be explicit project-local paths outside source/dependency/test/VCS/engine trees; archives must be inside PATH_DIST"))
 
 # Function: std-color-disabled?
 # True when NO_COLOR is 1 or true.

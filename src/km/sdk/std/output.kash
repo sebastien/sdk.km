@@ -1,15 +1,32 @@
-# Prepare one project-local output, also invoked by external installers.
+# Shared output-path guard for SDK recipes and external installer adapters.
+# Loaded by std.kmk through process.kash; adapters also use kame do run directly.
+# Loading this library only defines std-prepare-output!; it creates no paths.
+
+# Function: std-prepare-output!
+# output is one relative or absolute file path beneath the physical working
+# directory (the consumer project, not the SDK checkout). Rejects .. components,
+# .kame engine state, symlinked parents, and a final symlink or directory.
+# Creates missing parent directories, but never creates or replaces output itself.
+# Invalid paths fail with a stderr diagnostic; filesystem errors also propagate.
+# This is a path check, not an ownership record, publication step or race-proof
+# sandbox. The caller remains responsible for writing and replacing the file.
 def std-prepare-output! output
 	if (includes? "/../" (str "/" output "/"))
 		printf "SDK output must not contain parent traversal\n" >&err
 		exit 1
 	let root = (line $(pwd -P))
+	# Normalize without following links: resolving them here would hide ancestry
+	# that must be rejected below. The trailing slash also excludes sibling roots.
 	let target = (line $(realpath -ms -- $output))
 	if (not (starts? (str root "/") target))
 		printf "SDK output must be inside the project\n" >&err
 		exit 1
+	if (or (eq? target (str root "/.kame")) (starts? (str root "/.kame/") target))
+		printf "SDK output must not be inside Kame engine state\n" >&err
+		exit 1
 	let parent = (line $(dirname -- $target))
-	# Materialize ancestry without recursive calls or mutable loop bindings.
+	# Build [parent ... root] without recursion or mutable loop bindings. The slice
+	# excludes root itself, which pwd -P already resolved to a physical directory.
 	let ancestors = (reduce ([paths part] (concat [(str (first paths) "/" part)] paths)) [root] (if (eq? parent root) [] (split "/" (slice (count (str root "/")) parent))))
 	for path in (slice 0 -1 ancestors)
 		if test -L $path

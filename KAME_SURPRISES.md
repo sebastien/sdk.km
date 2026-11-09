@@ -3,6 +3,21 @@
 Open issues and still-relevant constraints/workarounds. Remove findings when
 confirmed resolved; older version-specific observations are not current retests.
 
+- Native C 0.4.0 (`b6d050b3a7e2`): `do fmt --lang kash` reindents a
+  dedented comment into the preceding block. A blank separator does not prevent
+  it. This syntax-checked input moves `# Next phase.` under `if` when formatted:
+
+  ```kash
+  def example
+      if test -e ./file
+          echo present
+      # Next phase.
+      echo next
+  ```
+
+  Execution is unchanged, but the comment then describes the wrong scope. Keep
+  authored phase-comment indentation rather than applying that formatter output.
+
 - Native C 0.4.0 (`b6d050b3a7e2`): Kash quoted strings reject `\0` as an
   escape. To pass a NUL-format escape to external `printf`, write `"%s\\0"`
   in Kash source; a `do run --lang kash` probe confirmed that it emits NUL-framed

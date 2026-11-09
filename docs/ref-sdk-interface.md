@@ -108,10 +108,10 @@ configure provider-specific identity such as `AWS_ACCOUNT`, `AWS_REGION` and
 Override `PATH_SRC`, `PATH_DEPS`, `PATH_BUILD`, `PATH_RUN`, `PATH_DIST` and
 `PATH_TESTS` before including the SDK, using normalized explicit paths such as
 `./source` and `./out/dist`. Output roots must stay inside the project and
-outside source, dependency, test and VCS trees. `PATH_DIST_ARCHIVE` defaults to
+outside source, dependency, test, VCS and `.kame` engine-state trees. `PATH_DIST_ARCHIVE` defaults to
 the archive subdirectory of `PATH_DIST`. Module paths derive from these roots and
 stay individually overridable: `JS_BUILD_PATH`, `JS_DIST_PATH`, `WWW_DIST_PATH`,
-`CLJS_BUILD_PATH`, `CLJS_SOURCE_PATH`, `TF_SOURCE_PATH`, `TF_RUN_PATH` and
+`CLJS_BUILD_PATH`, `CLJS_DIST_PATH`, `CLJS_SOURCE_PATH`, `TF_SOURCE_PATH`, `TF_RUN_PATH` and
 `CLOUDFLARE_PAGES_PATH`. Discovery, producers, commands and authored cleanup read
 the configured roots; no recipe assumes a default layout. `PY_DIST_OWNERSHIP`
 (`./.sdk/py-dist`) is project-private state kept outside the transient runtime
@@ -127,6 +127,7 @@ has no effect. The convention is one name per setting
 | Legacy setting | Current status |
 | --- | --- |
 | `BUN` | `JS_BIN` |
+| `USE_NODE` | `USE_BUN` (Bun package specifications) |
 | `BUN_VERSION` | Retired. The SDK never installed Bun; supply it through `mise`, `PATH`, or `JS_BIN`. |
 | `NODE`, `NPM`, `NODE_VERSION` | Retired. JavaScript commands support Bun only. |
 | `PYTHON` | `PY_BIN` |

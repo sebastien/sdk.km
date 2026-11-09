@@ -7,7 +7,7 @@ JS_BIN ?= "bun"
 
 # Functions: shared Bun preparation and compiler inputs
 (std-bun-prep) = (concat (std-tool-prep)
-  (if (and (sdk-module? "js") (not (= (sdk-list USE_NODE) []))) ["js-prep"] []))
+  (if (and (sdk-module? "js") (not (= (sdk-list USE_BUN) []))) ["js-prep"] []))
 
 (std-bun-project-configs) = (concat
   (wildcard "./tsconfig*.json" "./jsconfig*.json")

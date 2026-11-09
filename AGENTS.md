@@ -25,3 +25,9 @@ Rules:
 - DO NOT READ SECRETS, instead use the automation/bash scripts to that for you
 - DO NOT WRITE unit tests unless expressly asked to
 - If you run into kame surprises, write a KAME_SURPRISES.md
+
+## Documentation
+
+Follow the [documentation standard](docs/ref-conventions.md#documentation-standard)
+for new and changed code. Treat documentation as part of review: explain purpose,
+contracts and non-obvious rationale, and keep affected references accurate.

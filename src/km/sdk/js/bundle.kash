@@ -1,7 +1,22 @@
-# Bundle publication. Included by js.kmk.
-# std-prepare-output! comes from std/output.kash, already loaded with std.
+# Build and publish one declared JavaScript bundle output group.
+# Included by js.kmk; loading this library defines behavior but runs no build.
+# std/output.kash is already loaded with std and supplies the output-path guard.
+# Consumer contract: docs/ref-artifacts.md, "JavaScript bundle groups".
 
+# Function: js-bundle!
+# mode is "browser" (outdir/entry naming) or "server" (executable outfile).
+# dist is PATH_DIST; paths resolve from the project's working directory.
+# outputs is a nonempty ordered path list: primary first, then declared sidecars.
+# Paths must be unique beneath dist; sidecars stay beneath the primary's directory.
+# command is nonempty build argv, including its executable and any CMD prefix.
+# The caller supplies build options; this helper appends output-placement flags.
+#
+# Creates parent directories and private staging, then replaces validated files.
+# Build/validation failures preserve prior output files; created parents may remain.
+# Publication is per-file: a later move failure does not roll back earlier moves.
 def js-bundle! mode dist outputs command
+	# Validate the declared group before invoking the compiler. Lexical absolute
+	# paths enforce containment; the shared guard separately rejects linked parents.
 	let root = (line $(realpath -ms -- $dist))
 	if (not (has? mode ["browser" "server"]))
 		printf "SDK bundle: invalid mode\n" >&err
@@ -23,11 +38,14 @@ def js-bundle! mode dist outputs command
 			printf "SDK bundle: sidecars must be beneath the primary output directory\n" >&err
 			exit 1
 		(std-prepare-output! output)
+	# Relative names connect final paths to staging and expose normalized duplicates.
 	let names = (map ([output] (slice (count (str base "/")) (abspath output))) outputs)
 	if (not (eq? (count names) (count (unique names))))
 		printf "SDK bundle: duplicate output paths\n" >&err
 		exit 1
 	let primary-name = (first names)
+	# Stage beside the primary so final moves normally stay on the same filesystem.
+	# Deferred cleanup removes this private workspace on ordinary success or failure.
 	let workspace = (line $(mktemp -d -- (str base "/.sdk-bundle.XXXXXX")))
 	defer rm -rf -- $workspace
 	let stage = (str workspace "/files")
@@ -35,8 +53,11 @@ def js-bundle! mode dist outputs command
 	if (eq? mode "server")
 		$...command --outfile (str stage "/" primary-name)
 	else
+		# Use Bun's [ext] placeholder so CSS companions can retain their .css suffix.
 		let naming = (if (ends? ".js" primary-name) (str (slice 0 -3 primary-name) ".[ext]") primary-name)
 		$...command (str "--outdir=" stage) (str "--entry-naming=" naming)
+	# Validate the entire emission before replacing any prior file. Sorted,
+	# NUL-framed relative names preserve filenames containing spaces or newlines.
 	let expected = (str workspace "/expected")
 	let emitted = (str workspace "/emitted")
 	printf "%s\\0" $names | sort -z > $expected
@@ -44,11 +65,14 @@ def js-bundle! mode dist outputs command
 	if (not (eq? (line $(find $stage -mindepth 1 ! -type d ! -type f -print -quit)) ""))
 		printf "SDK bundle: emitted links or nonregular files are not publishable\n" >&err
 		exit 1
+	# cmp status 1 is a set mismatch; other command errors still propagate.
 	if (not (success? (run! :accept-exit [1] "cmp" "-s" "--" expected emitted)))
 		printf "SDK bundle: emitted files must exactly match the declared output group\n" >&err
 		exit 1
 	if (eq? mode "server")
 		chmod +x -- (str stage "/" primary-name)
+	# Recheck each destination before publication. This is not a group transaction
+	# and does not prune old sidecars that are no longer declared.
 	for output in outputs
 		let absolute = (line $(realpath -ms -- $output))
 		let name = (slice (count (str base "/")) absolute)

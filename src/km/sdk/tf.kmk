@@ -232,8 +232,13 @@ tf-export {workspace=auto} {kind=outputs} : @(std-tool-prep), @{SOURCES_TF} @{TF
 	(tf-sync! ws)
 	root = (abspath (joinpath TF_RUN_PATH ws))
 	command = (concat operation TF_FLAGS)
-	(tf-invoke! "select" ws root "" (tf-prefix root) [])
-	:env $TF_ENV python3 (std-sdk-file "src/km/sdk/tf/tf-export.py") $root $kind $...CMD env -u TF_WORKSPACE $TF_BIN $TF_GLOBAL_FLAGS (str "-chdir=" root) $...command
+	log = (tf-operation-log ws)
+	(tf-invoke! "select" ws root log (tf-prefix root) [])
+	export-command = (concat ["python3" (std-sdk-file "src/km/sdk/tf/tf-export.py") root kind] CMD ["env" "-u" "TF_WORKSPACE" TF_BIN] TF_GLOBAL_FLAGS [(str "-chdir=" root)] command)
+	if (eq log "")
+		:env $TF_ENV $...export-command
+	else
+		:env $TF_ENV python3 (std-sdk-file "src/km/sdk/tf/tf-log.py") $log export $...export-command
 
 # Task: tf-shell
 # Opens a shell in the workspace directory.

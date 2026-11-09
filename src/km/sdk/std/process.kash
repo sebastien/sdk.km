@@ -1,7 +1,14 @@
-# Shared process helpers. Included by rules and invoked by external processes.
+# Shared process boundaries for snapshots, archives, config links and manifests.
+# Included by std.kmk; loading definitions does not probe tools or publish files.
+# output.kash supplies project-local output preparation for file producers.
+# Consumer contracts: docs/ref-runtime.md, docs/ref-release.md and
+# docs/ref-integrations.md (managed config links).
 (include ./output.kash)
 
+# Function: std-refuse-link!
 # Refuse a symlinked ancestor between root and path, excluding root itself.
+# Caller supplies normalized absolute paths with path beneath root, and checks
+# root and the final destination separately. This guard creates no directories.
 def std-refuse-link! root path label
 	let parent = (line $(dirname -- $path))
 	let ancestors = (reduce ([paths part] (concat [(str (first paths) "/" part)] paths)) [root] (if (eq? parent root) [] (split "/" (slice (count (str root "/")) parent))))
@@ -9,6 +16,12 @@ def std-refuse-link! root path label
 		if test -L $item
 			printf "%s: %s\n" $label $item >&err
 			exit 1
+
+# Function: std-tool-version!
+# Capture stdout from nonempty command argv as a version snapshot at output.
+# Command failure or empty stdout preserves the prior file; equal bytes preserve
+# its mtime. The unchanged case exits the calling recipe, not just this function.
+# Staging is beside output and removed on ordinary completion or failure.
 def std-tool-version! output command
 	if (= command [])
 		exit 1
@@ -22,6 +35,12 @@ def std-tool-version! output command
 	if test -f $output && cmp -s -- $temporary $output
 		exit 0
 	mv -fT -- $temporary $output
+
+# Function: std-archive!
+# Archive a nonempty list of explicit root-relative files, never a directory scan.
+# The caller must first validate regular members without symlink components.
+# format is gz/bz2 (level text 1..9) or xz (0..9); output is project-local.
+# A failed pipeline preserves the previous archive; successful staging replaces it.
 def std-archive! root output format level files
 	if (= files [])
 		printf "SDK refuses an empty archive\n" >&err
@@ -33,8 +52,17 @@ def std-archive! root output format level files
 	(std-prepare-output! output)
 	let temporary = (line $(mktemp -- (str output ".XXXXXX")))
 	defer rm -f -- $temporary
+	# NUL/verbatim framing preserves newline and leading-dash names; disabling
+	# recursion keeps undeclared children out. Normalize metadata and clear options
+	# inherited from the environment so identical inputs can reproduce the archive.
 	printf "%s\\0" $files | sort -z | env -u GZIP -u BZIP -u BZIP2 -u XZ_DEFAULTS -u XZ_OPT LC_ALL=C tar -C $root --null --verbatim-files-from --no-recursion --format=gnu "--mtime=\@0" --owner=0 --group=0 --numeric-owner -cf - -T - | env -u GZIP -u BZIP -u BZIP2 -u XZ_DEFAULTS -u XZ_OPT LC_ALL=C $...compressor > $temporary
 	mv -fT -- $temporary $output
+
+# Function: std-link-config!
+# Link an existing source at a project-local destination without symlinked parents.
+# Reuse a link resolving to the same source; fail on a conflicting link. Existing
+# non-link paths are preserved with a diagnostic, without failing preparation.
+# Missing destinations get parent directories and a link, not an ownership receipt.
 def std-link-config! source destination
 	let resolved = (line $(realpath -e -- $source))
 	let root = (line $(pwd -P))
@@ -52,6 +80,10 @@ def std-link-config! source destination
 	else
 		mkdir -p -- (line $(dirname -- $target))
 		ln -sT -- $resolved $target
+
+# Function: std-dist-info!
+# Print each path's size/name or symlink, not-file or missing status to stdout.
+# This is a read-only diagnostic, not publication validation; an empty list is valid.
 def std-dist-info! paths
 	for path in paths
 		if test -L $path
@@ -62,10 +94,18 @@ def std-dist-info! paths
 			printf "not-file %s\n" $path
 		else
 			printf "missing %s\n" $path
+
+# Function: std-check-dist-members!
+# root is an explicit ./project-relative directory; paths are relative member
+# names without empty, . or .. components. An empty member list is valid here.
+# Require regular files and reject links in both root and member ancestry before
+# archiving or deployment. Failure is diagnostic only; no paths are changed.
 def std-check-dist-members! root paths
 	def fail subject
 		printf "Distribution member must be a regular file beneath %s without symlinks: %s\n" $root $subject >&err
 		exit 1
+	# Check authored components before probing them; canonicalizing through links
+	# would erase the evidence this boundary is meant to reject.
 	if (not (starts? "./" root))
 		(fail root)
 	let root-parts = (split "/" (slice 2 root))

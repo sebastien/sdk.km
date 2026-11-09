@@ -1,5 +1,8 @@
 # Module: js
 # Check, format, test, bundle, and copy JavaScript and TypeScript.
+# Rules declare module copies and bundle output groups; js/bundle.kash owns
+# bundle staging and publication. Shared Bun preparation comes from std/bun.kmk.
+# Consumer contracts: docs/ref-artifacts.md and docs/ref-runtime.md.
 
 # -----------------------------------------------------------------------------
 #
@@ -81,9 +84,9 @@ JS_BUILD_PATH ?= (joinpath PATH_BUILD "lib")
 # Symbol: JS_DIST_PATH
 # Distributed JavaScript and TypeScript root.
 JS_DIST_PATH ?= (joinpath PATH_DIST "lib")
-# Symbol: USE_NODE
+# Symbol: USE_BUN
 # Bun package specs installed by js-prep.
-USE_NODE ?= []
+USE_BUN ?= []
 JS_MODULE_OUTPUTS = (concat
   (sub @{PATH_SRC}/js/{path:**}.js @{JS_BUILD_PATH}/js/{path}.js SOURCES_JS)
   (sub @{PATH_SRC}/ts/{path:**}.ts @{JS_BUILD_PATH}/ts/{path}.js SOURCES_TS))
@@ -106,7 +109,7 @@ BUILD_ALL += JS_MODULE_OUTPUTS
 DIST_ALL += JS_MODULE_DIST
 DIST_ALL += (if (gt (count JS_BUNDLE_ENTRY) 0) JS_BUNDLE_FILES [])
 DIST_ALL += (if (gt (count JS_SERVER_ENTRY) 0) JS_SERVER_FILES [])
-PREP_ALL += (if (= (sdk-list USE_NODE) []) [] ["js-prep"])
+PREP_ALL += (if (= (sdk-list USE_BUN) []) [] ["js-prep"])
 
 HELP +=
   [
@@ -135,7 +138,7 @@ HELP += [[name: "js-server" kind: "task" summary: "Compile the server entry"]]
 HELP +=
   [[name: "js-info" kind: "task" summary: "Show the JS and TS source set"]]
 HELP += [[name: "js-install" kind: "task" summary: "Install one Bun package with name=PACKAGE"]]
-HELP += [[name: "js-prep" kind: "task" summary: "Install the Bun packages selected by USE_NODE"]]
+HELP += [[name: "js-prep" kind: "task" summary: "Install the Bun packages selected by USE_BUN"]]
 
 # -----------------------------------------------------------------------------
 #
@@ -151,10 +154,18 @@ HELP += [[name: "js-prep" kind: "task" summary: "Install the Bun packages select
 # Turns module names into repeated --external flags.
 (js-external-flags names) = (flatmap ([name] ["--external" name]) names)
 
+# Function: js-entries
+# Normalize an entry setting to a path list; blank text selects no entry.
 (js-entries value) = (if (string? value) (if (blank? value) [] [value]) (sdk-list value))
+
+# Function: js-entry
+# Require one selected entry before constructing compiler argv; zero or many fail.
 (js-entry value) = (let [entries (js-entries value)]
   (if (= (count entries) 1) (first entries) (fail! "select exactly one JS entry path")))
 
+# Function: js-output-group
+# Keep the primary first, followed by explicit sidecars; repeated paths fail.
+# bundle.kash also checks normalized duplicates and containment before compilation.
 (js-output-group primary sidecars) = (let [paths (concat [primary] (sdk-list sidecars))]
   (if (= (count paths) (count (unique paths))) paths (fail! "duplicate JS output group member")))
 
@@ -215,10 +226,10 @@ js-install {name} : @(std-tool-prep)
 	$...CMD $JS_BIN add $name
 
 # Task: js-prep
-# Installs USE_NODE packages; an empty selection is a no-op.
-js-prep : @(if (= (sdk-list USE_NODE) []) [] (std-tool-prep))
-	if (not (= (sdk-list USE_NODE) []))
-		$...CMD $JS_BIN add (sdk-list USE_NODE)
+# Installs USE_BUN packages; an empty selection is a no-op.
+js-prep : @(if (= (sdk-list USE_BUN) []) [] (std-tool-prep))
+	if (not (= (sdk-list USE_BUN) []))
+		$...CMD $JS_BIN add (sdk-list USE_BUN)
 
 # -----------------------------------------------------------------------------
 #
