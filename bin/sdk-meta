@@ -66,7 +66,10 @@ def projectLicense(root: Path) -> str:
 				if marker in text:
 					return identifier
 			raise ValueError(f"cannot infer license from {path}; supply --license explicitly")
-	for name in ("Makefile.kmk", "make.kmk", "src/kmk/main.kmk", "Makefile"):
+	for name in (
+		"Kamefile", "Makefile.km", "make.km", "src/km/main.km",
+		"Makefile.kmk", "make.kmk", "src/kmk/main.kmk", "Makefile",
+	):
 		path = root / name
 		if not path.is_file():
 			continue
@@ -197,7 +200,7 @@ def command() -> int:
 				continue
 			relative = os.fsdecode(raw)
 			path = root / relative
-			prefix = "#" if path.name == "Makefile" or path.suffix in HASH_SUFFIXES else "//" if path.suffix in SLASH_SUFFIXES else ""
+			prefix = "#" if path.name in {"Kamefile", "Makefile"} or path.suffix in HASH_SUFFIXES else "//" if path.suffix in SLASH_SUFFIXES else ""
 			if not prefix:
 				continue
 			safePath(root, path)

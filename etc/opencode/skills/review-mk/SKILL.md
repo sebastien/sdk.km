@@ -6,7 +6,7 @@ description: Review and update Kame/Kash build-source documentation using sdk.km
 # Build-source documentation review
 
 Use after adding or changing SDK settings, helpers, tasks or artifact rules in
-`.kmk` and `.kash` files. The skill name is retained for existing selections; the
+`.km`, `Kamefile`, and `.kash` files. The skill name is retained for existing selections; the
 current SDK uses Kame, not GNU Make.
 
 ## Authority

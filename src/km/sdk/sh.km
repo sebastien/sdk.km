@@ -7,17 +7,9 @@
 #
 # -----------------------------------------------------------------------------
 
-# Symbol: SH_FMT_BIN
-# shfmt executable. The mise prefix is CMD.
-SH_FMT_BIN ?= "shfmt"
-
-# Symbol: SH_CHECK_BIN
-# shellcheck executable. The mise prefix is CMD.
-SH_CHECK_BIN ?= "shellcheck"
-
 # Symbol: SH_FMT_OPTS
 # shfmt flags. -w writes the formatted source.
-SH_FMT_OPTS ?= ["-w" "-s" "-i" "2"]
+SH_FMT_OPTS ?= ["-w", "-s", "-i", "2"]
 
 # Symbol: SH_CHECK_OPTS
 # Extra shellcheck flags.
@@ -25,14 +17,14 @@ SH_CHECK_OPTS ?= []
 
 # Symbol: SH_SOURCES
 # Shell sources and tests selected for both audit and formatting.
-SH_SOURCES ?= (concat SOURCES_SH TESTS_SH)
+SH_SOURCES ?= concat SOURCES_SH TESTS_SH
 
 CHECK_ALL += ["sh-audit"]
 FMT_ALL += ["sh-fmt"]
 AUDIT_ALL += ["sh-audit"]
 
-HELP += [[name: "sh-audit" kind: "task" summary: "Run shellcheck"]]
-HELP += [[name: "sh-fmt" kind: "task" summary: "Format shell with shfmt"]]
+HELP += [{name: "sh-audit", kind: "task", summary: "Run shellcheck"}]
+HELP += [{name: "sh-fmt", kind: "task", summary: "Format shell with shfmt"}]
 
 # -----------------------------------------------------------------------------
 #
@@ -42,14 +34,14 @@ HELP += [[name: "sh-fmt" kind: "task" summary: "Format shell with shfmt"]]
 
 # Task: sh-audit
 # Runs shellcheck when there are shell sources or tests.
-sh-audit : @{PREP_ALL}, @{SH_SOURCES}
-	if (gt (count SH_SOURCES) 0)
-		$...CMD $SH_CHECK_BIN $SH_CHECK_OPTS $SH_SOURCES
+task sh-audit : ${PREP_ALL}, ${SH_SOURCES}
+	if (gt? (count SH_SOURCES) 0)
+		$...CMD ${x/shellcheck} $SH_CHECK_OPTS $SH_SOURCES
 
 # Task: sh-fmt
 # Rewrites selected shell sources and tests with shfmt.
-sh-fmt : @{PREP_ALL}, @{SH_SOURCES}
-	if (gt (count SH_SOURCES) 0)
-		$...CMD $SH_FMT_BIN $SH_FMT_OPTS $SH_SOURCES
+task sh-fmt : ${PREP_ALL}, ${SH_SOURCES}
+	if (gt? (count SH_SOURCES) 0)
+		$...CMD ${x/shfmt} $SH_FMT_OPTS $SH_SOURCES
 
 # EOF

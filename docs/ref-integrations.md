@@ -81,14 +81,14 @@ cannot override `workspace=`.
 | `tf-schema`, `tf-info` | Print provider schema JSON or CLI version; info needs no workspace/source. |
 | `tf-export` | Write private `outputs.json`/`outputs.sh`; `kind=schema` writes `providers.json`. |
 | `tf-fmt`, `tf-lint` | Format/check sources without selecting a workspace. |
-| `tf-shell` | Select the workspace, then start typed `TF_SHELL` argv there (default `["bash" "--noprofile"]`). |
+| `tf-shell` | Select the workspace, then start typed `TF_SHELL` argv there (default `["bash", "--noprofile"]`). |
 | `tf-clean` | Remove only manifest-owned source copies, preserving state and providers. |
 
 For import values containing spaces or rich quoting, use a typed record rather
 than named target arguments:
 
 ```bash
-kame --set 'TF_IMPORT=[address: "example_object.item[\"key\"]" id: "id with spaces"]' tf-import workspace=staging
+kame --set 'TF_IMPORT={address: "example_object.item[\"key\"]", id: "id with spaces"}' tf-import workspace=staging
 ```
 
 The shell receives the selected `TF_WORKSPACE` and project environment. Normal
@@ -129,7 +129,7 @@ require manual review. Concurrent workspace coordination remains unimplemented.
 ### Optional operation logs
 
 Logging is off by default. Set `TF_LOG_OPERATIONS=1` or typed
-`--set 'TF_LOG_OPERATIONS=:true'` to append workspace operations to
+`--set 'TF_LOG_OPERATIONS=true'` to append workspace operations to
 `TF_RUN_PATH/<workspace>/.sdk-operations.log`. This requires POSIX Python 3.10+.
 The file is created/restricted to mode `0600`; symlinks, hard links and nonregular
 log destinations are rejected before invoking the CLI. Source synchronization and
@@ -156,7 +156,7 @@ transactional snapshot, concurrent-writer or crash-recovery guarantee.
 ## Cloudflare
 
 `CLOUDFLARE_COMMAND` is a nonempty typed argv list for the complete invocation,
-including any wrapper. It defaults to `CMD` followed by `JS_BIN x wrangler`.
+including any wrapper. It defaults to `CMD` followed by `x/bun x wrangler`.
 For a standalone executable use `--set 'CLOUDFLARE_COMMAND=["wrangler"]'`.
 Pages deployment builds
 `dist`, then refuses empty, symlinked or undeclared directory members. Login is
@@ -174,7 +174,7 @@ that are members of the selected Pages distribution.
 
 `SECRETS_EXPORTS` must be a typed record mapping environment names to key paths;
 legacy colon-separated text is not accepted. `SECRETS_ENV` is a lazy typed record.
-A consumer uses `:env $SECRETS_ENV` after
+A consumer uses `env: $SECRETS_ENV` after
 depending on `secrets-prep`. Set an executable-path `SECRETS_BIN`, or select
 `tools` for the managed binary. Producer output is the value plus exactly one
 framing LF; only that LF is removed. Environment values must be UTF-8 and
@@ -195,10 +195,11 @@ Adapt the cleanup path if `SECRETS_FILE` is overridden.
 
 ## OpenCode
 
-OpenCode prep checks `OPENCODE_BIN` but does not install it automatically. Run
-`opencode-install` explicitly, or set typed `OPENCODE_REQUIRE_CLI=:false` for
-assets-only setup. A supplied `OPENCODE_BIN` is user-managed: installation checks
-that executable and refuses to install a missing override. Prep honors
+OpenCode prep checks `x/opencode` but does not install it automatically. Run
+`opencode-install` explicitly, or set typed `OPENCODE_REQUIRE_CLI=false` for
+assets-only setup. Use `--tool opencode=PATH` to select a CLI. The explicit
+installer runs the upstream installer when the selected tool is unavailable;
+it does not modify the override path. Prep honors
 `GITDEPS_FILE`, including an empty value disabling dependency provisioning.
 Dependency `docs/skills/*/SKILL.md` skills are selected by
 default; duplicate skill names fail. Existing unmanaged content is preserved.

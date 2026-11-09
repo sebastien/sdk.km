@@ -9,25 +9,23 @@
 
 # Symbol: APPDEPLOY_SCRIPTS
 # Optional candidate basenames, without .sh; existing scripts are copied.
-APPDEPLOY_SCRIPTS ?= ["env" "run" "check"]
+APPDEPLOY_SCRIPTS ?= ["env", "run", "check"]
 
 # Symbol: APPDEPLOY_SOURCES
 # Existing selected scripts; missing candidates are skipped.
-APPDEPLOY_SOURCES =
-  (filter exists? (map appdeploy-source (sdk-list APPDEPLOY_SCRIPTS)))
+APPDEPLOY_SOURCES = filter exists? (map appdeploy-source (sdk-list APPDEPLOY_SCRIPTS))
 
 # Symbol: APPDEPLOY_DIST
 # Distribution paths for those scripts.
-APPDEPLOY_DIST = (sub @{PATH_SRC}/sh/{name:*}.sh @{PATH_DIST}/{name}.sh APPDEPLOY_SOURCES)
+APPDEPLOY_DIST = std-map-paths ${PATH_SRC}/sh/{name:*}.sh ${PATH_DIST}/{name}.sh APPDEPLOY_SOURCES
 
 DIST_ALL += APPDEPLOY_DIST
 
-HELP +=
-  [
-    [
-      name: "appdeploy-dist"
-      kind: "task"
-      summary: "Copy selected deployment scripts into dist"]]
+HELP += [
+    {
+      name: "appdeploy-dist",
+      kind: "task",
+      summary: "Copy selected deployment scripts into dist"}]
 
 # -----------------------------------------------------------------------------
 #
@@ -37,11 +35,8 @@ HELP +=
 
 # Function: appdeploy-source
 # Selections are basenames, not paths outside the shell source directory.
-(appdeploy-source name) =
-  (if
-    (match? "{name:~[A-Za-z0-9_][A-Za-z0-9_.-]*}" name)
-      (joinpath PATH_SRC "sh" (str name ".sh"))
-    (fail! "APPDEPLOY_SCRIPTS requires simple script basenames"))
+def appdeploy-source name = (if (match? (pattern "{name:~[A-Za-z0-9_][A-Za-z0-9_.-]*}") name) then (joinpath PATH_SRC "sh" (str name ".sh"))
+  else (fail! "APPDEPLOY_SCRIPTS requires simple script basenames"))
 
 # -----------------------------------------------------------------------------
 #
@@ -51,7 +46,7 @@ HELP +=
 
 # Task: appdeploy-dist
 # Builds the declared script copies.
-appdeploy-dist : @{PREP_ALL}, @{APPDEPLOY_DIST}
+task appdeploy-dist : ${PREP_ALL}, ${APPDEPLOY_DIST}
 
 # -----------------------------------------------------------------------------
 #
@@ -61,7 +56,7 @@ appdeploy-dist : @{PREP_ALL}, @{APPDEPLOY_DIST}
 
 # Artifact: deploy script
 # Copies one shell script. DIST_ALL lists the selected existing scripts.
-@{PATH_DIST}/{name:*}.sh : @(str PATH_SRC "/sh/" name ".sh"), @(std-mode-inputs (str PATH_SRC "/sh/" name ".sh")) @(std-sdk-file "src/km/sdk/std/output.kash")
+rule ${PATH_DIST}/{name:*}.sh : ${str PATH_SRC "/sh/" name ".sh"}, ${std-mode-inputs (str PATH_SRC "/sh/" name ".sh")} ${std-sdk-file "src/km/sdk/std/output.kash"}
 	(std-prepare-output! (first outputs))
 	cp -L --preserve=mode -- (first inputs) (first outputs)
 

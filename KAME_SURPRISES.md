@@ -3,6 +3,39 @@
 Open issues and still-relevant constraints/workarounds. Remove findings when
 confirmed resolved; older version-specific observations are not current retests.
 
+- The documented `(tool "name" | ?)` and `(? (tool "name"))` forms fail to
+  parse inside a Kash `let` in the installed Kame. `tool "name" ?? nil` works
+  there, including for an unavailable `--tool` override.
+- Go 0.7.1 (`3e0f0c500414`): `$x/bun` in an argument resolves `$x` and fails;
+  use `${x/bun}` instead. The bundled CLI reference shows `$x/cp`.
+
+- Go development build: do not put SDK module includes in a declaration loop
+  when they share definitions. `js.km` needs `WWW_DIST_PATH` from `www.km`
+  during output registration. Native `include ...EXPR` composes the discovered
+  files into one scope before registering outputs. Consumers outside the SDK
+  root need read access to `src/km/sdk` for discovery and loading.
+
+- Go 0.7.0 (`1f1bed500994`): globs and path substitutions return typed paths,
+  not strings. `join`, `starts?`, `json`, and equality with authored text
+  are not implicit conversions. SDK inventories use `map str` at that boundary.
+  For wildcard selection, pass explicit path values in a list or a typed pattern,
+  not a string or a scalar path. Kind-filtering an absent explicit list member
+  can fail with `FS_ERR`; probe optional exact entries first.
+
+- Go 0.7.0 (`1f1bed500994`): calling a block-bodied function from a declaration
+  condition reports `PHASE_INVALID`, even for a body with only `let` and
+  `return`. Use expression-bodied functions for declarations and helpers shared
+  with pure output registration.
+
+- Go 0.7.0 (`1f1bed500994`): long infix boolean chains and nested helper calls
+  count toward `EVAL_DEPTH`. Validate SDK output roots at declaration time,
+  not again inside every module membership check used in computed inputs.
+
+- Go 0.7.0 (`1f1bed500994`): a consumer can declare inputs from a sibling SDK
+  checkout, but expression `read` still requires grants for the input path.
+  The JS config snapshot hashes its declared inputs with `sha256sum` without
+  widening expression read authority.
+
 - Native C 0.4.0 (`b6d050b3a7e2`): `do fmt --lang kash` reindents a
   dedented comment into the preceding block. A blank separator does not prevent
   it. This syntax-checked input moves `# Next phase.` under `if` when formatted:

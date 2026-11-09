@@ -1,19 +1,19 @@
 # Shared process boundaries for snapshots, archives, config links and manifests.
-# Included by std.kmk; loading definitions does not probe tools or publish files.
+# Included by std.km; loading definitions does not probe tools or publish files.
 # output.kash supplies project-local output preparation for file producers.
 # Consumer contracts: docs/ref-runtime.md, docs/ref-release.md and
 # docs/ref-integrations.md (managed config links).
-(include ./output.kash)
+include ./output.kash
 
 # Function: std-refuse-link!
 # Refuse a symlinked ancestor between root and path, excluding root itself.
 # Caller supplies normalized absolute paths with path beneath root, and checks
 # root and the final destination separately. This guard creates no directories.
 def std-refuse-link! root path label
-	let parent = (line $(dirname -- $path))
-	let ancestors = (reduce ([paths part] (concat [(str (first paths) "/" part)] paths)) [root] (if (eq? parent root) [] (split "/" (slice (count (str root "/")) parent))))
+	let parent = line $(dirname -- $path)
+	let ancestors = reduce (paths part => (concat [(str (first paths) "/" part)] paths)) [root] (if (eq? parent root) then [] else (split "/" (slice (count (str root "/")) parent)))
 	for item in (slice 0 -1 ancestors)
-		if test -L $item
+		if $?(test -L $item).ok
 			printf "%s: %s\n" $label $item >&err
 			exit 1
 
@@ -23,16 +23,16 @@ def std-refuse-link! root path label
 # its mtime. The unchanged case exits the calling recipe, not just this function.
 # Staging is beside output and removed on ordinary completion or failure.
 def std-tool-version! output command
-	if (= command [])
+	if (command == [])
 		exit 1
 	(std-prepare-output! output)
-	let temporary = (line $(mktemp -- (str output ".XXXXXX")))
+	let temporary = line $(mktemp -- (str output ".XXXXXX"))
 	defer rm -f -- $temporary
 	$...command > $temporary
-	if test ! -s $temporary
+	if $?(test ! -s $temporary).ok
 		printf "Version command produced no output\n" >&err
 		exit 1
-	if test -f $output && cmp -s -- $temporary $output
+	if $?(test -f $output && cmp -s -- $temporary $output).ok
 		exit 0
 	mv -fT -- $temporary $output
 
@@ -42,20 +42,20 @@ def std-tool-version! output command
 # format is gz/bz2 (level text 1..9) or xz (0..9); output is project-local.
 # A failed pipeline preserves the previous archive; successful staging replaces it.
 def std-archive! root output format level files
-	if (= files [])
+	if (files == [])
 		printf "SDK refuses an empty archive\n" >&err
 		exit 1
-	let compressor = (if (and (eq? format "gz") (match? {~[1-9]} level)) ["gzip" "-n" (str "-" level)] (and (eq? format "bz2") (match? {~[1-9]} level)) ["bzip2" (str "-" level)] (and (eq? format "xz") (match? {~[0-9]} level)) ["xz" "--threads=1" (str "-" level)] [])
-	if (= compressor [])
+	let compressor = if ((eq? format "gz") and (match? (pattern "{~[1-9]}") level)) then ["gzip", "-n", (str "-" level)] elif ((eq? format "bz2") and (match? (pattern "{~[1-9]}") level)) then ["bzip2", (str "-" level)] elif ((eq? format "xz") and (match? (pattern "{~[0-9]}") level)) then ["xz", "--threads=1", (str "-" level)] else []
+	if (compressor == [])
 		printf "Unsupported archive format or compression level\n" >&err
 		exit 1
 	(std-prepare-output! output)
-	let temporary = (line $(mktemp -- (str output ".XXXXXX")))
+	let temporary = line $(mktemp -- (str output ".XXXXXX"))
 	defer rm -f -- $temporary
 	# NUL/verbatim framing preserves newline and leading-dash names; disabling
 	# recursion keeps undeclared children out. Normalize metadata and clear options
 	# inherited from the environment so identical inputs can reproduce the archive.
-	printf "%s\\0" $files | sort -z | env -u GZIP -u BZIP -u BZIP2 -u XZ_DEFAULTS -u XZ_OPT LC_ALL=C tar -C $root --null --verbatim-files-from --no-recursion --format=gnu "--mtime=\@0" --owner=0 --group=0 --numeric-owner -cf - -T - | env -u GZIP -u BZIP -u BZIP2 -u XZ_DEFAULTS -u XZ_OPT LC_ALL=C $...compressor > $temporary
+	printf "%s\\0" $files | sort -z | env -u GZIP -u BZIP -u BZIP2 -u XZ_DEFAULTS -u XZ_OPT LC_ALL=C tar -C $root --null --verbatim-files-from --no-recursion --format=gnu "--mtime=@0" --owner=0 --group=0 --numeric-owner -cf - -T - | env -u GZIP -u BZIP -u BZIP2 -u XZ_DEFAULTS -u XZ_OPT LC_ALL=C $...compressor > $temporary
 	mv -fT -- $temporary $output
 
 # Function: std-link-config!
@@ -64,18 +64,18 @@ def std-archive! root output format level files
 # non-link paths are preserved with a diagnostic, without failing preparation.
 # Missing destinations get parent directories and a link, not an ownership receipt.
 def std-link-config! source destination
-	let resolved = (line $(realpath -e -- $source))
-	let root = (line $(pwd -P))
-	let target = (line $(realpath -ms -- $destination))
+	let resolved = line $(realpath -e -- $source)
+	let root = line $(pwd -P)
+	let target = line $(realpath -ms -- $destination)
 	if (not (starts? (str root "/") target))
 		printf "SDK config destination must be inside the project\n" >&err
 		exit 1
 	(std-refuse-link! root target "SDK refuses a symlinked config parent")
-	if test -L $target
+	if $?(test -L $target).ok
 		if (not (eq? (line $(realpath -m -- $target)) resolved))
 			printf "SDK preserves a conflicting config link: %s\n" $target >&err
 			exit 1
-	elif test -e $target
+	elif $?(test -e $target).ok
 		printf "SDK preserves consumer-owned config: %s\n" $target >&err
 	else
 		mkdir -p -- (line $(dirname -- $target))
@@ -86,11 +86,11 @@ def std-link-config! source destination
 # This is a read-only diagnostic, not publication validation; an empty list is valid.
 def std-dist-info! paths
 	for path in paths
-		if test -L $path
+		if $?(test -L $path).ok
 			printf "symlink %s\n" $path
-		elif test -f $path
+		elif $?(test -f $path).ok
 			stat -c "%s %n" -- $path
-		elif test -e $path
+		elif $?(test -e $path).ok
 			printf "not-file %s\n" $path
 		else
 			printf "missing %s\n" $path
@@ -108,22 +108,22 @@ def std-check-dist-members! root paths
 	# would erase the evidence this boundary is meant to reject.
 	if (not (starts? "./" root))
 		(fail root)
-	let root-parts = (split "/" (slice 2 root))
-	if (or (has? "" root-parts) (has? "." root-parts) (has? ".." root-parts))
+	let root-parts = split "/" (slice 2 root)
+	if ((in? "" root-parts) or (in? "." root-parts) or (in? ".." root-parts))
 		(fail root)
-	let root-chain = (reduce ([found part] (concat [(str (first found) "/" part)] found)) ["."] root-parts)
+	let root-chain = reduce (found part => (concat [(str (first found) "/" part)] found)) ["."] root-parts
 	for item in root-chain
-		if test -L $item
+		if $?(test -L $item).ok
 			(fail item)
 	for path in paths
-		if (or (eq? path "") (starts? "/" path))
+		if ((eq? path "") or (starts? "/" path))
 			(fail path)
-		let parts = (split "/" path)
-		if (or (has? "" parts) (has? "." parts) (has? ".." parts))
+		let parts = split "/" path
+		if ((in? "" parts) or (in? "." parts) or (in? ".." parts))
 			(fail path)
-		let chain = (reduce ([found part] (concat [(str (first found) "/" part)] found)) [root] parts)
+		let chain = reduce (found part => (concat [(str (first found) "/" part)] found)) [root] parts
 		for item in chain
-			if test -L $item
+			if $?(test -L $item).ok
 				(fail path)
-		if test ! -f (str root "/" path)
+		if $?(test ! -f (str root "/" path)).ok
 			(fail path)

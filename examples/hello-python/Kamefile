@@ -1,0 +1,9 @@
+SDK_PATH = "../../"
+SDK_MODULES = ["py"]
+SDK_CONFIGS = []
+PROJECT = "hello"
+
+include ../../src/km/sdk.km
+
+task hello : prep
+	$...CMD ${x/uv} run --python $PY_VERSION $PY_BIN -m hello

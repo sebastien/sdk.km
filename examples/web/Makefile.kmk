@@ -1,6 +1,0 @@
-SDK_PATH = ../../
-SDK_MODULES = ["js" "www"]
-SDK_CONFIGS = []
-PROJECT = "hello-web"
-
-(include ../../src/km/sdk.kmk)

@@ -13,25 +13,21 @@ MISE_VERSION ?= "v2026.1.5"
 
 # Symbol: MISE_BIN
 # Installed binary.
-MISE_BIN ?= (joinpath PATH_RUN "bin/mise")
+MISE_BIN ?= joinpath PATH_RUN "bin/mise"
 # Symbol: MISE_CONFIGS
 # Project-local mise config files. Empty disables managed exec.
 MISE_CONFIGS ?= (sorted (unique (concat
-  (mise-config-files ./ "mise") (mise-config-files ./ ".mise") (wildcard "./.tool-versions")
-  (flatmap ([root] (mise-config-files root "mise")) (dirs ./.config))
-  (flatmap ([root] (concat (mise-config-files root "config")
-    (flatmap ([directory] (wildcard (joinpath directory "*.toml")))
-      (dirs (joinpath root "conf.d"))))) (mise-config-dirs)))))
+  (mise-config-files "." "mise") (mise-config-files "." ".mise") (std-glob (pattern "./.tool-versions"))
+  (flatmap (root => (mise-config-files root "mise")) (mise-existing-dir "./.config"))
+  (flatmap (root => (concat (mise-config-files root "config")
+    (flatmap (directory => std-glob ${directory}/*.toml)
+      (mise-existing-dir (joinpath root "conf.d"))))) (mise-config-dirs ())))))
 
-PREP_ALL +=
-  (if
-    (or (sdk-enabled? "mise" USE_TOOLS) (not (= MISE_CONFIGS [])))
-      ["mise-prep"]
-    [])
+PREP_ALL += (if ((sdk-enabled? "mise" USE_TOOLS) or (not (MISE_CONFIGS == []))) then ["mise-prep"]
+  else [])
 
-HELP +=
-  [[name: "mise-prep" kind: "task" summary: "Prepare managed mise and configured tools"]]
-HELP += [[name: "mise-trust" kind: "task" summary: "Explicitly approve reviewed mise configuration"]]
+HELP += [{name: "mise-prep", kind: "task", summary: "Prepare managed mise and configured tools"}]
+HELP += [{name: "mise-trust", kind: "task", summary: "Explicitly approve reviewed mise configuration"}]
 
 # -----------------------------------------------------------------------------
 #
@@ -41,12 +37,16 @@ HELP += [[name: "mise-trust" kind: "task" summary: "Explicitly approve reviewed 
 
 # Conservative inventory, not mise's active-config selection.
 # Environment variants are included without reading MISE_ENV; mise owns precedence.
-(mise-config-files root name) = (wildcard
-  (joinpath root (str name ".toml")) (joinpath root (str name ".*.toml")))
+def mise-config-files root name =
+	concat (filter exists? [(joinpath root (str name ".toml"))]) (std-glob ${root}/${name}.*.toml)
 # Guard each directory level: an executable named ./mise is not a config tree.
 # Directory symlinks are not traversed by default; inventory them explicitly if needed.
-(mise-config-dirs) = (concat (dirs ./mise ./.mise)
-  (flatmap ([root] (dirs (joinpath root "mise"))) (dirs ./.config)))
+def mise-existing-dir path =
+	if ((exists? path) and (lstat path).dir) then [path] else []
+
+def mise-config-dirs () =
+	(concat (mise-existing-dir "./mise") (mise-existing-dir "./.mise")
+		(flatmap (root => mise-existing-dir (joinpath root "mise")) (mise-existing-dir "./.config")))
 
 # -----------------------------------------------------------------------------
 #
@@ -56,12 +56,12 @@ HELP += [[name: "mise-trust" kind: "task" summary: "Explicitly approve reviewed 
 
 # Task: mise-prep
 # Ensures the pinned mise binary exists.
-mise-prep : @{MISE_BIN} @{MISE_CONFIGS}
-	if (not (= MISE_CONFIGS []))
+task mise-prep : ${MISE_BIN} ${MISE_CONFIGS}
+	if (not (MISE_CONFIGS == []))
 		$MISE_BIN install
 
 # The SDK calls trust only explicitly; mise's own install/exec policy is version-specific.
-mise-trust : @{MISE_BIN}
+task mise-trust : ${MISE_BIN}
 	$MISE_BIN trust
 
 # -----------------------------------------------------------------------------
@@ -72,15 +72,15 @@ mise-trust : @{MISE_BIN}
 
 # Artifact: mise binary
 # Stage the upstream shell installer without replacing a good managed binary on failure.
-@{PATH_RUN}/bin/mise : @(std-sdk-file "src/km/sdk/mise.kmk") @{STD_OUTPUT_INPUTS}
-	output = (first outputs)
+rule ${PATH_RUN}/bin/mise : ${std-sdk-file "src/km/sdk/mise.km"} ${STD_OUTPUT_INPUTS}
+	let output = first outputs
 	(std-prepare-output! output)
-	let directory = (line $(mktemp -d -- (str output ".XXXXXX")))
+	let directory = line $(mktemp -d -- (str output ".XXXXXX"))
 	defer rm -rf -- $directory
-	let candidate = (str (abspath directory) "/mise")
-	let installer-env = [MISE_VERSION: MISE_VERSION MISE_INSTALL_PATH: candidate]
-	curl -fsSL https://mise.run | :env $installer-env sh
-	if test ! -f $candidate || test ! -x $candidate || test -L $candidate
+	let candidate = str (abspath directory) "/mise"
+	let installer-env = {MISE_VERSION: MISE_VERSION, MISE_INSTALL_PATH: candidate}
+	curl -fsSL https://mise.run | env: $installer-env sh
+	if $?(test ! -f $candidate || test ! -x $candidate || test -L $candidate).ok
 		printf "SDK mise installer did not produce a regular executable\n" >&err
 		exit 1
 	(std-prepare-output! output)

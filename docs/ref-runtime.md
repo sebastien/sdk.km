@@ -11,6 +11,12 @@ environment variables and gain project/dependency executable, Python and Node
 import paths. Override the command with `--set 'CMD=["env"]'`; an override also
 replaces the default environment wrapper. No environment-read grants are needed.
 
+Ordinary executable references use Kame's `x/` namespace. Override one with,
+for example, `kame --tool bun=/path/to/bun js-info`. Resolution uses Kame's
+startup `PATH`, not paths added later by `CMD` or mise; make the executable
+available there or pass `--tool`. SDK-managed executable artifacts retain their
+explicit path settings so preparation can install them first.
+
 With `mise` selected and a detected config, commands run through `MISE_BIN x --`;
 prep installs configured tools. `MISE_BIN` is an executable path. Review config
 and run `kame mise-trust` explicitly when appropriate. The SDK does not call
@@ -30,7 +36,7 @@ process group, and restores it on normal exit. This requires POSIX Python 3.10+
 and a controlling terminal; without one, it fails instead of silently returning
 success from an inputless Bash. Bash retains its normal interactive `.bashrc`
 behavior. For scripted/nonterminal commands, override it explicitly, for example
-`--set 'PROJECT_SHELL=["bash" "./inspect-environment.sh"]'`. Arguments remain
+`--set 'PROJECT_SHELL=["bash", "./inspect-environment.sh"]'`. Arguments remain
 literal data. Broader cancellation, suspended-job and terminal-recovery behavior
 is not established by the normal startup/exit check.
 
@@ -44,15 +50,15 @@ profile setup, not every vendor installer.
 `USE_PYTHON` accepts requirement strings such as `["rich==13.9.4"]`; `py-prep`
 installs into the project `.venv`, never system Python. Python prep refuses a
 symlinked `.venv`. `PY_VERSION` selects the interpreter requested from uv
-(default `3.14`), `PY_BIN` names the project interpreter and `PY_UV_BIN` the uv
-executable; `PY_BANDIT_OPTS` adds arguments to `py-audit`. Review an existing
+(default `3.14`), `PY_BIN` names the interpreter inside uv's project environment,
+and `x/uv` selects uv; `PY_BANDIT_OPTS` adds arguments to `py-audit`. Review an existing
 environment before changing its interpreter version. `USE_BUN` accepts Bun
 package specifications. JavaScript commands
-support Bun only; `JS_BIN` and `CMD` override invocation, not compiler/runtime
-semantics. The shared `std/bun.kmk` library owns `JS_BIN` and common compiler
+support Bun only; `--tool bun=PATH` and `CMD` override invocation, not compiler/runtime
+semantics. The shared `std/bun.km` library owns common compiler
 preparation, including when the `js` module is disabled. There is no runtime
 selector. The SDK does not install or pin Bun: provide it
-through `mise`, an explicit `PATH` entry, or an installed `JS_BIN`. Package
+through the startup `PATH` or `--tool bun=PATH`. Package
 preparation is an intentional task on prep, not an
 installation-success stamp; empty `py-prep` and `js-prep` selections do nothing.
 
@@ -117,7 +123,7 @@ preparation waits for selected runtime/tool setup.
 
 Content-producing tools are fingerprinted by their reported version text. Bun
 outputs use the private `PATH_RUN/.sdk/bun-version.txt` snapshot refreshed after
-selected prep with `CMD JS_BIN --version`; HTML and XML transforms use separate Tidy
+selected prep with `CMD` and `x/bun --version`; HTML and XML transforms use separate Tidy
 (`-version`) and `xsltproc` (`--version`) snapshots. Archives track GNU tar and the
 selected compressor (gzip, bzip2 or xz). Compare-before-replace preserves each
 snapshot when its reported text is unchanged, so unrelated outputs remain reusable.
@@ -177,6 +183,6 @@ artifacts, version snapshots record probe output rather than success, and the
 private `opencode-links.tsv` / `py-dist` records are bookkeeping, not artifacts.
 
 Shell audit/format selection uses typed `SOURCES_SH` and `SH_SOURCES`
-lists, with `SH_CHECK_BIN`/`SH_FMT_BIN` executable overrides and typed `*_OPTS` lists.
+lists, with `--tool shellcheck=PATH` / `--tool shfmt=PATH` overrides and typed `*_OPTS` lists.
 Direct tasks wait for `PREP_ALL`; install tools explicitly or contribute their
 preparation through that list. Empty selections invoke no linter or formatter.

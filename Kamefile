@@ -4,9 +4,9 @@
 # Created: 2026-10-17
 # Updated: 2026-10-17
 
-SDK_PATH = ./
+SDK_PATH = "./"
 SDK_TITLE = "sdk.km"
 
-(include ./src/km/sdk.kmk)
+include ./src/km/sdk.km
 
 # EOF

@@ -7,8 +7,8 @@ the shared core.
 
 ## Module layout
 
-One public `.kmk` entry point per module. Looking at `src/km/sdk/` is the module list.
-Internal libraries live under their owner, such as `std/bun.kmk` for shared Bun
+One public `.km` entry point per module. Looking at `src/km/sdk/` is the module list.
+Internal libraries live under their owner, such as `std/bun.km` for shared Bun
 configuration and `std/output.kash` for output preparation. Process
 boundaries that stay files live beside the module that owns them
 (`src/km/sdk/<module>/`). Keep orchestration in Kash recipes and reusable process
@@ -22,24 +22,27 @@ Bash export quoting, terminal handoff, and vendor installer protocols. Stderr ro
 
 | Kind | Shape | Example |
 | --- | --- | --- |
-| Overridable setting | `UPPER_SNAKE`, assigned with `?=` | `JS_BIN ?= "bun"` |
+| Overridable setting | `UPPER_SNAKE`, assigned with `?=` | `PY_VERSION ?= "3.14"` |
 | Derived value | `UPPER_SNAKE`, assigned with `=` | `JS_BUNDLE_FILES` |
 | Project root | `PATH_<ROLE>` | `PATH_SRC`, `PATH_DIST` |
 | Module root | `<MODULE>_<ROLE>_PATH` | `WWW_DIST_PATH`, `TF_SOURCE_PATH` |
 | Inventory | `SOURCES_<LANG>`, `TESTS_<LANG>` | `SOURCES_PY` |
-| Executable | `<MODULE>_BIN`, or `<MODULE>_<TOOL>_BIN` | `TF_BIN`, `SH_FMT_BIN` |
+| Executable | Kame tool namespace | `x/terraform`, `x/shfmt` |
 | Complete command argv | `<MODULE>_COMMAND` | `CLOUDFLARE_COMMAND` |
 | Function | `<module>-<verb>` | `py-dist-source` |
 | Predicate | trailing `?` | `sdk-module?` |
 | Effect | trailing `!` for process execution or mutation | `std-prepare-output!` |
 | Task | `<module>-<verb>`, or a bare phase | `tf-plan`, `prep` |
 | Service | `service <module>-<verb>` | `www-run` |
-| Help | `HELP += [[name: kind: summary:]]` | `kind` is `task`, `service` or native `command` |
+| Help | `HELP += [{name: "...", kind: "task", summary: "..."}]` | `kind` is `task`, `service` or native `command` |
 
 Group settings, derived inventories, phase/help registrations, functions, task
 rules and artifact rules in that order where practical. Small modules need no
 empty sections. Document consumer `?=` settings and list supported public tasks
 in `HELP`; prerequisite-only orchestration tasks are internal, not aliases.
+Resolve ordinary executables with `x/NAME` and override them with
+`--tool NAME=PATH`. SDK-managed executable artifacts retain explicit paths so
+their installation can be scheduled before execution.
 Do not keep a second name for the same setting or task. `std` is always loaded;
 other modules are not. Compatibility with the old Make SDK is not required.
 

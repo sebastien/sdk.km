@@ -1,4 +1,4 @@
-# Terraform workspace synchronization and operation sequencing, included by tf.kmk.
+# Terraform workspace synchronization and operation sequencing, included by tf.km.
 # Loading defines helpers only. Calls use the including module's TF_* settings,
 # path/flag functions and std helpers; process boundaries use Terraform, GNU file
 # utilities, tf-capture.sh and, when logging is enabled, tf-log.py through Python.
@@ -11,21 +11,21 @@
 # select only selects. TF_ENV is applied to each process. Failures stop sequencing;
 # selection failure reports its status without automatically retrying init.
 def tf-invoke! mode ws root log prefix operation
-	let logging = (not (eq? log ""))
+	let logging = not (eq? log "")
 	# Apply the same environment and optional phase log to init and operation calls.
 	def tf-exec phase command
-		if (eq? logging :true)
-			:env $TF_ENV python3 (std-sdk-file "src/km/sdk/tf/tf-log.py") $log $phase $...command
+		if (eq? logging true)
+			env: $TF_ENV python3 (std-sdk-file "src/km/sdk/tf/tf-log.py") $log $phase $...command
 		else
-			:env $TF_ENV $...command
+			env: $TF_ENV $...command
 	if (eq? mode "init")
 		(tf-exec "init" (concat prefix operation))
-		(tf-exec "select" (concat prefix ["workspace" "select" "-or-create" ws]))
-	elif (or (eq? mode "run") (eq? mode "select"))
+		(tf-exec "select" (concat prefix ["workspace", "select", "-or-create", ws]))
+	elif ((eq? mode "run") or (eq? mode "select"))
 		# Keep selection output on stderr and preserve its failure status after the
 		# SDK diagnostic, leaving operation stdout available for data-producing calls.
-		let selector = (if (eq? log "") prefix (concat ["python3" (std-sdk-file "src/km/sdk/tf/tf-log.py") log "select"] prefix))
-		:env $TF_ENV bash (std-sdk-file "src/km/sdk/tf/tf-capture.sh") $ws $root $...selector workspace select $ws
+		let selector = if (eq? log "") then prefix else (concat ["python3", (std-sdk-file "src/km/sdk/tf/tf-log.py"), log, "select"] prefix)
+		env: $TF_ENV bash (std-sdk-file "src/km/sdk/tf/tf-capture.sh") $ws $root $...selector workspace select $ws
 		if (not (eq? mode "select"))
 			(tf-exec "operation" (concat prefix operation))
 	else
@@ -39,43 +39,44 @@ def tf-invoke! mode ws root log prefix operation
 # Refuse unowned destination conflicts and unsafe paths before copying. Stage all
 # copies first; publication can be partial and is retryable, not transactional.
 def tf-sync! workspace
-	let ws = (tf-ws workspace)
-	let root = (joinpath TF_RUN_PATH ws)
-	let manifest = (str root "/.sdk-sources.json")
-	sources = (filter tf-source-path? (map ([path] (relpath TF_SOURCE_PATH path)) (files (str TF_SOURCE_PATH "/**"))))
-	if test -d $TF_SOURCE_PATH
+	let ws = tf-ws workspace
+	let root = joinpath TF_RUN_PATH ws
+	let manifest = str root "/.sdk-sources.json"
+	let sources = filter tf-source-path? (map (path => relpath (str TF_SOURCE_PATH) path) (std-glob :+files ${TF_SOURCE_PATH}/**))
+	if $?(test -d $TF_SOURCE_PATH).ok
 		(tf-sync-path root "source-check")
 	else
 		(fail! (str "Terraform source path is missing or not a directory: " TF_SOURCE_PATH))
-	if (not (eq [] (filter tf-source-path? (map ([path] (relpath TF_SOURCE_PATH path)) (wildcard :+symlinks (str TF_SOURCE_PATH "/**"))))))
+	if (not (empty? (filter tf-source-path? (map (path => relpath (str TF_SOURCE_PATH) path) (std-glob :+symlinks ${TF_SOURCE_PATH}/**)))))
 		(fail! "Terraform source symlinks are not supported; use regular files")
-	if (has? manifest (wildcard :+symlinks (str root "/*")))
+	if $?(test -L $manifest).ok
 		(fail! "Terraform source manifest must not be a symlink")
-	if test -e $manifest
-		if test ! -f $manifest
+	if $?(test -e $manifest).ok
+		if $?(test ! -f $manifest).ok
 			(fail! "Terraform source manifest must be a regular file")
-		if (not (eq (line $(stat -c %h -- $manifest)) "1"))
+		if (not (eq? (line $(stat -c %h -- $manifest)) "1"))
 			(fail! "Terraform source manifest must not have multiple links")
-	previous = (if (exists? manifest) (parse-json (text (read manifest))) [])
+	# This task replaces its own manifest; do not record it as a tracked input.
+	let previous = if $?(test -e $manifest).ok then (parse-json $(cat -- $manifest)) else []
 	if (not (list? previous))
 		(fail! "Invalid Terraform source manifest")
 	# Validate both old and current membership before granting any write/delete
 	# authority. Mere presence beneath the workspace does not establish ownership.
-	(map ([path] (tf-sync-path root path)) (unique (concat previous sources)))
+	(map (path => (tf-sync-path root path)) (unique (concat previous sources)))
 	for path in (unique (concat previous sources))
-		let destination = (tf-sync-path root path)
-		if test -e $destination
-			if (not (has? path previous))
+		let destination = tf-sync-path root path
+		if $?(test -e $destination).ok
+			if (not (in? path previous))
 				(fail! (str "Terraform refuses an unowned source destination: " destination))
-			if test ! -f $destination
+			if $?(test ! -f $destination).ok
 				(fail! "Terraform source destination must be a regular file")
-			if (not (eq (line $(stat -c %h -- $destination)) "1"))
+			if (not (eq? (line $(stat -c %h -- $destination)) "1"))
 				(fail! "Terraform source destination must not have multiple links")
 	mkdir -p $root
-	let staging = (line $(mktemp -d -- (str root "/.sdk-sync.XXXXXX")))
+	let staging = line $(mktemp -d -- (str root "/.sdk-sync.XXXXXX"))
 	defer rm -rf -- $staging
 	for path in sources
-		let staged = (joinpath staging path)
+		let staged = joinpath staging path
 		mkdir -p -- (dirname staged)
 		cp -a -- (joinpath TF_SOURCE_PATH path) $staged
 	# Publish pending ownership (previous union current) before replacing files.
@@ -83,11 +84,11 @@ def tf-sync! workspace
 	printf %s (json (unique (concat previous sources))) > (str staging "/.sdk-sources.json")
 	mv -fT -- (str staging "/.sdk-sources.json") $manifest
 	for path in sources
-		let destination = (tf-sync-path root path)
+		let destination = tf-sync-path root path
 		mkdir -p -- (dirname destination)
 		mv -fT -- (joinpath staging path) $destination
 	# Drop stale owned sources, then narrow the receipt to the current selection.
-	(map ([path] (run! "rm" "-f" "--" (tf-sync-path root path))) (filter-out ([path] (has? path sources)) previous))
+	(map (path => (run! "rm" "-f" "--" (tf-sync-path root path))) (filter-out (path => (in? path sources)) previous))
 	printf %s (json sources) > (str staging "/.sdk-sources.json")
 	mv -fT -- (str staging "/.sdk-sources.json") $manifest
 
@@ -95,17 +96,17 @@ def tf-sync! workspace
 # Refresh workspace sources, select the existing workspace, then invoke subcommand
 # argv. A failed sync or selection prevents the operation; no implicit init occurs.
 def tf-run! workspace operation
-	let ws = (tf-ws workspace)
+	let ws = tf-ws workspace
 	(tf-sync! ws)
-	let root = (abspath (joinpath TF_RUN_PATH ws))
+	let root = abspath (joinpath TF_RUN_PATH ws)
 	(tf-invoke! "run" ws root (tf-operation-log ws) (tf-prefix root) operation)
 
 # Function: tf-initialize!
 # Refresh sources and run init with caller flags plus configured backend/input
 # flags, then select/create the workspace. Init failure prevents selection.
 def tf-initialize! workspace flags
-	let ws = (tf-ws workspace)
+	let ws = tf-ws workspace
 	(tf-sync! ws)
-	let root = (abspath (joinpath TF_RUN_PATH ws))
-	let operation = (concat ["init"] flags (tf-input-flags) (tf-backend-flags) TF_FLAGS)
+	let root = abspath (joinpath TF_RUN_PATH ws)
+	let operation = concat ["init"] flags (tf-input-flags ()) (tf-backend-flags ()) TF_FLAGS
 	(tf-invoke! "init" ws root (tf-operation-log ws) (tf-prefix root) operation)

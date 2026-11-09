@@ -1,5 +1,0 @@
-SDK_PATH = ../../
-SDK_MODULES = ["tf"]
-SDK_CONFIGS = []
-
-(include ../../src/km/sdk.kmk)

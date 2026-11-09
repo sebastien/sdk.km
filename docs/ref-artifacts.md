@@ -16,7 +16,7 @@ otherwise beneath `PATH_DIST`.
 `tsconfig.json` exists. `js-typecheck` runs only that conditional typecheck. Both
 invoke `bun x --package typescript tsc --noEmit`: `tsc` is the executable from
 the `typescript` package, not an unqualified package guess. They honor `CMD` and
-`JS_BIN`, wait for selected preparation, and fail when the compiler fails. With no
+`--tool bun=PATH`, wait for selected preparation, and fail when the compiler fails. With no
 config they skip TypeScript. Unlike standalone `sdk-typecheck`, module tasks retain
 Bun's normal package-resolution/install policy; they are not an offline or
 `--no-install` interface. Real compiler/package resolution remains unverified.
@@ -82,7 +82,7 @@ These are source-mapping checks within one rule, not restrictions on more-specif
 Kame producers. HTML, XML and CSS transforms stage their output before replacement;
 a failed tool does not truncate the previous output.
 
-`kame --set WWW_BUNDLE=:true www-bundle` reserves `index.html` for the bundle
+`kame --set WWW_BUNDLE=true www-bundle` reserves `index.html` for the bundle
 page. Without this typed flag, authored HTML (including `index.html` and
 `bundle.html`) remains ordinary tidied HTML. Bundle mode needs a complete JS
 build. Its page links declared bundle CSS by default. `WWW_BUNDLE_STYLES` selects
@@ -92,7 +92,7 @@ the bundle and selected styles inside its root.
 When `js` is disabled, `www` supplies bundle output paths but not producers:
 the consumer must provide rules for those JS files before enabling either bundle mode.
 
-`kame --set WWW_BUNDLE_DEBUG=:true www-bundle-debug` reserves `index.debug.html`
+`kame --set WWW_BUNDLE_DEBUG=true www-bundle-debug` reserves `index.debug.html`
 for an unminified page built from the same source `html/index.html`. It references
 `JS_BUNDLE_DEBUG_OUTPUT` and links declared debug CSS by default;
 `WWW_BUNDLE_DEBUG_STYLES` selects other declared styles. Enabling this mode adds

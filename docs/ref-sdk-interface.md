@@ -1,21 +1,27 @@
 # SDK interface
 
 The SDK exposes a common command and configuration surface through
-`src/km/sdk.kmk`. Select only the modules a project needs; modules contribute
+`src/km/sdk.km`. Select only the modules a project needs; modules contribute
 targets and phase tasks to the shared interface. Names follow
 [the conventions](ref-conventions.md).
 
 ## Include and module selection
 
-`SDK_PATH` is an explicit path to the SDK. Create `Makefile.kmk` with a literal,
+`SDK_PATH` is an explicit path to the SDK. Create `Kamefile` with a literal,
 source-relative include (not Make's `$(SDK_PATH)` interpolation):
 
 ```kame
-SDK_PATH = ./deps/sdk
+SDK_PATH = "./deps/sdk"
 SDK_MODULES = []
 
-(include ./deps/sdk/src/km/sdk.kmk)
+include ./deps/sdk/src/km/sdk.km
 ```
+
+Use Kame 0.7 and its unified grammar. For existing consumers, rename
+`Makefile.kmk` to `Kamefile` (or `Makefile.km`) and update the SDK include.
+In project declarations, use `task`/`rule`, comma-separated lists, `{key: value}`
+records, `true`/`false` booleans, and `${EXPR}` expansions. **Foreign-shell
+recipes** still use `@{EXPR}` for Kame interpolation.
 
 Install Kame separately; no Make bootstrap is shipped. `std` is always loaded,
 so an empty module list provides the core commands. `SDK_MODULES` selects the rest:
@@ -23,14 +29,18 @@ so an empty module list provides the core commands. `SDK_MODULES` selects the re
 `py`, `js`, `cljs`, `sh`, `www`, `tools`, `mise`, `github`, `opencode`, `release`,
 `secrets`, `appdeploy`, `aws`, `tf`, `cloudflare`.
 
-The compatibility default loads every module. `SDK_MODULES` accepts a typed list
-or space-separated text. Set overrides before the include or use `NAME=VALUE`,
-`--define`, or `--set`:
+By default the SDK discovers all optional module entry points in filename order.
+`SDK_MODULES` accepts a typed list or space-separated text; explicit selections
+load in the given order. Loading requires a native Kame with batch includes and
+read access to the SDK's `src/km/sdk/` directory. For an SDK outside the project
+root, grant that directory explicitly, alongside any project reads.
+
+Set overrides before the include or use `NAME=VALUE`, `--define`, or `--set`:
 
 ```sh
 kame --define SDK_MODULES=py check
 KAME_SDK_MODULES=sh kame check
-kame --set 'SDK_MODULES=["py" "sh"]' check
+kame --set 'SDK_MODULES=["py", "sh"]' check
 ```
 
 There is no clone-during-include or `src/mk/*.pre.mk` hook.
@@ -126,18 +136,19 @@ has no effect. The convention is one name per setting
 
 | Legacy setting | Current status |
 | --- | --- |
-| `BUN` | `JS_BIN` |
+| `OPENCODE_BIN`, `JS_BIN`, `PY_UV_BIN`, `PY_DIST_BIN`, `WWW_PYTHON_BIN`, `WWW_TIDY_BIN`, `WWW_XSLT_BIN`, `SH_CHECK_BIN`, `SH_FMT_BIN`, `TF_BIN` | Retired. Select the corresponding executable with `--tool NAME=PATH`; see [toolchain](ref-runtime.md#command-environment). |
+| `BUN` | `--tool bun=PATH` |
 | `USE_NODE` | `USE_BUN` (Bun package specifications) |
-| `BUN_VERSION` | Retired. The SDK never installed Bun; supply it through `mise`, `PATH`, or `JS_BIN`. |
+| `BUN_VERSION` | Retired. The SDK never installed Bun; supply it through startup `PATH` or `--tool bun=PATH`. |
 | `NODE`, `NPM`, `NODE_VERSION` | Retired. JavaScript commands support Bun only. |
 | `PYTHON` | `PY_BIN` |
 | `PYTHON_VERSION` | `PY_VERSION` |
-| `UV` | `PY_UV_BIN` |
-| `HTMLTIDY` | `WWW_TIDY_BIN` |
-| `SHELLCHECK`, `SHELLCHECK_OPTS` | `SH_CHECK_BIN`, `SH_CHECK_OPTS` |
-| `SHFMT`, `SHFMT_OPTS` | `SH_FMT_BIN`, `SH_FMT_OPTS` |
-| `TF_CLI` | `TF_BIN` |
-| `JS_RUNTIME` | Retired. Bun is the only runtime; configure `JS_BIN` and `CMD`. |
+| `UV` | `--tool uv=PATH` |
+| `HTMLTIDY` | `--tool tidy=PATH` |
+| `SHELLCHECK`, `SHELLCHECK_OPTS` | `--tool shellcheck=PATH`, `SH_CHECK_OPTS` |
+| `SHFMT`, `SHFMT_OPTS` | `--tool shfmt=PATH`, `SH_FMT_OPTS` |
+| `TF_CLI` | `--tool terraform=PATH` |
+| `JS_RUNTIME` | Retired. Bun is the only runtime; configure `--tool bun=PATH` and `CMD`. |
 | `AWS_SSO_TENANCY` | Retired. Configure SSO through the AWS CLI. |
 | `TF_DYNAMODB_NAME` | Retired. It did not configure a backend or lock table. |
 | `SH_AUDIT_SOURCES` | `SH_SOURCES`, shared by audit and formatting. |

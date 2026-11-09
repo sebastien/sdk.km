@@ -1,0 +1,43 @@
+# Module: sdk
+# Front door. Loads std, then each enabled module.
+#
+# SDK_MODULES accepts a typed list or a space-separated string override.
+
+# Symbol: SDK_PATH
+# Explicit path to this SDK.
+SDK_PATH ?= "./"
+# Discover the optional module entry points in filename order; std loads separately.
+SDK_MODULES_AVAILABLE = filter-out "std" (map (file => (splitext (basename file)).0) (files ${module/dir}/sdk/*.km))
+
+
+# Symbol: SDK_MODULES
+# Enabled modules. A typed list or space-separated text.
+SDK_MODULES ?= SDK_MODULES_AVAILABLE
+
+# Function: sdk-list
+# Typed lists retain spaces inside elements; legacy text splits on ASCII spaces.
+def sdk-list value = (if (string? value) then (filter-out "" (split " " value))
+  elif ((list? value) and ((filter-out string? value) == [])) then value
+  else (fail! "SDK list settings require a list of strings or space-separated text"))
+
+# Function: sdk-enabled?
+# Exact membership, never substring matching.
+def sdk-enabled? name value = in? name (sdk-list value)
+
+# Function: sdk-module?
+# True when NAME is enabled in SDK_MODULES.
+def sdk-check-modules selected unknown =
+	(if (empty? unknown) then selected
+	else (fail! (str "unknown SDK modules: " (join " " unknown))))
+
+SDK_MODULES_SELECTED = sdk-check-modules (sdk-list SDK_MODULES) (filter-out (item => in? item SDK_MODULES_AVAILABLE) (sdk-list SDK_MODULES))
+def sdk-module? name = in? name SDK_MODULES_SELECTED
+
+include ./sdk/std.km
+
+# Validate once during loading, before any optional module registers outputs.
+if (std-validate-roots ())
+	# Compose the files together so modules can reference each other's definitions.
+	include ...(map (name => ./sdk/${name}.km) SDK_MODULES_SELECTED)
+
+# EOF

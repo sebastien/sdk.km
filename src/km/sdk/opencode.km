@@ -1,0 +1,106 @@
+# Module: opencode
+# Links selected OpenCode agents and skills. Does not delete unmanaged links at load.
+
+# -----------------------------------------------------------------------------
+#
+# SYMBOLS
+#
+# -----------------------------------------------------------------------------
+
+# Symbol: OPENCODE_SKILLS
+# Skill directory names resolved against OPENCODE_SKILL_ROOTS. Defaults to
+# dependency-provided skills; add SDK skill names such as "review-ts" explicitly.
+OPENCODE_SKILLS ?= sorted (unique (map (path => (basename (dirname path))) (std-glob ${PATH_DEPS}/*/docs/skills/*/SKILL.md)))
+
+# Symbol: OPENCODE_AGENTS
+# Space-separated agent names, without the .md suffix.
+OPENCODE_AGENTS ?= ""
+# Symbol: OPENCODE_RULES
+# Rule file names to link.
+OPENCODE_RULES ?= []
+# Symbol: OPENCODE_ASSETS_PATH
+# SDK OpenCode asset root.
+OPENCODE_ASSETS_PATH ?= std-sdk-file "etc/opencode"
+# Symbol: OPENCODE_SKILL_ROOTS
+# Directories scanned for skills.
+OPENCODE_SKILL_ROOTS ?= concat [(joinpath OPENCODE_ASSETS_PATH "skills")] (std-glob ${PATH_DEPS}/*/docs/skills)
+# Symbol: OPENCODE_REQUIRE_CLI
+# Fail prep when the CLI is missing. Typed boolean.
+OPENCODE_REQUIRE_CLI ?= true
+# Symbol: OPENCODE_LINKS_FILE
+# Private record of links this prep created.
+OPENCODE_LINKS_FILE ?= joinpath PATH_RUN "opencode-links.tsv"
+
+PREP_ALL += ["opencode-prep"]
+
+HELP += [{name: "opencode-prep", kind: "task", summary: "Link selected agents and skills"}]
+HELP += [{name: "opencode-check", kind: "task", summary: "Check that the opencode CLI is on PATH"}]
+HELP += [{name: "opencode-list", kind: "task", summary: "Show selected and available agents and skills"}]
+HELP += [{name: "opencode-install", kind: "task", summary: "Install the OpenCode CLI when it is missing"}]
+
+# -----------------------------------------------------------------------------
+#
+# FUNCTIONS
+#
+# -----------------------------------------------------------------------------
+
+# Function: opencode-name
+# Selections are names, not paths that can escape the managed destinations.
+def opencode-name name = if (match? (pattern "{name:~[A-Za-z0-9][A-Za-z0-9_.-]*}") name) then name else (fail! "OpenCode selections must be simple names, not paths")
+
+# Function: opencode-skill-links
+# One selected source, two destinations; preparation owns only links it creates.
+def opencode-skill-links selection
+	let name = opencode-name selection
+	let candidates = filter (path => (exists? (joinpath path "SKILL.md"))) (map (root => (joinpath root name)) OPENCODE_SKILL_ROOTS)
+	let src = if ((count candidates) == 1) then (first candidates) else (fail! (str "expected exactly one skill source for " name))
+	return [{destination: (str ".opencode/skills/" name), source: src},
+    {destination: (str ".agents/skills/" name), source: src}]
+
+# Function: opencode-agent-links
+def opencode-agent-links selection
+	let name = opencode-name selection
+	return [{destination: (str ".opencode/agents/" name ".md"), source: (joinpath OPENCODE_ASSETS_PATH "agents" (str name ".md"))}]
+
+def opencode-rule-links selection
+	let name = opencode-name selection
+	return [{destination: (str ".opencode/rules/" name ".md"), source: (joinpath OPENCODE_ASSETS_PATH "rules" (str name ".md"))}]
+
+include ./opencode/reconcile.kash
+
+# -----------------------------------------------------------------------------
+#
+# RULES
+#
+# -----------------------------------------------------------------------------
+
+# Task: opencode-prep
+# Links selected skills and agents into .opencode and .agents.
+task opencode-prep : ${STD_OUTPUT_INPUTS} ${std-sdk-file "src/km/sdk/opencode/reconcile.kash"} ${std-sdk-file "src/km/sdk/std/process.kash"} ${if OPENCODE_REQUIRE_CLI then ["opencode-check"] else []} ${if (sdk-module? "github") then ["github-prep"] else []} ${if ((sdk-module? "tools") and (not (blank? GITDEPS_FILE))) then ["tools-gitdeps"] else []}
+	let links = concat (flatmap opencode-skill-links (sdk-list OPENCODE_SKILLS)) (flatmap opencode-agent-links (sdk-list OPENCODE_AGENTS)) (flatmap opencode-rule-links (sdk-list OPENCODE_RULES))
+	(opencode-reconcile! OPENCODE_LINKS_FILE links)
+
+# Task: opencode-check
+# Fails when the CLI is missing.
+task opencode-check
+	x/opencode --version
+
+# Task: opencode-list
+# Prints selection and what the SDK ships.
+task opencode-list
+	printf "skills=%s\nagents=%s\nrules=%s\nroot=%s\n" (join " " (sdk-list OPENCODE_SKILLS)) (join " " (sdk-list OPENCODE_AGENTS)) (join " " (sdk-list OPENCODE_RULES)) (str OPENCODE_ASSETS_PATH)
+	(map (root => (out! (str (join "\n" (std-glob ${root}/*/SKILL.md)) "\n"))) OPENCODE_SKILL_ROOTS)
+	(out! (str (join "\n" (std-glob ${OPENCODE_ASSETS_PATH}/agents/*.md)) "\n"))
+	(out! (str (join "\n" (std-glob ${OPENCODE_ASSETS_PATH}/rules/*.md)) "\n"))
+
+# Task: opencode-install
+# Installs the CLI only when the configured tool is unavailable.
+task opencode-install
+	let executable = tool "opencode" ?? nil
+	if executable
+		echo $executable
+	else
+		curl -fsSL https://opencode.ai/install | bash
+		x/opencode --version
+
+# EOF

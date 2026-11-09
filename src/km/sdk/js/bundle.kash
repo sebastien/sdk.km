@@ -1,5 +1,5 @@
 # Build and publish one declared JavaScript bundle output group.
-# Included by js.kmk; loading this library defines behavior but runs no build.
+# Included by js.km; loading this library defines behavior but runs no build.
 # std/output.kash is already loaded with std and supplies the output-path guard.
 # Consumer contract: docs/ref-artifacts.md, "JavaScript bundle groups".
 
@@ -17,20 +17,20 @@
 def js-bundle! mode dist outputs command
 	# Validate the declared group before invoking the compiler. Lexical absolute
 	# paths enforce containment; the shared guard separately rejects linked parents.
-	let root = (line $(realpath -ms -- $dist))
-	if (not (has? mode ["browser" "server"]))
+	let root = line $(realpath -ms -- $dist)
+	if (not (in? mode ["browser", "server"]))
 		printf "SDK bundle: invalid mode\n" >&err
 		exit 1
-	if (or (= outputs []) (= command []))
+	if ((outputs == []) or (command == []))
 		printf "SDK bundle: expected outputs and command argv\n" >&err
 		exit 1
-	let primary = (first outputs)
-	let base = (line $(dirname -- (line $(realpath -ms -- $primary))))
+	let primary = first outputs
+	let base = line $(dirname -- (line $(realpath -ms -- $primary)))
 	for output in outputs
 		if (includes? "/../" (str "/" output "/"))
 			printf "SDK bundle: parent traversal in output\n" >&err
 			exit 1
-		let absolute = (line $(realpath -ms -- $output))
+		let absolute = line $(realpath -ms -- $output)
 		if (not (starts? (str root "/") absolute))
 			printf "SDK bundle: outputs must be beneath PATH_DIST\n" >&err
 			exit 1
@@ -39,27 +39,27 @@ def js-bundle! mode dist outputs command
 			exit 1
 		(std-prepare-output! output)
 	# Relative names connect final paths to staging and expose normalized duplicates.
-	let names = (map ([output] (slice (count (str base "/")) (abspath output))) outputs)
+	let names = map (output => (slice (count (str base "/")) (str (abspath output)))) outputs
 	if (not (eq? (count names) (count (unique names))))
 		printf "SDK bundle: duplicate output paths\n" >&err
 		exit 1
-	let primary-name = (first names)
+	let primary-name = first names
 	# Stage beside the primary so final moves normally stay on the same filesystem.
 	# Deferred cleanup removes this private workspace on ordinary success or failure.
-	let workspace = (line $(mktemp -d -- (str base "/.sdk-bundle.XXXXXX")))
+	let workspace = line $(mktemp -d -- (str base "/.sdk-bundle.XXXXXX"))
 	defer rm -rf -- $workspace
-	let stage = (str workspace "/files")
+	let stage = str workspace "/files"
 	mkdir -- $stage
 	if (eq? mode "server")
 		$...command --outfile (str stage "/" primary-name)
 	else
 		# Use Bun's [ext] placeholder so CSS companions can retain their .css suffix.
-		let naming = (if (ends? ".js" primary-name) (str (slice 0 -3 primary-name) ".[ext]") primary-name)
+		let naming = if (ends? ".js" primary-name) then (str (slice 0 -3 primary-name) ".[ext]") else primary-name
 		$...command (str "--outdir=" stage) (str "--entry-naming=" naming)
 	# Validate the entire emission before replacing any prior file. Sorted,
 	# NUL-framed relative names preserve filenames containing spaces or newlines.
-	let expected = (str workspace "/expected")
-	let emitted = (str workspace "/emitted")
+	let expected = str workspace "/expected"
+	let emitted = str workspace "/emitted"
 	printf "%s\\0" $names | sort -z > $expected
 	find $stage -mindepth 1 ! -type d -printf "%P\\0" | sort -z > $emitted
 	if (not (eq? (line $(find $stage -mindepth 1 ! -type d ! -type f -print -quit)) ""))
@@ -74,7 +74,7 @@ def js-bundle! mode dist outputs command
 	# Recheck each destination before publication. This is not a group transaction
 	# and does not prune old sidecars that are no longer declared.
 	for output in outputs
-		let absolute = (line $(realpath -ms -- $output))
-		let name = (slice (count (str base "/")) absolute)
+		let absolute = line $(realpath -ms -- $output)
+		let name = slice (count (str base "/")) absolute
 		(std-prepare-output! output)
 		mv -fT -- (str stage "/" name) $output

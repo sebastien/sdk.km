@@ -1,5 +1,5 @@
 # Shared output-path guard for SDK recipes and external installer adapters.
-# Loaded by std.kmk through process.kash; adapters also use kame do run directly.
+# Loaded by std.km through process.kash; adapters also use kame do run directly.
 # Loading this library only defines std-prepare-output!; it creates no paths.
 
 # Function: std-prepare-output!
@@ -14,25 +14,25 @@ def std-prepare-output! output
 	if (includes? "/../" (str "/" output "/"))
 		printf "SDK output must not contain parent traversal\n" >&err
 		exit 1
-	let root = (line $(pwd -P))
+	let root = line $(pwd -P)
 	# Normalize without following links: resolving them here would hide ancestry
 	# that must be rejected below. The trailing slash also excludes sibling roots.
-	let target = (line $(realpath -ms -- $output))
+	let target = line $(realpath -ms -- $output)
 	if (not (starts? (str root "/") target))
 		printf "SDK output must be inside the project\n" >&err
 		exit 1
-	if (or (eq? target (str root "/.kame")) (starts? (str root "/.kame/") target))
+	if ((eq? target (str root "/.kame")) or (starts? (str root "/.kame/") target))
 		printf "SDK output must not be inside Kame engine state\n" >&err
 		exit 1
-	let parent = (line $(dirname -- $target))
+	let parent = line $(dirname -- $target)
 	# Build [parent ... root] without recursion or mutable loop bindings. The slice
 	# excludes root itself, which pwd -P already resolved to a physical directory.
-	let ancestors = (reduce ([paths part] (concat [(str (first paths) "/" part)] paths)) [root] (if (eq? parent root) [] (split "/" (slice (count (str root "/")) parent))))
+	let ancestors = reduce (paths part => (concat [(str (first paths) "/" part)] paths)) [root] (if (eq? parent root) then [] else (split "/" (slice (count (str root "/")) parent)))
 	for path in (slice 0 -1 ancestors)
-		if test -L $path
+		if $?(test -L $path).ok
 			printf "SDK refuses a symlinked output parent: %s\n" $path >&err
 			exit 1
-	if test -L $target || test -d $target
+	if $?(test -L $target || test -d $target).ok
 		printf "SDK output conflicts with a link or directory: %s\n" $target >&err
 		exit 1
 	mkdir -p -- $parent

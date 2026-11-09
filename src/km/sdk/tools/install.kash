@@ -1,4 +1,4 @@
-# Package installation and vendored downloads, included by tools.kmk.
+# Package installation and vendored downloads, included by tools.km.
 # Loading defines helpers only; calls can install host packages or fetch URLs.
 # Uses std's output/config-link helpers. Consumer contract: docs/ref-runtime.md.
 
@@ -9,41 +9,41 @@
 # binary alias as run/bin/name when needed. Whitelist/manager validation always
 # applies. Host installation is not undone if later lookup or linking fails.
 def tools-install! whitelist run manager name
-	if (not (match? {~[a-zA-Z0-9][a-zA-Z0-9_.+-]*} name))
+	if (not (match? (pattern "{~[a-zA-Z0-9][a-zA-Z0-9_.+-]*}") name))
 		printf "Invalid tool name\n" >&err
 		exit 1
-	let brew = (tool "brew" | ?)
-	let apt = (tool "apt-get" | ?)
-	let dnf = (tool "dnf" | ?)
-	let yum = (tool "yum" | ?)
+	let brew = tool "brew" ?? nil
+	let apt = tool "apt-get" ?? nil
+	let dnf = tool "dnf" ?? nil
+	let yum = tool "yum" ?? nil
 	# Automatic selection prefers Brew, then Debian, then RPM (dnf before yum).
-	let selected = (if (not (eq? manager "auto")) manager (not (nil? brew)) "brew" (not (nil? apt)) "deb" (or (not (nil? dnf)) (not (nil? yum))) "rpm" "")
+	let selected = if (not (eq? manager "auto")) then manager elif (not (nil? brew)) then "brew" elif (not (nil? apt)) then "deb" elif ((not (nil? dnf)) or (not (nil? yum))) then "rpm" else ""
 	if (eq? selected "")
 		printf "No supported package manager\n" >&err
 		exit 1
-	if (not (has? selected ["brew" "deb" "rpm"]))
+	if (not (in? selected ["brew", "deb", "rpm"]))
 		printf "Unknown package manager: %s\n" $selected >&err
 		exit 1
-	let lines = (filter ([line] (starts? (str name "=") line)) (split "\n" (text (read whitelist))))
-	if (= lines [])
+	let lines = filter (line => (starts? (str name "=") line)) (split "\n" (text (read whitelist)))
+	if (lines == [])
 		printf "No whitelist package for %s/%s\n" $name $selected >&err
 		exit 1
-	let specifications = (slice (count (str name "=")) (first lines))
-	let chosen = (filter ([entry] (starts? (str selected ":") entry)) (split "," specifications))
-	if (= chosen [])
+	let specifications = slice (count (str name "=")) (first lines)
+	let chosen = filter (entry => (starts? (str selected ":") entry)) (split "," specifications)
+	if (chosen == [])
 		printf "No whitelist package for %s/%s\n" $name $selected >&err
 		exit 1
-	let fields = (split ":" (first chosen))
-	let package = (if (gt (count fields) 1) (first (slice 1 fields)) "")
-	let alias = (if (gt (count fields) 2) (first (slice 2 fields)) "")
-	if (or (eq? package "") (starts? "-" package))
+	let fields = split ":" (first chosen)
+	let package = if (gt? (count fields) 1) then (first (slice 1 fields)) else ""
+	let alias = if (gt? (count fields) 2) then (first (slice 2 fields)) else ""
+	if ((eq? package "") or (starts? "-" package))
 		printf "No whitelist package for %s/%s\n" $name $selected >&err
 		exit 1
-	let binary = (if (eq? alias "") name alias)
-	if (not (match? {~[a-zA-Z0-9][a-zA-Z0-9_.+-]*} binary))
+	let binary = if (eq? alias "") then name else alias
+	if (not (match? (pattern "{~[a-zA-Z0-9][a-zA-Z0-9_.+-]*}") binary))
 		printf "Invalid whitelist alias\n" >&err
 		exit 1
-	if (nil? (tool binary | ?))
+	if (nil? (tool binary ?? nil))
 		if (eq? selected "brew")
 			if (nil? brew)
 				brew install $package
@@ -58,11 +58,11 @@ def tools-install! whitelist run manager name
 			sudo $yum install -y $package
 	# The startup-PATH resolver may retain an earlier absence. Probe through Bash
 	# after installation when needed rather than treating that cached result as final.
-	let installed = (if (nil? (tool binary | ?)) (line $(bash -c "command -v \"\$1\"" lookup $binary)) (tool binary | ?))
+	let installed = if (nil? (tool binary ?? nil)) then (line $(bash -c "command -v \"\$1\"" lookup $binary)) else (tool binary ?? nil)
 	if (eq? installed "")
 		printf "Installed tool is missing: %s\n" $binary >&err
 		exit 1
-	if (and (not (eq? alias "")) (not (eq? alias name)))
+	if ((not (eq? alias "")) and (not (eq? alias name)))
 		(std-link-config! installed (str run "/bin/" name))
 
 # Function: tools-download!
@@ -71,7 +71,7 @@ def tools-install! whitelist run manager name
 # completion/failure removes staging. No checksum or content validation is performed.
 def tools-download! output url
 	(std-prepare-output! output)
-	let temporary = (line $(mktemp -- ${output}.XXXXXX))
+	let temporary = line $(mktemp -- ${output}.XXXXXX)
 	defer rm -f -- $temporary
 	curl -fsSL -o $temporary -- $url
 	chmod +x $temporary

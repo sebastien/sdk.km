@@ -26,13 +26,10 @@ GitHub, AWS, Cloudflare, OpenCode and secrets management with
 
 ## Quick start
 
-Use a Unix-like environment with Bash, Git, and GNU core utilities. Install
-`kame` using its [upstream installation instructions](https://github.com/sebastien/kame/blob/master/docs/ref-installation.md),
-then check `kame --version`. The full acceptance suite is recorded passing on
-native C 0.4.0 (`b6d050b3a7e2`); installation reproducibility and other build targets remain
-unverified. See
-[VALIDATION.md](VALIDATION.md) for toolchain coverage. The SDK does not ship a
-Make bootstrap or install Kame for you.
+Use a Unix-like environment with Bash, Git, GNU core utilities, and Kame 0.7
+with the unified Kame/Kash syntax. Follow the
+[upstream installation instructions](https://github.com/sebastien/kame/blob/master/docs/ref-installation.md)
+and check `kame --version`. The SDK does not install Kame for you.
 
 From your project directory, clone the SDK:
 
@@ -41,22 +38,22 @@ mkdir -p deps
 git clone git@github.com:sebastien/sdk.km.git deps/sdk
 ```
 
-Create `Makefile.kmk` and select the modules the project needs:
+Create `Kamefile` and select the modules the project needs:
 
 ```kame
-SDK_PATH = ./deps/sdk
+SDK_PATH = "./deps/sdk"
 SDK_MODULES = []
 
-(include ./deps/sdk/src/km/sdk.kmk)
+include ./deps/sdk/src/km/sdk.km
 
 PREP_ALL += ["project-prep"]
 
-project-prep :
+task project-prep
 	echo "Prepare project-specific tools here"
 ```
 
 Then run `kame help` and `kame project-prep`. The empty module list selects only
-the always-loaded core; use `["py" "js" "sh"]`, for example, to enable language
+the always-loaded core; use `["py", "js", "sh"]`, for example, to enable language
 modules. Their tools and effects are described in the references below. The SDK
 include does not clone dependencies or install tools; preparation is explicit
 (`kame prep`).
