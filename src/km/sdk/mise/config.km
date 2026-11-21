@@ -1,0 +1,35 @@
+# Module: mise
+# Installs a pinned mise binary under run/bin.
+
+# -----------------------------------------------------------------------------
+#
+# SYMBOLS
+#
+# -----------------------------------------------------------------------------
+
+# Symbol: MISE_VERSION
+# Release tag passed to the upstream installer.
+MISE_VERSION ?= "v2026.1.5"
+
+# Symbol: MISE_BIN
+# Installed binary.
+MISE_BIN ?= joinpath PATH_RUN "bin/mise"
+# Symbol: MISE_CONFIGS
+# Project-local mise config files. Empty disables managed exec.
+MISE_CONFIGS ?= (sorted (unique (concat
+  (mise-config-files "." "mise") (mise-config-files "." ".mise") (std-glob (pattern "./.tool-versions"))
+  (flatmap (root => (mise-config-files root "mise")) (mise-existing-dir "./.config"))
+  (flatmap (root => (concat (mise-config-files root "config")
+    (flatmap (directory => std-glob ${directory}/*.toml)
+      (mise-existing-dir (joinpath root "conf.d"))))) (mise-config-dirs ())))))
+
+PREP_ALL += (if ((sdk-enabled? "mise" USE_TOOLS) or (not (MISE_CONFIGS == []))) then ["mise-prep"]
+  else [])
+
+HELP += [{name: "mise-prep", kind: "task", summary: "Prepare managed mise and configured tools"}]
+HELP += [{name: "mise-trust", kind: "task", summary: "Explicitly approve reviewed mise configuration"}]
+
+include ./rules.km
+
+# EOF
+

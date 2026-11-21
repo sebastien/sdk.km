@@ -1,5 +1,5 @@
 # Build and publish one declared JavaScript bundle output group.
-# Included by js.km; loading this library defines behavior but runs no build.
+# Included by js/rules.km; loading this library defines behavior but runs no build.
 # std/output.kash is already loaded with std and supplies the output-path guard.
 # Consumer contract: docs/ref-artifacts.md, "JavaScript bundle groups".
 

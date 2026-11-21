@@ -6,8 +6,8 @@
 # Symbol: SDK_PATH
 # Explicit path to this SDK.
 SDK_PATH ?= "./"
-# Discover the optional module entry points in filename order; std loads separately.
-SDK_MODULES_AVAILABLE = filter-out "std" (map (file => (splitext (basename file)).0) (files ${module/dir}/sdk/*.km))
+# Discover optional modules by directory; std loads separately.
+SDK_MODULES_AVAILABLE = filter-out "std" (map (file => (basename (dirname file))) (files ${module/dir}/sdk/*/config.km))
 
 
 # Symbol: SDK_MODULES
@@ -33,11 +33,14 @@ def sdk-check-modules selected unknown =
 SDK_MODULES_SELECTED = sdk-check-modules (sdk-list SDK_MODULES) (filter-out (item => in? item SDK_MODULES_AVAILABLE) (sdk-list SDK_MODULES))
 def sdk-module? name = in? name SDK_MODULES_SELECTED
 
-include ./sdk/std.km
+include ./sdk/std/config.km
+
+# Owned by js. Loaded here so cljs and www can use it when js is off.
+include ./sdk/js/bun.km
 
 # Validate once during loading, before any optional module registers outputs.
 if (std-validate-roots ())
 	# Compose the files together so modules can reference each other's definitions.
-	include ...(map (name => ./sdk/${name}.km) SDK_MODULES_SELECTED)
+	include ...(map (name => ./sdk/${name}/config.km) SDK_MODULES_SELECTED)
 
 # EOF

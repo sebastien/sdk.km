@@ -1,0 +1,62 @@
+# Module: mise
+# Functions, tasks and artifact rules. Included by config.km; loading defines work and does not run it.
+
+# -----------------------------------------------------------------------------
+#
+# FUNCTIONS
+#
+# -----------------------------------------------------------------------------
+
+# Conservative inventory, not mise's active-config selection.
+# Environment variants are included without reading MISE_ENV; mise owns precedence.
+def mise-config-files root name =
+	concat (filter exists? [(joinpath root (str name ".toml"))]) (std-glob ${root}/${name}.*.toml)
+# Guard each directory level: an executable named ./mise is not a config tree.
+# Directory symlinks are not traversed by default; inventory them explicitly if needed.
+def mise-existing-dir path =
+	if ((exists? path) and (lstat path).dir) then [path] else []
+
+def mise-config-dirs () =
+	(concat (mise-existing-dir "./mise") (mise-existing-dir "./.mise")
+		(flatmap (root => mise-existing-dir (joinpath root "mise")) (mise-existing-dir "./.config")))
+
+# -----------------------------------------------------------------------------
+#
+# RULES
+#
+# -----------------------------------------------------------------------------
+
+# Task: mise-prep
+# Ensures the pinned mise binary exists.
+task mise-prep : ${MISE_BIN} ${MISE_CONFIGS}
+	if (not (MISE_CONFIGS == []))
+		$MISE_BIN install
+
+# The SDK calls trust only explicitly; mise's own install/exec policy is version-specific.
+task mise-trust : ${MISE_BIN}
+	$MISE_BIN trust
+
+# -----------------------------------------------------------------------------
+#
+# ARTIFACTS
+#
+# -----------------------------------------------------------------------------
+
+# Artifact: mise binary
+# Stage the upstream shell installer without replacing a good managed binary on failure.
+rule ${PATH_RUN}/bin/mise : ${std-sdk-file "src/km/sdk/mise/config.km"} ${std-sdk-file "src/km/sdk/mise/rules.km"} ${STD_OUTPUT_INPUTS}
+	let output = first outputs
+	(std-prepare-output! output)
+	let directory = line $(mktemp -d -- (str output ".XXXXXX"))
+	defer rm -rf -- $directory
+	let candidate = str (abspath directory) "/mise"
+	let installer-env = {MISE_VERSION: MISE_VERSION, MISE_INSTALL_PATH: candidate}
+	curl -fsSL https://mise.run | env: $installer-env sh
+	if $?(test ! -f $candidate || test ! -x $candidate || test -L $candidate).ok
+		printf "SDK mise installer did not produce a regular executable\n" >&err
+		exit 1
+	(std-prepare-output! output)
+	mv -fT -- $candidate $output
+
+# EOF
+

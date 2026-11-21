@@ -1,0 +1,68 @@
+# Module: py
+# Check, format, audit, test, and copy Python sources.
+
+# -----------------------------------------------------------------------------
+#
+# SYMBOLS
+#
+# -----------------------------------------------------------------------------
+
+# Symbol: PY_VERSION
+# Interpreter requested from uv for environment creation, checks and tests.
+PY_VERSION ?= "3.14"
+# Symbol: PY_BIN
+# Project interpreter name passed to uv.
+PY_BIN ?= "python"
+# Symbol: USE_PYTHON
+# Requirement strings installed into .venv.
+USE_PYTHON ?= []
+# Authored ownership helper uses system Python 3.11+, not the project's managed interpreter.
+# Persistent project-private receipts, independent of transient PATH_RUN overrides.
+# Symbol: PY_DIST_OWNERSHIP
+# Receipt directory for Python distribution copies.
+PY_DIST_OWNERSHIP ?= "./.sdk/py-dist"
+
+# Symbol: PY_BANDIT_OPTS
+# Extra bandit arguments. An empty list adds none.
+PY_BANDIT_OPTS ?= []
+
+# Symbol: PY_DIST
+# Distribution copies of project Python sources and dependency package files.
+PY_DIST = (unique
+    (concat
+      (std-map-paths ${PATH_SRC}/py/{path:**}.py ${PATH_DIST}/lib/py/{path}.py SOURCES_PY)
+      PY_DEPS_DIST))
+
+# Symbol: PY_DEPS_SOURCES
+# Dereferenced file inventory, including package data and linked development trees.
+PY_DEPS_SOURCES ?= flatmap py-source-files (py-dependency-roots ())
+
+# Symbol: PY_DEPS_DIST
+# Explicit dependency artifacts; conflicting destinations fail before copying.
+PY_DEPS_DIST = std-map-paths ${PATH_DEPS}/{dep:*}/src/py/{path:**} ${PATH_DIST}/lib/py/{path} PY_DEPS_SOURCES
+
+PREP_ALL += if ((sdk-list USE_PYTHON) == []) then [] else ["py-prep"]
+
+CHECK_ALL += ["py-check", "py-typecheck"]
+FMT_ALL += ["py-fmt"]
+AUDIT_ALL += ["py-audit"]
+TEST_ALL += ["py-test"]
+DIST_ALL += PY_DIST
+
+HELP += [{name: "py-check", kind: "task", summary: "Lint Python with ruff"}]
+HELP += [{name: "py-typecheck", kind: "task", summary: "Typecheck Python with ty"}]
+HELP += [
+    {
+      name: "py-fmt",
+      kind: "task",
+      summary: "Format Python with ruff --fix and uv fmt"}]
+HELP += [{name: "py-audit", kind: "task", summary: "Audit Python with bandit"}]
+HELP += [{name: "py-test", kind: "task", summary: "Run pytest"}]
+HELP += [{name: "py-info", kind: "task", summary: "Show the Python source set"}]
+HELP += [{name: "py-prep", kind: "task", summary: "Install USE_PYTHON requirements into .venv"}]
+HELP += [{name: "py-dist-prune", kind: "task", summary: "Remove recorded unchanged stale Python copies; preserve conflicts"}]
+
+include ./rules.km
+
+# EOF
+

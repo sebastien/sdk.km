@@ -1,0 +1,44 @@
+# Module: opencode
+# Links selected OpenCode agents and skills. Does not delete unmanaged links at load.
+
+# -----------------------------------------------------------------------------
+#
+# SYMBOLS
+#
+# -----------------------------------------------------------------------------
+
+# Symbol: OPENCODE_SKILLS
+# Skill directory names resolved against OPENCODE_SKILL_ROOTS. Defaults to
+# dependency-provided skills; add SDK skill names such as "review-ts" explicitly.
+OPENCODE_SKILLS ?= sorted (unique (map (path => (basename (dirname path))) (std-glob ${PATH_DEPS}/*/docs/skills/*/SKILL.md)))
+
+# Symbol: OPENCODE_AGENTS
+# Space-separated agent names, without the .md suffix.
+OPENCODE_AGENTS ?= ""
+# Symbol: OPENCODE_RULES
+# Rule file names to link.
+OPENCODE_RULES ?= []
+# Symbol: OPENCODE_ASSETS_PATH
+# Template root. Mirrors .opencode/ in a consumer project.
+OPENCODE_ASSETS_PATH ?= std-sdk-file "etc/.opencode"
+# Symbol: OPENCODE_SKILL_ROOTS
+# Directories scanned for skills.
+OPENCODE_SKILL_ROOTS ?= concat [(joinpath OPENCODE_ASSETS_PATH "skills")] (std-glob ${PATH_DEPS}/*/docs/skills)
+# Symbol: OPENCODE_REQUIRE_CLI
+# Fail prep when the CLI is missing. Typed boolean.
+OPENCODE_REQUIRE_CLI ?= true
+# Symbol: OPENCODE_LINKS_FILE
+# Private record of links this prep created.
+OPENCODE_LINKS_FILE ?= joinpath PATH_RUN "opencode-links.tsv"
+
+PREP_ALL += ["opencode-prep"]
+
+HELP += [{name: "opencode-prep", kind: "task", summary: "Link selected agents and skills"}]
+HELP += [{name: "opencode-check", kind: "task", summary: "Check that the opencode CLI is on PATH"}]
+HELP += [{name: "opencode-list", kind: "task", summary: "Show selected and available agents and skills"}]
+HELP += [{name: "opencode-install", kind: "task", summary: "Install the OpenCode CLI when it is missing"}]
+
+include ./rules.km
+
+# EOF
+

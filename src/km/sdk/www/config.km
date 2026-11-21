@@ -1,0 +1,94 @@
+# Module: www
+# Build, distribute, and serve HTML, XML, CSS, and static assets.
+
+# -----------------------------------------------------------------------------
+#
+# SYMBOLS
+#
+# -----------------------------------------------------------------------------
+
+# Symbol: WWW_PORT
+# Local server port.
+WWW_PORT ?= "8000"
+
+# Symbol: WWW_SERVE_PATH
+# Directory the local server serves. Empty means the project root.
+WWW_SERVE_PATH ?= ""
+
+# Symbol: WWW_DIST_PATH
+# Web distribution root.
+WWW_DIST_PATH ?= joinpath PATH_DIST "www"
+# Symbol: WWW_BUNDLE
+# Reserve index.html for the bundle page. Typed boolean.
+WWW_BUNDLE ?= false
+# Symbol: WWW_BUNDLE_DEBUG
+# Reserve index.debug.html and publish the unminified bundle group; typed boolean.
+WWW_BUNDLE_DEBUG ?= false
+# Explicit published styles; bundle-emitted CSS is linked by default.
+# Symbol: WWW_BUNDLE_STYLES
+# Published styles linked by the bundle page.
+WWW_BUNDLE_STYLES ?= if (sdk-module? "js") then (filter (path => (ends? ".css" path)) JS_BUNDLE_FILES) else []
+# Symbol: WWW_BUNDLE_DEBUG_STYLES
+# Declared published styles linked by the debug page, defaulting to its emitted CSS.
+WWW_BUNDLE_DEBUG_STYLES ?= if (sdk-module? "js") then (filter (path => (ends? ".css" path)) JS_BUNDLE_DEBUG_FILES) else []
+# Symbol: WWW_BUILD_HTML
+# Tidied HTML outputs.
+WWW_BUILD_HTML = std-map-paths ${PATH_SRC}/html/{path:**}.html ${PATH_BUILD}/html/{path}.html SOURCES_HTML
+
+# Symbol: WWW_BUILD_XML
+# HTML produced from XML.
+WWW_BUILD_XML = std-map-paths ${PATH_SRC}/xml/{path:**}.xml ${PATH_BUILD}/xml/{path}.html SOURCES_XML
+
+# Symbol: WWW_DIST_HTML
+# Tidied HTML; enabled bundle modes reserve index.html / index.debug.html.
+WWW_DIST_HTML = (std-map-paths
+    ${PATH_SRC}/html/{path:**}.html
+    ${WWW_DIST_PATH}/{path}.html
+    (filter-out (path => ((WWW_BUNDLE and (eq? path (joinpath PATH_SRC "html/index.html"))) or (WWW_BUNDLE_DEBUG and (eq? path (joinpath PATH_SRC "html/index.debug.html"))))) SOURCES_HTML))
+
+# Symbol: WWW_DIST_CSS
+# CSS copied into the distribution.
+WWW_DIST_CSS = std-map-paths ${PATH_SRC}/css/{path:**}.css ${WWW_DIST_PATH}/lib/css/{path}.css SOURCES_CSS
+WWW_DIST_XML = std-map-paths ${PATH_SRC}/xml/{path:**}.xml ${WWW_DIST_PATH}/xml/{path}.html SOURCES_XML
+WWW_DIST_COMPILED_CSS = std-map-paths ${PATH_SRC}/css/{path:**}.js ${WWW_DIST_PATH}/lib/css/compiled/{path}.css SOURCES_CSS_JS
+WWW_BUILD_CSS = std-map-paths ${PATH_SRC}/css/{path:**}.js ${PATH_BUILD}/css/{path}.css SOURCES_CSS_JS
+WWW_DIST_ASSETS = (concat
+  (std-map-paths ${PATH_SRC}/json/{path:**}.json ${WWW_DIST_PATH}/lib/json/{path}.json SOURCES_JSON)
+  (std-map-paths ${PATH_SRC}/data/{path:**} ${WWW_DIST_PATH}/data/{path} SOURCES_DATA)
+  (std-map-paths ${PATH_SRC}/static/{path:**} ${WWW_DIST_PATH}/static/{path} SOURCES_STATIC)
+  (std-map-paths ${PATH_SRC}/js/{path:**}.js ${WWW_DIST_PATH}/lib/js/{path}.js SOURCES_JS)
+  (if (sdk-module? "js") then (std-map-paths ${PATH_SRC}/ts/{path:**}.ts ${WWW_DIST_PATH}/lib/ts/{path}.js SOURCES_TS) else []))
+WWW_RUNTIME = (concat
+  (std-map-paths ${PATH_SRC}/html/{path:**} ${PATH_RUN}/www/html/{path} SOURCES_HTML)
+  (std-map-paths ${PATH_SRC}/xml/{path:**} ${PATH_RUN}/www/xml/{path} SOURCES_XML)
+  (std-map-paths ${PATH_SRC}/xslt/{path:**} ${PATH_RUN}/www/xslt/{path} SOURCES_XSLT)
+  (std-map-paths ${PATH_SRC}/css/{path:**}.css ${PATH_RUN}/www/css/{path}.css SOURCES_CSS)
+  (std-map-paths ${PATH_SRC}/json/{path:**} ${PATH_RUN}/www/json/{path} SOURCES_JSON)
+  (std-map-paths ${PATH_SRC}/js/{path:**} ${PATH_RUN}/www/js/{path} SOURCES_JS)
+  (if (sdk-module? "js") then (std-map-paths ${PATH_SRC}/ts/{path:**}.ts ${PATH_RUN}/www/ts/{path}.js SOURCES_TS) else []))
+WWW_ALL = (concat WWW_DIST_HTML WWW_DIST_CSS WWW_DIST_XML WWW_DIST_COMPILED_CSS WWW_DIST_ASSETS
+  (if WWW_BUNDLE then [(joinpath WWW_DIST_PATH "index.html")] else [])
+  (if WWW_BUNDLE_DEBUG then [(joinpath WWW_DIST_PATH "index.debug.html")] else []))
+
+BUILD_ALL += WWW_BUILD_HTML
+BUILD_ALL += WWW_BUILD_XML
+BUILD_ALL += WWW_BUILD_CSS
+DIST_ALL += WWW_ALL
+DIST_ALL += if WWW_BUNDLE_DEBUG then (www-bundle-files true) else []
+RUN_ALL += WWW_RUNTIME
+
+HELP += [{name: "www-build", kind: "task", summary: "Tidy HTML and transform XML"}]
+HELP += [{name: "www-dist", kind: "task", summary: "Copy web assets into WWW_DIST_PATH"}]
+HELP += [{name: "www-run", kind: "service", summary: "Serve the project on WWW_PORT"}]
+HELP += [{name: "www-css", kind: "task", summary: "Build selected CSS-as-JS modules"}]
+HELP += [
+    {
+      name: "www-bundle",
+      kind: "task",
+      summary: "Assemble a standalone page under WWW_DIST_PATH"}]
+HELP += [{name: "www-bundle-debug", kind: "task", summary: "Assemble an unminified bundle page"}]
+
+include ./rules.km
+
+# EOF
+

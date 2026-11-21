@@ -1,0 +1,33 @@
+# Module: cloudflare
+# Wrangler dev server and Pages deploy.
+
+# -----------------------------------------------------------------------------
+#
+# SYMBOLS
+#
+# -----------------------------------------------------------------------------
+
+# Symbol: CLOUDFLARE_PORT
+# Local wrangler port.
+CLOUDFLARE_PORT ?= "8000"
+
+# Symbol: CLOUDFLARE_PAGES_PATH
+# Follow the selected web output root unless explicitly overridden.
+CLOUDFLARE_PAGES_PATH ?= if (sdk-module? "www") then WWW_DIST_PATH else (joinpath PATH_DIST "www")
+
+# Symbol: CLOUDFLARE_COMMAND
+# Complete typed argv, including CMD; not just an executable path.
+# CMD supplies the project environment and optional wrapper.
+CLOUDFLARE_COMMAND ?= concat CMD [x/bun, "x", "wrangler"]
+# Symbol: CLOUDFLARE_PREP
+# Tasks that must finish before Wrangler runs.
+CLOUDFLARE_PREP ?= if ((sdk-module? "mise") and (not (MISE_CONFIGS == []))) then ["mise-prep"] else []
+
+HELP += [{name: "cloudflare-dev", kind: "service", summary: "Run wrangler dev"}]
+HELP += [{name: "cloudflare-login", kind: "task", summary: "Log in to wrangler"}]
+HELP += [{name: "cloudflare-deploy-pages", kind: "task", summary: "Deploy CLOUDFLARE_PAGES_PATH"}]
+
+include ./rules.km
+
+# EOF
+

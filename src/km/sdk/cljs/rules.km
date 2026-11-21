@@ -1,0 +1,45 @@
+# Module: cljs
+# Functions, tasks and artifact rules. Included by config.km; loading defines work and does not run it.
+
+# -----------------------------------------------------------------------------
+#
+# FUNCTIONS
+#
+# -----------------------------------------------------------------------------
+
+# Function: cljs-sources
+# Validates the selected sources before deriving compiler inputs and outputs.
+def cljs-sources () = (apply (sources => (if ((filter-out (path => ((starts? (str CLJS_SOURCE_PATH "/") path) and (std-within? CLJS_SOURCE_PATH path) and (ends? ".cljs" path))) sources) == []) then sources
+  else (fail! "SOURCES_CLJS must contain .cljs paths beneath CLJS_SOURCE_PATH"))) [(sdk-list SOURCES_CLJS)])
+
+# -----------------------------------------------------------------------------
+#
+# RULES
+#
+# -----------------------------------------------------------------------------
+
+# Task: cljs-build
+# Builds declared modules as the ClojureScript check; empty sources are a no-op.
+task cljs-build : ${PREP_ALL}, ${CLJS_OUTPUTS}
+
+# -----------------------------------------------------------------------------
+#
+# ARTIFACTS
+#
+# -----------------------------------------------------------------------------
+
+# Artifact: compiled ClojureScript module
+# Explicit paths/extension override squint.edn's output mapping. Raw JSX, which
+# Squint emits as .jsx, is not supported by this fixed-extension artifact rule.
+# Track all sources conservatively for local macro/namespace dependencies.
+rule ${CLJS_BUILD_PATH}/{path:**}.${CLJS_FILE_EXTENSION} : ${str CLJS_SOURCE_PATH "/" path ".cljs"} ${js-bun-config-state ()} ${js-bun-version-state ()}, ${cljs-sources ()} ${filter exists? [CLJS_CONFIG_INPUT]} ${js-bun-project-configs ()} ${std-sdk-file "src/km/sdk/std/output.kash"} ${std-command-configs ()} | ${js-bun-prep ()}
+	(std-prepare-output! (first outputs))
+	$...CMD ${x/bun} x --package $CLJS_PACKAGE squint compile --paths $CLJS_SOURCE_PATH --extension (str "." CLJS_FILE_EXTENSION) --source-map false --output-dir $CLJS_BUILD_PATH (first inputs)
+
+# Artifact: distributed ClojureScript module
+rule ${CLJS_DIST_PATH}/{path:**}.${CLJS_FILE_EXTENSION} : ${str CLJS_BUILD_PATH "/" path "." CLJS_FILE_EXTENSION} ${std-sdk-file "src/km/sdk/std/output.kash"}
+	(std-prepare-output! (first outputs))
+	cp -L --preserve=mode -- (first inputs) (first outputs)
+
+# EOF
+

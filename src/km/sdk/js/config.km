@@ -1,0 +1,140 @@
+# Module: js
+# Check, format, test, bundle, and copy JavaScript and TypeScript.
+# Rules declare module copies and bundle output groups; js/bundle.kash owns
+# bundle staging and publication. Bun preparation is js/bun.km.
+# JS_BUNDLE_OUTPUT, JS_BUNDLE_DEBUG_OUTPUT, and JS_BUILD_PATH are owned here.
+# When www is enabled they land under WWW_DIST_PATH; www does not redefine them.
+# Consumer contracts: docs/ref-artifacts.md and docs/ref-runtime.md.
+
+# -----------------------------------------------------------------------------
+#
+# SYMBOLS
+#
+# -----------------------------------------------------------------------------
+
+# Symbol: JS_BUNDLE_EXTERNAL
+# Module names passed to bun as --external. Empty adds no flags.
+JS_BUNDLE_EXTERNAL ?= []
+
+# Symbol: JS_BUNDLE_ENTRY
+# First existing conventional entry, or empty.
+JS_BUNDLE_ENTRY ?= (filter-out
+    nil
+    [
+      (first
+        (filter
+          exists?
+          [
+            (str PATH_SRC "/ts/" PROJECT "/index.ts"),
+            (str PATH_SRC "/js/" PROJECT "/index.js")]))])
+
+# Symbol: JS_SERVER_ENTRY
+# First existing server entry, or empty.
+JS_SERVER_ENTRY ?= (filter-out
+    nil
+    [
+      (first
+        (filter
+          exists?
+          [
+            (str PATH_SRC "/ts/" PROJECT "/server/index.ts"),
+            (str PATH_SRC "/js/" PROJECT "/server/index.js")]))])
+
+# Symbol: JS_BUNDLE_OUTPUT
+# Minified browser bundle.
+JS_BUNDLE_OUTPUT ?= str (if (sdk-module? "www") then WWW_DIST_PATH else PATH_DIST) "/" PROJECT ".min.js"
+
+# Symbol: JS_BUNDLE_DEBUG_OUTPUT
+# Unminified browser bundle.
+JS_BUNDLE_DEBUG_OUTPUT ?= str (if (sdk-module? "www") then WWW_DIST_PATH else PATH_DIST) "/" PROJECT ".js"
+
+# Symbol: JS_SERVER_OUTPUT
+# Compiled server executable.
+JS_SERVER_OUTPUT ?= str PATH_DIST "/bin/" PROJECT "-server"
+# Complete, explicit companion files; unknown emitted files fail before publication.
+# Symbol: JS_BUNDLE_SIDECARS
+# Extra files the minified bundle must emit.
+JS_BUNDLE_SIDECARS ?= []
+# Symbol: JS_BUNDLE_DEBUG_SIDECARS
+# Extra files the debug bundle must emit.
+JS_BUNDLE_DEBUG_SIDECARS ?= []
+# Symbol: JS_SERVER_SIDECARS
+# Extra files the server build must emit.
+JS_SERVER_SIDECARS ?= []
+# Symbol: JS_BUNDLE_OPTS
+# Extra flags for the minified bundle. The SDK owns output flags.
+JS_BUNDLE_OPTS ?= []
+# Symbol: JS_BUNDLE_DEBUG_OPTS
+# Extra flags for the debug bundle.
+JS_BUNDLE_DEBUG_OPTS ?= []
+# Symbol: JS_SERVER_OPTS
+# Extra flags for the server build.
+JS_SERVER_OPTS ?= []
+JS_BUNDLE_FILES = js-output-group JS_BUNDLE_OUTPUT JS_BUNDLE_SIDECARS
+JS_BUNDLE_DEBUG_FILES = js-output-group JS_BUNDLE_DEBUG_OUTPUT JS_BUNDLE_DEBUG_SIDECARS
+JS_SERVER_FILES = js-output-group JS_SERVER_OUTPUT JS_SERVER_SIDECARS
+# Conservative project asset inputs; add imported files outside these sets explicitly.
+# Symbol: JS_BUNDLE_INPUTS
+# Asset inputs that invalidate bundles.
+JS_BUNDLE_INPUTS ?= (concat SOURCES_JS SOURCES_TS SOURCES_CSS SOURCES_CSS_JS
+  SOURCES_JSON SOURCES_DATA SOURCES_STATIC)
+# Symbol: JS_BUILD_PATH
+# Intermediate JavaScript and TypeScript root.
+JS_BUILD_PATH ?= joinpath PATH_BUILD "lib"
+# Symbol: JS_DIST_PATH
+# Distributed JavaScript and TypeScript root.
+JS_DIST_PATH ?= joinpath PATH_DIST "lib"
+# Symbol: USE_BUN
+# Bun package specs installed by js-prep.
+USE_BUN ?= []
+JS_MODULE_OUTPUTS = (concat
+  (std-map-paths ${PATH_SRC}/js/{path:**}.js ${JS_BUILD_PATH}/js/{path}.js SOURCES_JS)
+  (std-map-paths ${PATH_SRC}/ts/{path:**}.ts ${JS_BUILD_PATH}/ts/{path}.js SOURCES_TS))
+JS_MODULE_DIST = (concat
+  (std-map-paths ${PATH_SRC}/js/{path:**}.js ${JS_DIST_PATH}/js/{path}.js SOURCES_JS)
+  (std-map-paths ${PATH_SRC}/ts/{path:**}.ts ${JS_DIST_PATH}/ts/{path}.js SOURCES_TS))
+
+# Symbol: JS_BUILD_CONFIGS
+# Bundle helper and its output preparation dependencies, plus command/project settings.
+JS_BUILD_CONFIGS ?= (concat
+  (map std-sdk-file ["src/km/sdk/js/bundle.kash", "src/km/sdk/std/output.kash"])
+  (std-command-configs ()) (js-bun-project-configs ()))
+
+CHECK_ALL += ["js-check"]
+FMT_ALL += ["js-fmt"]
+TEST_ALL += ["js-test"]
+BUILD_ALL += if (gt? (count JS_BUNDLE_ENTRY) 0) then JS_BUNDLE_FILES else []
+BUILD_ALL += if (gt? (count JS_SERVER_ENTRY) 0) then JS_SERVER_FILES else []
+BUILD_ALL += JS_MODULE_OUTPUTS
+DIST_ALL += JS_MODULE_DIST
+DIST_ALL += if (gt? (count JS_BUNDLE_ENTRY) 0) then JS_BUNDLE_FILES else []
+DIST_ALL += if (gt? (count JS_SERVER_ENTRY) 0) then JS_SERVER_FILES else []
+PREP_ALL += if ((sdk-list USE_BUN) == []) then [] else ["js-prep"]
+
+HELP += [
+    {
+      name: "js-check",
+      kind: "task",
+      summary: "Lint JS and TS with biome, then tsc when tsconfig.json exists"}]
+HELP += [{name: "js-typecheck", kind: "task", summary: "Typecheck TypeScript with tsc"}]
+HELP += [{name: "js-fmt", kind: "task", summary: "Format JS and TS with biome --write"}]
+HELP += [{name: "js-test", kind: "task", summary: "Run bun tests"}]
+HELP += [
+    {
+      name: "js-bundle",
+      kind: "task",
+      summary: "Build the minified browser bundle"}]
+HELP += [
+    {
+      name: "js-bundle-debug",
+      kind: "task",
+      summary: "Build the unminified browser bundle"}]
+HELP += [{name: "js-server", kind: "task", summary: "Compile the server entry"}]
+HELP += [{name: "js-info", kind: "task", summary: "Show the JS and TS source set"}]
+HELP += [{name: "js-install", kind: "task", summary: "Install one Bun package with name=PACKAGE"}]
+HELP += [{name: "js-prep", kind: "task", summary: "Install the Bun packages selected by USE_BUN"}]
+
+include ./rules.km
+
+# EOF
+

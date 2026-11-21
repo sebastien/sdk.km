@@ -7,11 +7,19 @@ the shared core.
 
 ## Module layout
 
-One public `.km` entry point per module. Looking at `src/km/sdk/` is the module list.
-Internal libraries live under their owner, such as `std/bun.km` for shared Bun
-configuration and `std/output.kash` for output preparation. Process
-boundaries that stay files live beside the module that owns them
-(`src/km/sdk/<module>/`). Keep orchestration in Kash recipes and reusable process
+Each module is a directory under `src/km/sdk/`. Looking at that directory is the
+module list. `config.km` is the public entry: settings, derived values, phase
+lists and `HELP`. It includes `rules.km`, which holds functions, tasks, services
+and artifact rules. `py` is the full language-module shape: prep, check,
+typecheck, fmt, audit, test, and info. `js` matches that except audit. `sh` and
+`cljs` document which of those they omit. Internal libraries live under their
+owner, such as `js/bun.km` for Bun preparation and `std/output.kash` for output
+preparation. Process boundaries live beside the module that owns them
+(`src/km/sdk/<module>/`), named by role without repeating the module
+(`install.sh`, `shell.py`, `env.sh`). Published templates live in `etc/` and
+mirror the files a consumer project receives (`.editorconfig`, `biome.jsonc`,
+`.opencode/`). Modules deploy them; they are not module-private assets.
+Keep orchestration in Kash recipes and reusable process
 bodies in imported `.kash` libraries. Do not embed those bodies as `(kash TEXT)`
 wrappers. Standalone `.kash` entry points need an external caller, not merely a
 reusable implementation. Bash

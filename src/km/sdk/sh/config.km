@@ -1,0 +1,34 @@
+# Module: sh
+# Format and audit shell sources.
+# No prep, test, info, or dist task: shell has no build product. Tests run
+# through std's test task, not a sh-test alias.
+
+# -----------------------------------------------------------------------------
+#
+# SYMBOLS
+#
+# -----------------------------------------------------------------------------
+
+# Symbol: SH_FMT_OPTS
+# shfmt flags. -w writes the formatted source.
+SH_FMT_OPTS ?= ["-w", "-s", "-i", "2"]
+
+# Symbol: SH_CHECK_OPTS
+# Extra shellcheck flags.
+SH_CHECK_OPTS ?= []
+
+# Symbol: SH_SOURCES
+# Shell sources and tests selected for both audit and formatting.
+SH_SOURCES ?= concat SOURCES_SH TESTS_SH
+
+CHECK_ALL += ["sh-audit"]
+FMT_ALL += ["sh-fmt"]
+AUDIT_ALL += ["sh-audit"]
+
+HELP += [{name: "sh-audit", kind: "task", summary: "Run shellcheck"}]
+HELP += [{name: "sh-fmt", kind: "task", summary: "Format shell with shfmt"}]
+
+include ./rules.km
+
+# EOF
+

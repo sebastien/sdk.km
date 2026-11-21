@@ -1,0 +1,52 @@
+# Module: cljs
+# Compiles ClojureScript with Squint.
+# No fmt, test, prep, or info task: Squint is a compiler only. Source inventory
+# stays in std.
+
+# -----------------------------------------------------------------------------
+#
+# SYMBOLS
+#
+# -----------------------------------------------------------------------------
+
+# Symbol: CLJS_PACKAGE
+# Squint package specification; its executable is named squint.
+CLJS_PACKAGE ?= "squint-cljs"
+
+# Symbol: CLJS_BUILD_PATH
+# Output directory for compiled modules.
+CLJS_BUILD_PATH ?= joinpath PATH_BUILD "lib/cljs"
+# Symbol: CLJS_DIST_PATH
+# Distribution root for compiled modules.
+CLJS_DIST_PATH ?= joinpath PATH_DIST "lib/cljs"
+# Symbol: CLJS_CONFIG_INPUT
+# Tracking-only input that invalidates compiled outputs, not a compiler option.
+# Squint reads project-root squint.edn; this does not select its configuration.
+CLJS_CONFIG_INPUT ?= "./squint.edn"
+# CLJS_SOURCE_PATH and SOURCES_CLJS defaults live in std. Set SOURCES_CLJS to select files.
+# Symbol: CLJS_EXTENSION
+# Output suffix. Accepts a leading dot or a bare extension.
+CLJS_EXTENSION ?= "mjs"
+# Derived suffix shared by output mapping, rule registration and compiler argv.
+CLJS_FILE_EXTENSION = (if (not (string? CLJS_EXTENSION)) then (fail! "CLJS_EXTENSION must be a filename extension with an optional leading dot")
+  else (apply (extension => (if (match? (pattern "{extension:~[A-Za-z0-9][A-Za-z0-9._-]*}") extension) then extension
+  else (fail! "CLJS_EXTENSION must be a filename extension with an optional leading dot"))) [(if (starts? "." CLJS_EXTENSION) then (slice 1 CLJS_EXTENSION) else CLJS_EXTENSION)]))
+# Symbol: CLJS_OUTPUTS
+# Squint strips --paths from each input, preserving nested directories.
+CLJS_OUTPUTS = std-map-paths ${CLJS_SOURCE_PATH}/{path:**}.cljs ${CLJS_BUILD_PATH}/{path}.${CLJS_FILE_EXTENSION} (cljs-sources ())
+CLJS_DIST_OUTPUTS = std-map-paths ${CLJS_BUILD_PATH}/{path:**}.${CLJS_FILE_EXTENSION} ${CLJS_DIST_PATH}/{path}.${CLJS_FILE_EXTENSION} CLJS_OUTPUTS
+
+CHECK_ALL += ["cljs-build"]
+BUILD_ALL += CLJS_OUTPUTS
+DIST_ALL += CLJS_DIST_OUTPUTS
+
+HELP += [
+    {
+      name: "cljs-build",
+      kind: "task",
+      summary: "Build and check ClojureScript modules with Squint"}]
+
+include ./rules.km
+
+# EOF
+

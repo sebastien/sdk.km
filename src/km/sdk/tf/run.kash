@@ -1,7 +1,7 @@
-# Terraform workspace synchronization and operation sequencing, included by tf.km.
+# Terraform workspace synchronization and operation sequencing, included by tf/rules.km.
 # Loading defines helpers only. Calls use the including module's TF_* settings,
 # path/flag functions and std helpers; process boundaries use Terraform, GNU file
-# utilities, tf-capture.sh and, when logging is enabled, tf-log.py through Python.
+# utilities, capture.sh and, when logging is enabled, log.py through Python.
 # Consumer contract: docs/ref-integrations.md, "Terraform".
 
 # Function: tf-invoke!
@@ -15,7 +15,7 @@ def tf-invoke! mode ws root log prefix operation
 	# Apply the same environment and optional phase log to init and operation calls.
 	def tf-exec phase command
 		if (eq? logging true)
-			env: $TF_ENV python3 (std-sdk-file "src/km/sdk/tf/tf-log.py") $log $phase $...command
+			env: $TF_ENV python3 (std-sdk-file "src/km/sdk/tf/log.py") $log $phase $...command
 		else
 			env: $TF_ENV $...command
 	if (eq? mode "init")
@@ -24,8 +24,8 @@ def tf-invoke! mode ws root log prefix operation
 	elif ((eq? mode "run") or (eq? mode "select"))
 		# Keep selection output on stderr and preserve its failure status after the
 		# SDK diagnostic, leaving operation stdout available for data-producing calls.
-		let selector = if (eq? log "") then prefix else (concat ["python3", (std-sdk-file "src/km/sdk/tf/tf-log.py"), log, "select"] prefix)
-		env: $TF_ENV bash (std-sdk-file "src/km/sdk/tf/tf-capture.sh") $ws $root $...selector workspace select $ws
+		let selector = if (eq? log "") then prefix else (concat ["python3", (std-sdk-file "src/km/sdk/tf/log.py"), log, "select"] prefix)
+		env: $TF_ENV bash (std-sdk-file "src/km/sdk/tf/capture.sh") $ws $root $...selector workspace select $ws
 		if (not (eq? mode "select"))
 			(tf-exec "operation" (concat prefix operation))
 	else

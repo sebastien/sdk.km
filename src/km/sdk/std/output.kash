@@ -1,5 +1,5 @@
 # Shared output-path guard for SDK recipes and external installer adapters.
-# Loaded by std.km through process.kash; adapters also use kame do run directly.
+# Loaded by std/rules.km through process.kash; adapters also use kame do run directly.
 # Loading this library only defines std-prepare-output!; it creates no paths.
 
 # Function: std-prepare-output!

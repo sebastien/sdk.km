@@ -1,0 +1,268 @@
+# Module: std
+# Functions, tasks and artifact rules. Included by config.km; loading defines work and does not run it.
+
+# -----------------------------------------------------------------------------
+#
+# FUNCTIONS
+#
+# -----------------------------------------------------------------------------
+
+# Kame discovery and pattern substitution return path values. Expose text in
+# SDK inventories so they remain comparable to authored settings and JSON data.
+def std-glob specs... = map str (wildcard ...specs)
+def std-map-paths from-pattern to-pattern sources = map str (subst from-pattern to-pattern sources)
+
+# Function: std-show-dist!
+# Prints the size of one distribution path, or missing.
+def std-show-dist! path = std-dist-info! [path]
+
+# Validate lexical boundaries without filesystem effects during loading.
+def std-within? root path = starts? (str (abspath root) "/") (str (abspath path))
+def std-output-root? path = std-output-root-text? (str path)
+
+def std-output-root-text? path = (starts? "./" path) and (std-normalized-root? path) and (std-unprotected-root? path)
+
+def std-normalized-root? path =
+	(not (ends? "/" path)) and (not (includes? "//" path)) and
+	(empty? (filter (part => in? part [".", ".."]) (slice 1 (split "/" path))))
+
+def std-unprotected-root? path =
+	(empty? (filter (root => ((eq? (str (abspath root)) (str (abspath path))) or (std-within? root path)))
+		[PATH_SRC, PATH_DEPS, PATH_TESTS, "./.git", "./.jj", "./.kame"]))
+
+def std-validate-roots () = (if ((std-output-root? PATH_BUILD) and (std-output-root? PATH_RUN) and (std-output-root? PATH_DIST) and (std-within? PATH_DIST PATH_DIST_ARCHIVE)) then true
+  else (fail! "output roots must be explicit project-local paths outside source/dependency/test/VCS/engine trees; archives must be inside PATH_DIST"))
+
+# Function: std-color-disabled?
+# True when NO_COLOR is 1 or true.
+def std-color-disabled? () = (NO_COLOR == true) or (eq? NO_COLOR "1") or (eq? NO_COLOR "true")
+
+# Function: std-paint
+# Applies FN unless color is disabled.
+def std-paint fn text = if (std-color-disabled? ()) then text else (fn text)
+
+# Function: std-fmt-action
+# Renders an action line.
+def std-fmt-action text = str (std-paint bold "[sdk]") " → " text
+
+# Function: std-fmt-error
+# Renders an error line.
+def std-fmt-error text = str (std-paint red "[sdk]") " " text
+
+# Function: std-sdk-file
+# Joins REL onto SDK_PATH while preserving explicit file identity.
+def std-sdk-file rel = joinpath SDK_PATH rel
+
+# Direct command/artifact entry points need selected tool preparation too.
+# Never depend on PREP_ALL here: it includes package tasks using these tools.
+# Tool-only entry points use order-only prep; Bun package config has a file barrier.
+def std-tool-prep () = (concat
+  (if (sdk-module? "tools") then ["tools-prep"] else [])
+  (if ((sdk-module? "mise") and ((sdk-enabled? "mise" USE_TOOLS) or (not (MISE_CONFIGS == [])))) then ["mise-prep"] else []))
+
+def std-command-configs () = if (sdk-module? "mise") then MISE_CONFIGS else []
+
+include ./process.kash
+
+# Observe available metadata after prerequisites; dry-run does not materialize files.
+# Return every original file prerequisite so real missing-input failures stay intact.
+def std-mode-inputs value = nop (map stat (filter exists? (if (list? value) then value else [value]))) value
+
+# Function: std-config!
+# Config selection is explicit; links are task effects, not claimed file outputs.
+def std-config! name = (if (eq? name "editorconfig") then (std-link-config! (std-sdk-file "etc/.editorconfig") ./.editorconfig)
+  elif (eq? name "prettierrc") then (std-link-config! (std-sdk-file "etc/.prettierrc") ./.prettierrc)
+  elif (eq? name "biome") then (std-link-config! (std-sdk-file "etc/biome.jsonc") ./biome.jsonc)
+  elif (eq? name "opencode") then (std-link-config! (std-sdk-file "etc/opencode.jsonc") ./opencode.jsonc)
+  elif (eq? name "ruff") then (std-link-config! (std-sdk-file "etc/.ruff.toml") ./.ruff.toml)
+  else (fail! "unknown SDK_CONFIGS selection"))
+
+# Function: std-help-line
+# Renders one HELP record.
+def std-help-line item = str "  " (std-paint bold item.name) "  " item.summary
+
+# Function: std-help-text
+# Renders the command list. Uses value pipes, not a process pipe.
+def std-help-text () = HELP |> map std-help-line |> join "\n"
+
+# Function: std-help-page
+# Banner plus command list. Printed with out!, not a shell quote.
+def std-help-page () = (str
+    (std-paint bold "[sdk]")
+    (if (blank? SDK_TITLE) then "" else (str " — " SDK_TITLE))
+    "\nprep   prepare tools and config\nbuild  produce outputs\nrun    prepare runtime files\ndist   assemble a distribution\ncheck  lint and typecheck\ntest   run tests\n\nCommands:\n"
+    (std-help-text ())
+    "\n")
+
+# Function: std-version-text
+# PROJECT_VERSION, or the VERSION file when that symbol is blank.
+def std-version-text () = (if (blank? PROJECT_VERSION) then (if (exists? ./VERSION) then (strip (text (read ./VERSION))) else "")
+  else PROJECT_VERSION)
+
+# Function: std-dist-file?
+# Publication members are explicit paths beneath PATH_DIST, excluding archives.
+def std-dist-file? path =
+	((starts? "./" path) or (starts? "../" path) or (starts? "/" path)) and
+	(std-within? PATH_DIST path) and (not (eq? (str (abspath path)) (str (abspath PATH_DIST_ARCHIVE)))) and
+	(not (std-within? PATH_DIST_ARCHIVE path))
+
+# Function: std-dist-files
+# Validate and stabilize the file manifest, including additions and removals.
+def std-dist-files () = std-dist-manifest (if (list? DIST_ALL) then (map str DIST_ALL) else nil)
+
+def std-dist-manifest paths = (if ((list? paths) and (empty? (filter-out std-dist-file? paths))) then (sorted (unique paths))
+  else (fail! (str
+      "DIST_ALL requires explicit file paths beneath " PATH_DIST ", outside " PATH_DIST_ARCHIVE "; put actions in DIST_TASKS")))
+
+# Function: std-require-dist-files!
+# Explicit filesystem boundary: parent metadata reads must not demand producers.
+def std-dist-relative path = relpath (str PATH_DIST) (str path)
+
+def std-require-dist-files! paths = std-check-dist-members! (str PATH_DIST) (map std-dist-relative paths)
+
+# Function: std-archive-files!
+# Verify file members at execution time; never recursively scan PATH_DIST.
+def std-archive-files! ()
+	let paths = std-dist-files ()
+	(std-require-dist-files! paths)
+	return map std-dist-relative paths
+
+# -----------------------------------------------------------------------------
+#
+# RULES
+#
+# -----------------------------------------------------------------------------
+
+task std-archive-version-check
+
+# Target: default
+# Runs DEFAULT_RULE. Kame does not pick the first rule.
+task default : ${DEFAULT_RULE}
+
+# Task: prep
+# Links SDK config and builds PREP_ALL.
+task prep : ${PREP_ALL}
+
+# Task: std-prep-config
+# Preserve consumer files without registering them as SDK-owned artifacts.
+task std-prep-config : ${std-sdk-file "src/km/sdk/std/process.kash"}
+	(map std-config! (sdk-list SDK_CONFIGS))
+
+# Shell tests are a std capability, independent of source linting selection.
+task std-test-shell : ${PREP_ALL}, ${TESTS_SH} ${std-sdk-file "src/km/sdk/std/env.sh"}
+	(map (path => (run! "bash" (std-sdk-file "src/km/sdk/std/env.sh") PATH_SRC PATH_DEPS PATH_RUN "bash" path)) TESTS_SH)
+
+# Task: check
+# Runs CHECK_ALL after prep.
+task check : ${PREP_ALL}, ${CHECK_ALL}
+
+# Task: fmt
+# Runs FMT_ALL after prep.
+task fmt : ${PREP_ALL}, ${FMT_ALL}
+
+# Task: audit
+# Runs AUDIT_ALL after prep.
+task audit : ${PREP_ALL}, ${AUDIT_ALL}
+
+# Task: build
+# Builds BUILD_ALL after prep.
+task build : ${PREP_ALL}, ${BUILD_ALL}
+
+# Task: run
+# Builds RUN_ALL after prep. Does not start a long-running service.
+task run : ${PREP_ALL}, ${RUN_ALL}
+
+# Task: test
+# Runs TEST_ALL after prep.
+task test : ${PREP_ALL}, ${TEST_ALL}
+
+# Task: dist
+# Builds DIST_ALL after prep.
+task dist : ${PREP_ALL}, ${DIST_TASKS} ${std-dist-files ()}
+
+# Task: dist-archive
+# Packs PATH_DIST into the formats listed in DIST_FORMATS.
+task dist-archive : ${PREP_ALL}, ${DIST_TASKS}, ${map (format => (str PATH_DIST_ARCHIVE "/" DIST_NAME ".tar." format)) (sdk-list DIST_FORMATS)}
+
+# Task: help
+# Prints the phase summary and contributed commands.
+task help
+	echo (std-help-page ())
+
+# Task: help-vars
+# Prints authored configuration expressions without evaluating project values.
+task help-vars
+	let sources = concat (map std-sdk-file ["src/km/sdk.km", "src/km/sdk/std/config.km"]) (map (name => (std-sdk-file (str "src/km/sdk/" name "/config.km"))) (sdk-list SDK_MODULES))
+	let program = """/^[A-Z][A-Z0-9_]*[[:space:]]*(\?=|=)/ { definition=1; printf "%s:%d: %s\n", FILENAME, FNR, $0; next }
+	definition && /^[[:space:]]+[^[:space:]]/ { printf "%s:%d: %s\n", FILENAME, FNR, $0; next }
+	{ definition=0 }"""
+	awk $program $sources
+
+# Task: info
+# Prints identity. Revision is read here, never baked into an output path.
+task info
+	printf "PROJECT=%s\nCOMPONENT=%s\nTENANCY=%s\nENVIRONMENT=%s\nDEPLOYMENT=%s\nVERSION=%s\nSDK_PATH=%s\nSDK_MODULES=%s\n" $PROJECT $COMPONENT $TENANCY $ENVIRONMENT $DEPLOYMENT (std-version-text ()) (str SDK_PATH) (join " " (sdk-list SDK_MODULES))
+	git rev-parse --short HEAD ?
+
+# Task: todo
+# Lists TODO and FIXME comments under src.
+task todo
+	if $?(test -d $PATH_SRC).ok
+		grep -R -n -E "FIXME:|TODO:" $PATH_SRC ?
+
+# Task: shell
+# Opens PROJECT_SHELL through CMD with project identity exported. Does not prep.
+task shell : ${std-sdk-file "src/km/sdk/std/shell.py"} ${std-sdk-file "src/km/sdk/std/env.sh"}
+	let command = sdk-list PROJECT_SHELL
+	if (command == [])
+		(fail! "PROJECT_SHELL requires nonempty command argv")
+	PROJECT: $PROJECT COMPONENT: $COMPONENT TENANCY: $TENANCY ENVIRONMENT: $ENVIRONMENT DEPLOYMENT: $DEPLOYMENT SDK_PATH: (str SDK_PATH) $...CMD $command
+
+# No authored clean recipe: Kame's implicit clean uses historical ownership.
+# CLEAN_ALL is retired; arbitrary directories are not evidence of ownership.
+
+# Task: dist-info
+# Shows sizes for file members of DIST_ALL.
+task dist-info
+	echo (std-fmt-action "distribution")
+	(std-dist-info! (std-dist-files ()))
+
+# -----------------------------------------------------------------------------
+#
+# ARTIFACTS
+#
+# -----------------------------------------------------------------------------
+
+# Artifact: selected archive utility versions
+rule ${PATH_RUN}/.sdk/tar-version.txt : std-archive-version-check ${STD_VERSION_INPUTS}
+	(std-tool-version! (first outputs) ["tar", "--version"])
+
+rule ${PATH_RUN}/.sdk/gzip-version.txt : std-archive-version-check ${STD_VERSION_INPUTS}
+	(std-tool-version! (first outputs) ["gzip", "--version"])
+
+rule ${PATH_RUN}/.sdk/bzip2-version.txt : std-archive-version-check ${STD_VERSION_INPUTS}
+	(std-tool-version! (first outputs) ["bash", "-c", "bzip2 --version 2>&1 >/dev/null"])
+
+rule ${PATH_RUN}/.sdk/xz-version.txt : std-archive-version-check ${STD_VERSION_INPUTS}
+	(std-tool-version! (first outputs) ["xz", "--version"])
+
+# Artifact: gzip archive
+# Packs only declared files. mtime is epoch; stale files never leak into archives.
+rule ${PATH_DIST_ARCHIVE}/${DIST_NAME}.tar.gz : ${PATH_RUN}/.sdk/tar-version.txt ${PATH_RUN}/.sdk/gzip-version.txt ${std-dist-files ()}, ${std-mode-inputs (std-dist-files ())} ${STD_ARCHIVE_INPUTS}
+	let files = std-archive-files! ()
+	(std-archive! PATH_DIST (first outputs) "gz" COMPRESS_GZ_LEVEL files)
+
+# Artifact: bzip2 archive
+# Packs PATH_DIST with bzip2.
+rule ${PATH_DIST_ARCHIVE}/${DIST_NAME}.tar.bz2 : ${PATH_RUN}/.sdk/tar-version.txt ${PATH_RUN}/.sdk/bzip2-version.txt ${std-dist-files ()}, ${std-mode-inputs (std-dist-files ())} ${STD_ARCHIVE_INPUTS}
+	let files = std-archive-files! ()
+	(std-archive! PATH_DIST (first outputs) "bz2" COMPRESS_BZ2_LEVEL files)
+
+# Artifact: xz archive
+# Packs PATH_DIST with xz.
+rule ${PATH_DIST_ARCHIVE}/${DIST_NAME}.tar.xz : ${PATH_RUN}/.sdk/tar-version.txt ${PATH_RUN}/.sdk/xz-version.txt ${std-dist-files ()}, ${std-mode-inputs (std-dist-files ())} ${STD_ARCHIVE_INPUTS}
+	let files = std-archive-files! ()
+	(std-archive! PATH_DIST (first outputs) "xz" COMPRESS_XZ_LEVEL files)
+
+# EOF
+

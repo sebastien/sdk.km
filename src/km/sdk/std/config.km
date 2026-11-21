@@ -1,0 +1,279 @@
+# Module: std
+# Paths, phases, logging, and the commands every project has.
+
+# -----------------------------------------------------------------------------
+#
+# SYMBOLS
+#
+# -----------------------------------------------------------------------------
+
+# Symbol: SDK_TITLE
+# Optional banner suffix, for example "sdk.km".
+SDK_TITLE ?= ""
+
+# Symbol: PROJECT
+# Project name. Defaults to the working directory name.
+PROJECT ?= basename (abspath ./)
+
+# Symbol: COMPONENT
+# Component name inside the project.
+COMPONENT ?= "main"
+
+# Symbol: TENANCY
+# Tenancy label. The SDK ships no account map.
+TENANCY ?= "default"
+
+# Symbol: ENVIRONMENT
+# Deployment environment label.
+ENVIRONMENT ?= "local"
+
+# Symbol: DEPLOYMENT
+# Deployment name inside an environment.
+DEPLOYMENT ?= "main"
+
+# Symbol: NO_COLOR
+# Set to "1" to disable ANSI in SDK messages. A shell NO_COLOR is not visible:
+# builds do not grant env reads. Use `kame NO_COLOR=1` or `KAME_NO_COLOR=1`.
+NO_COLOR ?= ""
+
+# Symbol: NO_INTERACTIVE
+# Set to "1" when a recipe must not prompt.
+NO_INTERACTIVE ?= ""
+
+# Symbol: DEFAULT_RULE
+# Target selected by `default`. Set it before including the SDK to override.
+DEFAULT_RULE ?= "help"
+
+# Symbol: CMD
+# Nonempty argv prefix for project-pinned CLIs. Recipes spread the whole list.
+# Use --set 'CMD=["mise", "x", "--"]', not a serialized shell command.
+CMD ?= (concat
+  ["bash", (std-sdk-file "src/km/sdk/std/env.sh"), PATH_SRC, PATH_DEPS, PATH_RUN]
+  (if ((sdk-module? "mise") and (not (MISE_CONFIGS == []))) then [MISE_BIN, "x", "--"] else []))
+
+# Symbol: PROJECT_SHELL
+# Typed argv for the explicit project shell, distinct from Kame's recipe SHELL.
+PROJECT_SHELL ?= ["python3", (std-sdk-file "src/km/sdk/std/shell.py")]
+
+# Symbol: USE_TOOLS
+# Space-separated tools prep should install. Defined here so a module can
+# contribute before the tools file is loaded. "mise" requests the mise binary.
+USE_TOOLS ?= "multiplex"
+
+# Roots must be explicit project-local paths. Publication validates them again.
+# Symbol: PATH_SRC
+# Source root.
+PATH_SRC ?= "./src"
+# Symbol: PATH_DEPS
+# Dependency root.
+PATH_DEPS ?= "./deps"
+# Symbol: PATH_BUILD
+# Intermediate output root.
+PATH_BUILD ?= "./build"
+# Symbol: PATH_RUN
+# Runtime and managed-tool root.
+PATH_RUN ?= "./run"
+# Symbol: PATH_DIST
+# Distribution root.
+PATH_DIST ?= "./dist"
+# Symbol: PATH_TESTS
+# Test root.
+PATH_TESTS ?= "./tests"
+# Symbol: PATH_DIST_ARCHIVE
+# Archive directory. Must stay under PATH_DIST.
+PATH_DIST_ARCHIVE ?= joinpath PATH_DIST "archive"
+# Shared Kash output guard, used by recipes and external installer processes.
+STD_OUTPUT_INPUTS = [(std-sdk-file "src/km/sdk/std/output.kash")]
+STD_VERSION_INPUTS = concat STD_OUTPUT_INPUTS [(std-sdk-file "src/km/sdk/std/process.kash")]
+STD_ARCHIVE_INPUTS = concat STD_OUTPUT_INPUTS [(std-sdk-file "src/km/sdk/std/process.kash")]
+
+# Optional pure suffix; never invoke Git/date while registering outputs.
+# Symbol: REVISION
+# Optional archive-name suffix. Not computed from Git.
+REVISION ?= ""
+# Symbol: DIST_NAME
+# Archive basename.
+DIST_NAME ?= str PROJECT (if (blank? REVISION) then "" else (str "-" REVISION))
+
+# Symbol: DIST_FORMATS
+# Space-separated archive formats: gz, bz2, xz.
+DIST_FORMATS ?= "gz bz2 xz"
+
+# Symbol: COMPRESS_GZ_LEVEL
+# gzip level, 1-9.
+COMPRESS_GZ_LEVEL ?= "9"
+
+# Symbol: COMPRESS_BZ2_LEVEL
+# bzip2 level, 1-9.
+COMPRESS_BZ2_LEVEL ?= "9"
+
+# Symbol: COMPRESS_XZ_LEVEL
+# xz level, 0-9.
+COMPRESS_XZ_LEVEL ?= "9"
+
+# Symbol: PROJECT_VERSION
+# MAJOR.MINOR.PATCH. Empty means "read ./VERSION in the recipe".
+PROJECT_VERSION ?= ""
+
+# Symbol: SOURCES_PY
+# Python sources.
+SOURCES_PY ?= if (sdk-module? "py") then (py-project-sources ()) else (std-glob ${PATH_SRC}/py/**/*.py)
+
+# Symbol: SOURCES_JS
+# JavaScript sources.
+SOURCES_JS ?= std-glob ${PATH_SRC}/js/**/*.js
+
+# Symbol: SOURCES_TS
+# TypeScript sources.
+SOURCES_TS ?= std-glob ${PATH_SRC}/ts/**/*.ts
+
+# Symbol: CLJS_SOURCE_PATH
+# ClojureScript source root.
+CLJS_SOURCE_PATH ?= joinpath PATH_SRC "cljs"
+# Symbol: SOURCES_CLJS
+# ClojureScript sources.
+SOURCES_CLJS ?= std-glob ${CLJS_SOURCE_PATH}/**/*.cljs
+
+# Symbol: SOURCES_SH
+# Shell sources.
+SOURCES_SH ?= std-glob ${PATH_SRC}/sh/**/*.sh
+
+# Symbol: SOURCES_HTML
+# HTML sources.
+SOURCES_HTML ?= std-glob ${PATH_SRC}/html/**/*.html
+
+# Symbol: SOURCES_CSS
+# CSS sources.
+SOURCES_CSS ?= std-glob ${PATH_SRC}/css/**/*.css
+
+# Symbol: SOURCES_CSS_JS
+# CSS written as JavaScript modules.
+SOURCES_CSS_JS ?= std-glob ${PATH_SRC}/css/**/*.js
+
+# Symbol: SOURCES_XML
+# XML sources.
+SOURCES_XML ?= std-glob ${PATH_SRC}/xml/**/*.xml
+
+# Symbol: SOURCES_XSLT
+# XSLT stylesheets.
+SOURCES_XSLT ?= std-glob ${PATH_SRC}/xslt/**/*.xslt
+
+# Symbol: SOURCES_JSON
+# JSON sources.
+SOURCES_JSON ?= std-glob ${PATH_SRC}/json/**/*.json
+# Symbol: SOURCES_DATA
+# Files under the data tree.
+SOURCES_DATA ?= std-glob :+files ${PATH_SRC}/data/**
+# Symbol: SOURCES_STATIC
+# Files under the static tree.
+SOURCES_STATIC ?= std-glob :+files ${PATH_SRC}/static/**
+
+# Symbol: TF_SOURCE_PATH
+# Terraform source root.
+TF_SOURCE_PATH ?= joinpath PATH_SRC "tf"
+# Symbol: SOURCES_TF
+# Terraform sources.
+SOURCES_TF ?= std-glob :+files ${TF_SOURCE_PATH}/**/*.tf
+
+# Symbol: TESTS_PY
+# Python tests.
+TESTS_PY ?= std-glob ${PATH_TESTS}/**/*.test.py
+
+# Symbol: TESTS_JS
+# JavaScript tests.
+TESTS_JS ?= std-glob ${PATH_TESTS}/**/*.test.js
+
+# Symbol: TESTS_TS
+# TypeScript tests.
+TESTS_TS ?= std-glob ${PATH_TESTS}/**/*.test.ts
+
+# Symbol: TESTS_SH
+# Shell tests.
+TESTS_SH ?= std-glob ${PATH_TESTS}/**/*.test.sh
+
+# Symbol: PREP_ALL
+# Targets and files `prep` builds.
+PREP_ALL ?= []
+
+# Symbol: BUILD_ALL
+# Files `build` produces.
+BUILD_ALL ?= []
+
+# Symbol: CHECK_ALL
+# Targets `check` runs.
+CHECK_ALL ?= []
+
+# Symbol: FMT_ALL
+# Targets `fmt` runs.
+FMT_ALL ?= []
+
+# Symbol: AUDIT_ALL
+# Targets `audit` runs.
+AUDIT_ALL ?= []
+
+# Symbol: TEST_ALL
+# Targets `test` runs.
+TEST_ALL ?= []
+
+# Symbol: RUN_ALL
+# Targets `run` builds. This does not start a server.
+RUN_ALL ?= []
+
+# Symbol: DIST_ALL
+# Explicit files `dist` produces and archives/releases may publish.
+DIST_ALL ?= []
+
+# Symbol: DIST_TASKS
+# Additional distribution actions, separate from the publishable file manifest.
+DIST_TASKS ?= []
+
+# Symbol: SDK_CONFIGS
+# Selected config links. Existing regular files/directories are preserved.
+SDK_CONFIGS ?= (concat
+    ["editorconfig", "prettierrc", "biome", "opencode"]
+    (if (gt? (count SOURCES_PY) 0) then ["ruff"] else []))
+
+# Symbol: HELP
+# Command records contributed by modules: name, kind, summary.
+HELP ?= []
+
+PREP_ALL += ["std-prep-config"]
+TEST_ALL += ["std-test-shell"]
+
+HELP += [{name: "prep", kind: "task", summary: "Link SDK config and prepare tools"}]
+HELP += [{name: "build", kind: "task", summary: "Build project outputs"}]
+HELP += [{name: "check", kind: "task", summary: "Run contributed checks"}]
+HELP += [{name: "fmt", kind: "task", summary: "Format sources"}]
+HELP += [{name: "audit", kind: "task", summary: "Run contributed audits"}]
+HELP += [{name: "test", kind: "task", summary: "Run contributed tests"}]
+HELP += [{name: "run", kind: "task", summary: "Prepare runtime files"}]
+HELP += [{name: "dist", kind: "task", summary: "Produce distribution files"}]
+HELP += [
+    {
+      name: "dist-archive",
+      kind: "task",
+      summary: "Pack dist into compressed archives"}]
+HELP += [
+    {
+      name: "dist-info",
+      kind: "task",
+      summary: "Show distribution files and sizes"}]
+HELP += [{name: "info", kind: "task", summary: "Show project identity"}]
+HELP += [{name: "todo", kind: "task", summary: "List TODO and FIXME comments"}]
+HELP += [
+    {
+      name: "shell",
+      kind: "task",
+      summary: "Open a shell with project identity exported"}]
+HELP += [
+    {
+      name: "do clean",
+      kind: "command",
+      summary: "Ownership-aware cleanup on native Linux; unsupported hosts preserve files"}]
+HELP += [{name: "help", kind: "task", summary: "Show this list"}]
+HELP += [{name: "help-vars", kind: "task", summary: "List configuration defaults and derived definitions with source locations"}]
+
+include ./rules.km
+
+# EOF
+

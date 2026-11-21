@@ -1,5 +1,5 @@
 # Reconcile only links this SDK recorded as created in the current project.
-# Included by opencode.km; calls use std's output and ancestry guards. Loading
+# Included by opencode/rules.km; calls use std's output and ancestry guards. Loading
 # defines behavior only. Consumer contract: docs/ref-integrations.md, "OpenCode".
 
 # Function: opencode-managed-destination?

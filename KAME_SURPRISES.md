@@ -9,8 +9,12 @@ confirmed resolved; older version-specific observations are not current retests.
 - Go 0.7.1 (`3e0f0c500414`): `$x/bun` in an argument resolves `$x` and fails;
   use `${x/bun}` instead. The bundled CLI reference shows `$x/cp`.
 
+- An `if` used as a conditional include evaluates its condition during source
+  selection, before `module/dir` exists. `files ${module/dir}/...` there fails
+  with `SEL_NO_CONTEXT`. Include the file unconditionally, or gate work inside
+  the included file.
 - Go development build: do not put SDK module includes in a declaration loop
-  when they share definitions. `js.km` needs `WWW_DIST_PATH` from `www.km`
+  when they share definitions. `js/config.km` needs `WWW_DIST_PATH` from `www/config.km`
   during output registration. Native `include ...EXPR` composes the discovered
   files into one scope before registering outputs. Consumers outside the SDK
   root need read access to `src/km/sdk` for discovery and loading.

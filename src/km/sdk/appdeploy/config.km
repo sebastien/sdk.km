@@ -1,0 +1,33 @@
+# Module: appdeploy
+# Copies the declared deploy scripts into dist.
+
+# -----------------------------------------------------------------------------
+#
+# SYMBOLS
+#
+# -----------------------------------------------------------------------------
+
+# Symbol: APPDEPLOY_SCRIPTS
+# Optional candidate basenames, without .sh; existing scripts are copied.
+APPDEPLOY_SCRIPTS ?= ["env", "run", "check"]
+
+# Symbol: APPDEPLOY_SOURCES
+# Existing selected scripts; missing candidates are skipped.
+APPDEPLOY_SOURCES = filter exists? (map appdeploy-source (sdk-list APPDEPLOY_SCRIPTS))
+
+# Symbol: APPDEPLOY_DIST
+# Distribution paths for those scripts.
+APPDEPLOY_DIST = std-map-paths ${PATH_SRC}/sh/{name:*}.sh ${PATH_DIST}/{name}.sh APPDEPLOY_SOURCES
+
+DIST_ALL += APPDEPLOY_DIST
+
+HELP += [
+    {
+      name: "appdeploy-dist",
+      kind: "task",
+      summary: "Copy selected deployment scripts into dist"}]
+
+include ./rules.km
+
+# EOF
+

@@ -29,7 +29,7 @@ so an empty module list provides the core commands. `SDK_MODULES` selects the re
 `py`, `js`, `cljs`, `sh`, `www`, `tools`, `mise`, `github`, `opencode`, `release`,
 `secrets`, `appdeploy`, `aws`, `tf`, `cloudflare`.
 
-By default the SDK discovers all optional module entry points in filename order.
+By default the SDK discovers optional modules as `src/km/sdk/*/config.km`, in directory order.
 `SDK_MODULES` accepts a typed list or space-separated text; explicit selections
 load in the given order. Loading requires a native Kame with batch includes and
 read access to the SDK's `src/km/sdk/` directory. For an SDK outside the project

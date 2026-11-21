@@ -1,4 +1,4 @@
-# Package installation and vendored downloads, included by tools.km.
+# Package installation and vendored downloads, included by tools/rules.km.
 # Loading defines helpers only; calls can install host packages or fetch URLs.
 # Uses std's output/config-link helpers. Consumer contract: docs/ref-runtime.md.
 

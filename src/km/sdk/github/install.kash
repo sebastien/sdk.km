@@ -1,5 +1,5 @@
 # Missing-only GitHub provisioning. Existing checkouts are validated, never switched.
-# Included by github.km; calls use Git and std's ancestry/config-link helpers.
+# Included by github/rules.km; calls use Git and std's ancestry/config-link helpers.
 # Loading this library does not clone or inspect repositories.
 # Consumer contract: docs/ref-runtime.md, "Dependency provisioning".
 

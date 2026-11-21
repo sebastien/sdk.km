@@ -1,0 +1,77 @@
+# Module: tf
+# Terraform init, plan, apply, and destroy for one workspace.
+# Workspace identity is an argument, not a target@stem.
+
+# -----------------------------------------------------------------------------
+#
+# SYMBOLS
+#
+# -----------------------------------------------------------------------------
+
+# Symbol: TF_WORKSPACE
+# Default workspace. Computed, so it cannot be an argument default.
+TF_WORKSPACE ?= join "-" [PROJECT, COMPONENT, ENVIRONMENT, DEPLOYMENT]
+
+# Symbol: TF_FLAGS
+# Extra subcommand flags. Global flags have their own typed list.
+TF_FLAGS ?= []
+# Symbol: TF_GLOBAL_FLAGS
+# Flags placed before the Terraform subcommand.
+TF_GLOBAL_FLAGS ?= []
+# Symbol: TF_RUN_PATH
+# Workspace copy root.
+TF_RUN_PATH ?= joinpath PATH_RUN "terraform"
+# Symbol: TF_BACKEND_CONFIG
+# Raw terraform init -backend-config values.
+TF_BACKEND_CONFIG ?= []
+# Symbol: TF_BACKEND_FILES
+# Backend config files, applied before raw entries.
+TF_BACKEND_FILES ?= []
+# Symbol: TF_VAR_FILES
+# Variable files, in declared order.
+TF_VAR_FILES ?= []
+# Symbol: TF_ENV
+# Extra string environment for Terraform commands.
+TF_ENV ?= merge ()
+# Symbol: TF_IMPORT
+# Typed import address and id. Do not put spaces in a target argument.
+TF_IMPORT ?= {address: "", id: ""}
+# Symbol: TF_SHELL
+# Typed argv for tf-shell.
+TF_SHELL ?= ["bash", "--noprofile"]
+# Symbol: TF_LOG_OPERATIONS
+# Append a private operation log. Typed boolean.
+TF_LOG_OPERATIONS ?= false
+TF_SCRIPT_INPUTS = [(std-sdk-file "src/km/sdk/tf/run.kash"), (std-sdk-file "src/km/sdk/tf/capture.sh"), (std-sdk-file "src/km/sdk/tf/shell.sh"), (std-sdk-file "src/km/sdk/tf/log.py")]
+
+HELP += [
+    {
+      name: "tf-init",
+      kind: "task",
+      summary: "Copy TF_SOURCE_PATH into TF_RUN_PATH and initialize"}]
+HELP += [{name: "tf-plan", kind: "task", summary: "Plan the workspace"}]
+HELP += [{name: "tf-apply", kind: "task", summary: "Apply the workspace"}]
+HELP += [{name: "tf-destroy", kind: "task", summary: "Destroy the workspace"}]
+HELP += [{name: "tf-fmt", kind: "task", summary: "Format TF_SOURCE_PATH"}]
+HELP += [{name: "tf-lint", kind: "task", summary: "terraform fmt -check"}]
+HELP += [{name: "tf-refresh", kind: "task", summary: "Refresh state"}]
+HELP += [{name: "tf-list", kind: "task", summary: "List state"}]
+HELP += [{name: "tf-output", kind: "task", summary: "Print outputs"}]
+HELP += [{name: "tf-clean", kind: "task", summary: "Remove only manifest-owned source copies, preserving state/providers"}]
+HELP += [{name: "tf-reinit", kind: "task", summary: "Explicitly reconfigure the backend without migrating state"}]
+HELP += [{name: "tf-destroy-plan", kind: "task", summary: "Plan destruction without applying it"}]
+HELP += [{name: "tf-import", kind: "task", summary: "Import one explicit address/id into the selected workspace"}]
+HELP += [{name: "tf-unlock", kind: "task", summary: "Explicitly unlock a state lock; force=yes is deliberate"}]
+HELP += [{name: "tf-schema", kind: "task", summary: "Print provider schemas as JSON"}]
+HELP += [{name: "tf-info", kind: "task", summary: "Show the selected Terraform CLI version"}]
+HELP += [{name: "tf-export", kind: "task", summary: "Privately write output JSON/shell files or provider schema (kind=schema)"}]
+HELP += [
+    {
+      name: "tf-shell",
+      kind: "task",
+      summary: "Open a shell in the workspace directory"}]
+
+include ./rules.km
+
+# EOF
+

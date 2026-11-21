@@ -1,5 +1,5 @@
 # Shared process boundaries for snapshots, archives, config links and manifests.
-# Included by std.km; loading definitions does not probe tools or publish files.
+# Included by std/rules.km; loading definitions does not probe tools or publish files.
 # output.kash supplies project-local output preparation for file producers.
 # Consumer contracts: docs/ref-runtime.md, docs/ref-release.md and
 # docs/ref-integrations.md (managed config links).

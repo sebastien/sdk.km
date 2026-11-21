@@ -1,0 +1,104 @@
+# Module: aws
+# Functions, tasks and artifact rules. Included by config.km; loading defines work and does not run it.
+
+# -----------------------------------------------------------------------------
+#
+# FUNCTIONS
+#
+# -----------------------------------------------------------------------------
+
+# Function: aws-arg
+# Uses the rule argument unless it is auto, then the matching symbol.
+def aws-arg given fallback = if (eq? given "auto") then fallback else given
+
+# Function: aws-context
+# Credentials are environment data only. Static mode retains the CLI provider
+# chain; SSO mode's subprocess boundary clears inherited static credentials.
+def aws-context account region role = (merge
+  {AWS_ACCOUNT: account, AWS_ROLE: role}
+  (if (blank? region) then (merge ()) else {AWS_REGION: region, AWS_DEFAULT_REGION: region})
+  (if (blank? AWS_PROVIDER_URL) then (merge ()) else {AWS_ENDPOINT_URL: AWS_PROVIDER_URL})
+  (if (blank? AWS_PROFILE) then (if (eq? AWS_AUTH_MODE "sso") then {AWS_PROFILE: (str role "-" account)} else (merge ()))
+  else {AWS_PROFILE: AWS_PROFILE})
+  (if (blank? AWS_ACCESS_KEY_ID) then (merge ()) else {AWS_ACCESS_KEY_ID: AWS_ACCESS_KEY_ID})
+  (if (blank? AWS_SECRET_ACCESS_KEY) then (merge ()) else {AWS_SECRET_ACCESS_KEY: AWS_SECRET_ACCESS_KEY})
+  (if (blank? AWS_SESSION_TOKEN) then (merge ()) else {AWS_SESSION_TOKEN: AWS_SESSION_TOKEN})
+  AWS_ENV)
+
+# -----------------------------------------------------------------------------
+#
+# RULES
+#
+# -----------------------------------------------------------------------------
+
+# Task: aws-install
+# Installs the CLI into run/bin.
+task aws-install : ${AWS_BIN}
+
+# Explicitly refresh the unpinned vendor archive, rather than hiding network I/O
+# behind a successful installation stamp. External CLI paths remain user-managed.
+task aws-update : ${AWS_INSTALL_INPUTS}
+	if (not (eq? AWS_BIN (joinpath PATH_RUN "bin/aws")))
+		(fail! "AWS_BIN is externally managed; update it outside the SDK")
+	let archive = joinpath PATH_RUN "tmp/awscliv2.zip"
+	bash (std-sdk-file "src/km/sdk/aws/install.sh") download $archive $PATH_RUN
+	bash (std-sdk-file "src/km/sdk/aws/install.sh") install $archive $PATH_RUN
+
+# Task: aws-shell
+# Exports the selected account, region, and role, then opens bash.
+# Make used aws-shell@role-account. Arguments replace that stem.
+# Deliberately bypass CMD: the vendor credential chain and with-env own this shell.
+task aws-shell {account=auto} {region=auto} {role=auto} : ${AWS_BIN} ${AWS_SHELL_INPUTS}
+	let resolved-account = aws-arg account AWS_ACCOUNT
+	let resolved-region = aws-arg region AWS_REGION
+	let resolved-role = aws-arg role AWS_ROLE
+	if (not (in? AWS_AUTH_MODE ["sso", "static"]))
+		(fail! "AWS_AUTH_MODE must be sso or static")
+	if ((eq? AWS_AUTH_MODE "sso") and ((eq? resolved-account "") or (eq? resolved-region "") or (eq? resolved-role "")))
+		echo (std-fmt-error "set account, region, and role")
+		false
+	else
+		env: (aws-context resolved-account resolved-region resolved-role) bash (std-sdk-file "src/km/sdk/aws/shell.sh") $AWS_AUTH_MODE $PATH_SRC $PATH_DEPS $PATH_RUN $AWS_SHELL
+
+# Task: aws-sso-auth
+# Configures an SSO profile when missing, otherwise logs in.
+# Make spelled this aws-sso-auth--role@account.
+task aws-sso-auth {account=auto} {role=auto} : ${if (eq? AWS_AUTH_MODE "sso") then [AWS_BIN] else []}
+	if (not (in? AWS_AUTH_MODE ["sso", "static"]))
+		(fail! "AWS_AUTH_MODE must be sso or static")
+	if (not (eq? AWS_AUTH_MODE "sso"))
+		echo (std-fmt-action "skipping SSO in static mode")
+	else
+		let resolved-account = aws-arg account AWS_ACCOUNT
+		let resolved-role = aws-arg role AWS_ROLE
+		if ((blank? AWS_PROFILE) and ((eq? resolved-account "") or (eq? resolved-role "")))
+			echo (std-fmt-error "set AWS_PROFILE or account and role")
+			false
+		else
+			let profile = if (blank? AWS_PROFILE) then (str resolved-role "-" resolved-account) else AWS_PROFILE
+			let profiles = split "\n" $($AWS_BIN configure list-profiles)
+			if (in? profile profiles)
+				$AWS_BIN sso login --profile $profile --use-device-code --no-browser
+			else
+				if ((NO_INTERACTIVE == true) or (eq? NO_INTERACTIVE "1"))
+					(fail! "configure the AWS SSO profile interactively before authentication")
+				$AWS_BIN configure sso --profile $profile --use-device-code --no-browser
+
+# -----------------------------------------------------------------------------
+#
+# ARTIFACTS
+#
+# -----------------------------------------------------------------------------
+
+# Artifact: AWS CLI installer
+# Linux x86_64/aarch64 zip. Other hosts must supply an installed AWS_BIN.
+rule ${PATH_RUN}/tmp/awscliv2.zip : ${std-sdk-file "src/km/sdk/aws/config.km"} ${std-sdk-file "src/km/sdk/aws/rules.km"} ${AWS_INSTALL_INPUTS}
+	bash (std-sdk-file "src/km/sdk/aws/install.sh") download (first outputs) $PATH_RUN
+
+# Artifact: AWS CLI and its completion helper.
+# The installer publishes both links into run/bin.
+rule ${PATH_RUN}/bin/aws ${PATH_RUN}/bin/aws_completer : ${PATH_RUN}/tmp/awscliv2.zip ${AWS_INSTALL_INPUTS}
+	bash (std-sdk-file "src/km/sdk/aws/install.sh") install (first inputs) $PATH_RUN
+
+# EOF
+

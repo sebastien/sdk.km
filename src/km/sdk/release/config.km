@@ -1,0 +1,51 @@
+# Module: release
+# Validate a clean, explicitly selected Git revision before tagging/publication.
+# Version synchronization is separate: users review and commit it themselves.
+
+# -----------------------------------------------------------------------------
+#
+# SYMBOLS
+#
+# -----------------------------------------------------------------------------
+
+# Symbol: RELEASE_DEPLOY_URI
+# rsync destination. Must be set before release-deploy.
+RELEASE_DEPLOY_URI ?= ""
+
+# Symbol: RELEASE_DEPLOY_FILES
+# Paths to publish. An empty list refuses to deploy.
+RELEASE_DEPLOY_FILES ?= DIST_ALL
+
+# Symbol: RELEASE_REVISION
+# Required full Git commit ID. No automatic commit or implicit HEAD selection.
+RELEASE_REVISION ?= ""
+
+# Symbol: RELEASE_REMOTE
+# Git remote that receives the tag.
+RELEASE_REMOTE ?= "origin"
+
+# Project tasks that synchronize additional version-bearing files. No shell text.
+# Symbol: RELEASE_VERSION_TASKS
+# Extra tasks run after version files are rewritten.
+RELEASE_VERSION_TASKS ?= []
+
+HELP += [
+    {
+      name: "update-version",
+      kind: "task",
+      summary: "Write the version into VERSION and package.json"}]
+HELP += [
+    {
+      name: "release",
+      kind: "task",
+      summary: "Validate a clean RELEASE_REVISION, check/test/dist, tag, push, deploy"}]
+HELP += [
+    {
+      name: "release-deploy",
+      kind: "task",
+      summary: "Validate, check/test/dist, then deploy the selected files"}]
+
+include ./rules.km
+
+# EOF
+

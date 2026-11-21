@@ -1,0 +1,127 @@
+# Module: py
+# Functions, tasks and artifact rules. Included by config.km; loading defines work and does not run it.
+
+# -----------------------------------------------------------------------------
+#
+# FUNCTIONS
+#
+# -----------------------------------------------------------------------------
+
+# Resolve the final link for classification, retaining the authored path in outputs.
+# ponytail: cyclic/deep link graphs fail at Kame's evaluation limit; add canonical
+# cycle diagnosis if needed. Ordinary directory depth uses native globbing.
+def py-file-source path = (if (lstat path).regular then path
+  elif (lstat path).link then (if (not (exists? path)) then (fail! (str "Python source is dangling: " path))
+  else (apply (target => (py-file-source (if (starts? "/" target) then target else (joinpath (dirname path) target)))) [(readlink path)]))
+  else (fail! (str "Python source is dangling or not a regular file: " path)))
+
+def py-source-kind path = (if (lstat path).regular then "file"
+  elif (lstat path).dir then "dir"
+  elif (lstat path).link then (if (not (exists? path)) then (fail! (str "Python source is dangling: " path))
+  elif (get "dir" (stat path)) then "dir"
+  else (nop (py-file-source path) "file"))
+  else (fail! (str "Python source is dangling or not a regular file/directory: " path)))
+
+def py-source-files root = (flatmap (path => (if ((eq? (basename path) "__pycache__") or (includes? "/__pycache__/" path) or (ends? ".pyc" path)) then []
+  elif (eq? (py-source-kind path) "dir") then (py-source-files path)
+  else [path]))
+    (std-glob :+files :+symlinks ${root}/**))
+
+def py-subdirectory root name =
+	(filter (path => (eq? (basename path) name) and (eq? (py-source-kind path) "dir"))
+		(std-glob :+dir :+symlinks ${root}/*))
+
+def py-dependency-roots () = (flatmap (dependency => (if ((exists? dependency) and (get "dir" (stat dependency))) then (flatmap (source => (py-subdirectory source "py")) (py-subdirectory dependency "src"))
+  else []))
+  (std-glob :+dir :+symlinks ${PATH_DEPS}/*))
+
+def py-project-sources () = (filter (path => (ends? ".py" path))
+  (flatmap py-source-files (py-subdirectory PATH_SRC "py")))
+
+# Function: py-dist-source
+# Exactly one project or dependency file may produce a distribution path.
+# ponytail: lookup scans package files per output; generate rules if planning large trees becomes slow.
+def py-dist-source path = py-find-dist-source (joinpath PATH_DIST "lib/py" path)
+
+def py-find-dist-source output =
+	py-unique-dist-source output (filter (source => eq? output (py-dist-path source)) (concat SOURCES_PY PY_DEPS_SOURCES))
+
+def py-dist-path source =
+	(str (subst ${PATH_DEPS}/{dep:*}/src/py/{path:**} ${PATH_DIST}/lib/py/{path}
+		(subst ${PATH_SRC}/py/{path:**}.py ${PATH_DIST}/lib/py/{path}.py source)))
+
+def py-unique-dist-source output matches =
+	(if (count matches) == 1 then (py-file-source (first matches))
+	else (fail! (str "expected one Python distribution source for " output)))
+
+def py-ownership-dir () = (if (std-output-root? PY_DIST_OWNERSHIP) then PY_DIST_OWNERSHIP
+  else (fail! "PY_DIST_OWNERSHIP must be a project-local output path outside source/dependency/test/VCS trees"))
+
+# -----------------------------------------------------------------------------
+#
+# RULES
+#
+# -----------------------------------------------------------------------------
+
+# Task: py-dist-prune
+# Explicit deletion boundary. Current manifest members are protected, not rebuilt.
+task py-dist-prune : ${PREP_ALL}, ${std-sdk-file "src/km/sdk/py/dist.py"}
+	x/python3 (std-sdk-file "src/km/sdk/py/dist.py") prune $PATH_DIST (py-ownership-dir ()) $PY_DIST
+
+# Task: py-check
+# Lints Python sources with ruff. No-op when there are none.
+task py-check : ${PREP_ALL}, ${SOURCES_PY}
+	if (gt? (count SOURCES_PY) 0)
+		$...CMD ${x/uv} run --python $PY_VERSION ruff check $SOURCES_PY
+
+# Task: py-typecheck
+# Typechecks Python sources with ty.
+task py-typecheck : ${PREP_ALL}, ${SOURCES_PY}
+	if (gt? (count SOURCES_PY) 0)
+		$...CMD ${x/uv} run --python $PY_VERSION ty check $SOURCES_PY
+
+# Task: py-fmt
+# Fixes lint with ruff and formats with uv fmt.
+task py-fmt : ${PREP_ALL}, ${SOURCES_PY}
+	if (gt? (count SOURCES_PY) 0)
+		$...CMD ${x/uv} run --python $PY_VERSION ruff check --fix $SOURCES_PY
+		$...CMD ${x/uv} fmt $SOURCES_PY
+
+# Task: py-audit
+# Security audit with bandit.
+task py-audit : ${PREP_ALL}, ${SOURCES_PY}
+	if (gt? (count SOURCES_PY) 0)
+		$...CMD ${x/uv} run --python $PY_VERSION bandit -r $SOURCES_PY $PY_BANDIT_OPTS
+
+# Task: py-test
+# Runs pytest on TESTS_PY.
+task py-test : ${PREP_ALL}, ${TESTS_PY}
+	if (gt? (count TESTS_PY) 0)
+		$...CMD ${x/uv} run --python $PY_VERSION --with pytest $PY_BIN -m pytest $TESTS_PY
+
+# Task: py-prep
+# Installs USE_PYTHON requirements into .venv; an empty selection is a no-op.
+task py-prep : ${if ((sdk-list USE_PYTHON) == []) then [] else (std-tool-prep ())}
+	if (not ((sdk-list USE_PYTHON) == []))
+		(std-prepare-output! ./.venv/.sdk-venv-check)
+		$...CMD ${x/uv} venv --allow-existing --python $PY_VERSION ./.venv
+		$...CMD ${x/uv} pip install --python ./.venv (sdk-list USE_PYTHON)
+
+# Task: py-info
+# Prints the resolved Python source list.
+task py-info
+	printf "%s\n" $SOURCES_PY
+
+# -----------------------------------------------------------------------------
+#
+# ARTIFACTS
+#
+# -----------------------------------------------------------------------------
+
+# Artifact: python distribution copy
+# Copies one project source or dependency package file beneath PATH_DIST/lib/py.
+rule ${PATH_DIST}/lib/py/{path:**} : ${py-dist-source path}, ${std-mode-inputs (py-dist-source path)} ${std-sdk-file "src/km/sdk/py/dist.py"}
+	x/python3 (std-sdk-file "src/km/sdk/py/dist.py") copy $PATH_DIST (py-ownership-dir ()) (first inputs) (first outputs)
+
+# EOF
+

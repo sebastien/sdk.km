@@ -1,0 +1,79 @@
+# Module: aws
+# Installs the AWS CLI and opens an SSO or static shell.
+# The SDK stores no account, region, role, or credentials.
+
+# -----------------------------------------------------------------------------
+#
+# SYMBOLS
+#
+# -----------------------------------------------------------------------------
+
+# Symbol: AWS_ACCOUNT
+# Account id. Pass it on the command line or set it in the project file.
+AWS_ACCOUNT ?= ""
+
+# Symbol: AWS_REGION
+# Region. Not derived from a generated AWS_ENV_<tenancy>_<environment> name.
+AWS_REGION ?= ""
+
+# Symbol: AWS_ROLE
+# SSO role name.
+AWS_ROLE ?= ""
+
+# Symbol: AWS_AUTH_MODE
+# "sso" or "static". static skips device login.
+AWS_AUTH_MODE ?= "sso"
+
+# Symbol: AWS_PROVIDER_URL
+# Optional AWS-compatible endpoint, such as LocalStack. Empty means real AWS.
+AWS_PROVIDER_URL ?= ""
+
+# Symbol: AWS_ACCESS_KEY_ID
+# Static key. Leave empty. Never commit a value.
+AWS_ACCESS_KEY_ID ?= ""
+
+# Symbol: AWS_SECRET_ACCESS_KEY
+# Static secret. Leave empty. Never commit a value.
+AWS_SECRET_ACCESS_KEY ?= ""
+# Symbol: AWS_SESSION_TOKEN
+# Static session token. Leave empty.
+AWS_SESSION_TOKEN ?= ""
+# Symbol: AWS_PROFILE
+# Named profile. Empty derives role-account in SSO mode.
+AWS_PROFILE ?= ""
+# Symbol: AWS_ENV
+# Extra string environment record for AWS commands.
+AWS_ENV ?= merge ()
+# Symbol: AWS_BIN
+# AWS CLI executable. The managed install publishes PATH_RUN/bin/aws.
+AWS_BIN ?= joinpath PATH_RUN "bin/aws"
+# Symbol: AWS_SHELL
+# Typed argv for aws-shell.
+AWS_SHELL ?= ["bash", "--noprofile"]
+AWS_INSTALL_INPUTS = (map (path => (std-sdk-file path))
+  ["src/km/sdk/aws/install.sh",
+    "src/km/sdk/std/output.kash"])
+AWS_SHELL_INPUTS = (map (path => (std-sdk-file path))
+  ["src/km/sdk/aws/shell.sh", "src/km/sdk/std/env.sh"])
+
+HELP += [
+    {
+      name: "aws-shell",
+      kind: "task",
+      summary: "Open a shell for account, region, and role"}]
+HELP += [
+    {
+      name: "aws-sso-auth",
+      kind: "task",
+      summary: "Configure or refresh an SSO profile"}]
+HELP += [
+    {
+      name: "aws-install",
+      kind: "task",
+      summary: "Ensure AWS_BIN is available"}]
+HELP += [{name: "aws-update", kind: "task", summary: "Explicitly download and update the managed Linux CLI"}]
+
+include ./rules.km
+
+# EOF
+

@@ -6,7 +6,7 @@ The include itself does not install tools or perform dependency checkouts.
 ## Command environment
 
 Command flags are typed lists, not shell text. The default `CMD` is a typed argv
-prefix using the authored `with-env.sh` boundary. Child processes inherit caller
+prefix using the authored `std/env.sh` boundary. Child processes inherit caller
 environment variables and gain project/dependency executable, Python and Node
 import paths. Override the command with `--set 'CMD=["env"]'`; an override also
 replaces the default environment wrapper. No environment-read grants are needed.
@@ -55,8 +55,8 @@ and `x/uv` selects uv; `PY_BANDIT_OPTS` adds arguments to `py-audit`. Review an 
 environment before changing its interpreter version. `USE_BUN` accepts Bun
 package specifications. JavaScript commands
 support Bun only; `--tool bun=PATH` and `CMD` override invocation, not compiler/runtime
-semantics. The shared `std/bun.km` library owns common compiler
-preparation, including when the `js` module is disabled. There is no runtime
+semantics. `js/bun.km` owns compiler preparation and is loaded with the core,
+including when `js` itself is disabled, so `cljs` and `www` can use it. There is no runtime
 selector. The SDK does not install or pin Bun: provide it
 through the startup `PATH` or `--tool bun=PATH`. Package
 preparation is an intentional task on prep, not an

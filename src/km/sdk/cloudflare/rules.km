@@ -1,0 +1,61 @@
+# Module: cloudflare
+# Functions, tasks and artifact rules. Included by config.km; loading defines work and does not run it.
+
+# -----------------------------------------------------------------------------
+#
+# FUNCTIONS
+#
+# -----------------------------------------------------------------------------
+
+# Function: cloudflare-command
+# Validate complete command argv without changing its wrapper policy.
+def cloudflare-command () = (if ((list? CLOUDFLARE_COMMAND) and (not (CLOUDFLARE_COMMAND == [])) and ((filter-out string? CLOUDFLARE_COMMAND) == []) and (not (blank? (first CLOUDFLARE_COMMAND)))) then CLOUDFLARE_COMMAND
+  else (fail! "CLOUDFLARE_COMMAND requires a nonempty string argv list, including any command prefix"))
+# Function: cloudflare-validate-pages!
+# Validate the selected publication tree, including runtime file checks.
+def cloudflare-validate-pages! ()
+	let declared = filter (path => (std-within? CLOUDFLARE_PAGES_PATH path)) (std-dist-files ())
+	let actual = std-glob :+files ${CLOUDFLARE_PAGES_PATH}/**
+	(if ((sdk-module? "www") and WWW_BUNDLE and (in? (joinpath WWW_DIST_PATH "index.html") declared) and (not (std-within? CLOUDFLARE_PAGES_PATH JS_BUNDLE_OUTPUT))) then (fail! "the generated Pages index requires JS_BUNDLE_OUTPUT inside CLOUDFLARE_PAGES_PATH")
+  else nil)
+	(if ((sdk-module? "www") and WWW_BUNDLE and (in? (joinpath WWW_DIST_PATH "index.html") declared) and (not ((filter-out (path => (std-within? CLOUDFLARE_PAGES_PATH path)) (www-bundle-styles false)) == []))) then (fail! "the generated Pages index requires WWW_BUNDLE_STYLES inside CLOUDFLARE_PAGES_PATH")
+  else nil)
+	(if ((sdk-module? "www") and WWW_BUNDLE_DEBUG and (in? (joinpath WWW_DIST_PATH "index.debug.html") declared) and (not (std-within? CLOUDFLARE_PAGES_PATH JS_BUNDLE_DEBUG_OUTPUT))) then (fail! "the generated Pages debug index requires JS_BUNDLE_DEBUG_OUTPUT inside CLOUDFLARE_PAGES_PATH")
+  else nil)
+	(if ((sdk-module? "www") and WWW_BUNDLE_DEBUG and (in? (joinpath WWW_DIST_PATH "index.debug.html") declared) and (not ((filter-out (path => (std-within? CLOUDFLARE_PAGES_PATH path)) (www-bundle-styles true)) == []))) then (fail! "the generated Pages debug index requires WWW_BUNDLE_DEBUG_STYLES inside CLOUDFLARE_PAGES_PATH")
+  else nil)
+	(if ((declared == []) or (not ((sorted (map abspath declared)) == (sorted (map abspath actual)))) or (not ((std-glob :+symlinks ${CLOUDFLARE_PAGES_PATH}/**) == []))) then (fail! "Pages directory must contain exactly its declared DIST_ALL files, without symlinks")
+  else nil)
+	return std-require-dist-files! declared
+
+# -----------------------------------------------------------------------------
+#
+# RULES
+#
+# -----------------------------------------------------------------------------
+
+# Service: cloudflare-dev
+# Runs wrangler dev until stopped; never part of an aggregate phase.
+service cloudflare-dev : cloudflare-prep
+	let wrangler = cloudflare-command ()
+	$...wrangler dev --ip 127.0.0.1 --port $CLOUDFLARE_PORT
+
+task cloudflare-prep : ${CLOUDFLARE_PREP}
+	let wrangler = cloudflare-command ()
+	$...wrangler --version
+
+# Task: cloudflare-login
+# Interactive login. Not part of prep.
+task cloudflare-login : cloudflare-prep
+	let wrangler = cloudflare-command ()
+	$...wrangler login
+
+# Task: cloudflare-deploy-pages
+# Deploys the pages directory.
+task cloudflare-deploy-pages : cloudflare-prep, dist
+	(cloudflare-validate-pages! ())
+	let wrangler = cloudflare-command ()
+	$...wrangler pages deploy $CLOUDFLARE_PAGES_PATH
+
+# EOF
+

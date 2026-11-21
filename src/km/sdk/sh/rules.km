@@ -1,0 +1,23 @@
+# Module: sh
+# Functions, tasks and artifact rules. Included by config.km; loading defines work and does not run it.
+
+# -----------------------------------------------------------------------------
+#
+# RULES
+#
+# -----------------------------------------------------------------------------
+
+# Task: sh-audit
+# Runs shellcheck when there are shell sources or tests.
+task sh-audit : ${PREP_ALL}, ${SH_SOURCES}
+	if (gt? (count SH_SOURCES) 0)
+		$...CMD ${x/shellcheck} $SH_CHECK_OPTS $SH_SOURCES
+
+# Task: sh-fmt
+# Rewrites selected shell sources and tests with shfmt.
+task sh-fmt : ${PREP_ALL}, ${SH_SOURCES}
+	if (gt? (count SH_SOURCES) 0)
+		$...CMD ${x/shfmt} $SH_FMT_OPTS $SH_SOURCES
+
+# EOF
+
