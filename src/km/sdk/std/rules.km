@@ -143,7 +143,8 @@ task help
 # Prints authored configuration expressions without evaluating project values.
 task help-vars
 	let modules = concat SDK_CORE_MODULES SDK_MODULES_SELECTED
-	let sources = concat [(std-sdk-file "src/km/sdk.km")] (map (name => (std-sdk-file (str "src/km/sdk/" name "/config.km"))) modules)
+	let shared = if SDK_USES_BUN then [(std-sdk-file "src/km/sdk/bun.km")] else []
+	let sources = concat [(std-sdk-file "src/km/sdk.km")] shared (map (name => (std-sdk-file (str "src/km/sdk/" name "/config.km"))) modules)
 	let program = """/^[A-Z][A-Z0-9_]*[[:space:]]*(\?=|=)/ { definition=1; printf "%s:%d: %s\n", FILENAME, FNR, $0; next }
 	definition && /^[[:space:]]+[^[:space:]]/ { printf "%s:%d: %s\n", FILENAME, FNR, $0; next }
 	{ definition=0 }"""

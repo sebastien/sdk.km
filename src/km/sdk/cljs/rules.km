@@ -32,7 +32,7 @@ task cljs-build : ${CLJS_OUTPUTS}
 # Explicit paths/extension override squint.edn's output mapping. Raw JSX, which
 # Squint emits as .jsx, is not supported by this fixed-extension artifact rule.
 # Track all sources conservatively for local macro/namespace dependencies.
-rule ${CLJS_BUILD_PATH}/{path:**}.${CLJS_FILE_EXTENSION} : ${str CLJS_SOURCE_PATH "/" path ".cljs"} ${js-bun-config-state ()} ${js-bun-version-state ()}, ${cljs-sources ()} ${filter exists? [CLJS_CONFIG_INPUT]} ${js-bun-project-configs ()} ${STD_OUTPUT_INPUTS} ${std-command-configs ()}
+rule ${CLJS_BUILD_PATH}/{path:**}.${CLJS_FILE_EXTENSION} : ${str CLJS_SOURCE_PATH "/" path ".cljs"} ${BUN_STATE}, ${cljs-sources ()} ${filter exists? [CLJS_CONFIG_INPUT]} ${BUN_INPUTS}
 	(std-prepare-output! (first outputs))
 	$...CMD ${x/bun} x --package $CLJS_PACKAGE squint compile --paths $CLJS_SOURCE_PATH --extension (str "." CLJS_FILE_EXTENSION) --source-map false --output-dir $CLJS_BUILD_PATH (first inputs)
 

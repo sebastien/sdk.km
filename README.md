@@ -105,4 +105,4 @@ See [migration notes](docs/ref-sdk-interface.md#moving-from-prep) for existing p
 
 ## License
 
-[LICENSE.md](LICENSE.md)
+[BSD-3](LICENSE.md)

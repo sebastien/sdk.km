@@ -1,111 +1,13 @@
 # Module: www
-# Included by config.km to declare page transforms, asset copies and www-run.
-# Bundle pages replace the marked development block only at distribution time.
-# See docs/ref-artifacts.md for the HTML contract and output layout.
+# Included by config.km to declare aggregate tasks, runtime copies and www-run.
+# See docs/ref-artifacts.md for the web output layout.
 
-# -----------------------------------------------------------------------------
-#
-# FUNCTIONS
-#
-# -----------------------------------------------------------------------------
-
-# Function: www-bundle-script
-# Derive the URL from the configured artifact and escape its HTML attribute.
-def www-bundle-script debug = (if (not (sdk-module? "js")) then (fail! "bundle pages require the js module")
-  else str "<script type=\"module\" src=\"" (www-html-attribute (relpath WWW_DIST_PATH (if debug then JS_BUNDLE_DEBUG_OUTPUT else JS_BUNDLE_OUTPUT))) "\"></script>")
-
-def www-bundle-files debug = (if (sdk-module? "js") then (if debug then JS_BUNDLE_DEBUG_FILES else JS_BUNDLE_FILES)
-  else (fail! "bundle pages require the js module"))
-
-def www-bundle-page? path = (WWW_BUNDLE and (eq? path "index")) or (WWW_BUNDLE_DEBUG and (eq? path "index.debug"))
-
-# Function: www-page-assets
-# Return the script and stylesheet paths linked by generated pages in this
-# publication subset. Authored pages and unselected variants impose no checks.
-def www-page-assets members = (concat
-  (if (WWW_BUNDLE and (in? (joinpath WWW_DIST_PATH "index.html") members)) then (concat [JS_BUNDLE_OUTPUT] (www-bundle-styles false)) else [])
-  (if (WWW_BUNDLE_DEBUG and (in? (joinpath WWW_DIST_PATH "index.debug.html") members)) then (concat [JS_BUNDLE_DEBUG_OUTPUT] (www-bundle-styles true)) else []))
-
-def www-html-attribute value = str value |> subst "&" "&amp;" |> subst "\"" "&quot;" |> subst "<" "&lt;" |> subst ">" "&gt;"
-
-def www-bundle-styles debug =
-	www-check-bundle-styles debug (sdk-list (if debug then WWW_BUNDLE_DEBUG_STYLES else WWW_BUNDLE_STYLES))
-
-def www-check-bundle-styles debug styles =
-	(if (empty? (filter-out (path => in? path (dist-files ())) styles)) then styles
-	else (fail! (str (if debug then "WWW_BUNDLE_DEBUG_STYLES" else "WWW_BUNDLE_STYLES") " must be declared DIST_FILES files")))
-
-def www-bundle-tags debug = (join "" (concat
-  (map (path => (str "<link rel=\"stylesheet\" href=\"" (www-html-attribute (relpath WWW_DIST_PATH path)) "\">")) (www-bundle-styles debug))
-  [(www-bundle-script debug)]))
-
-# Function: www-bundle-page!
-# Replace one marked block of development scripts in the authored index.
-# Never infer script boundaries from HTML lines. Reject missing, duplicated or
-# reversed markers before replacing a previous page. See docs/ref-artifacts.md.
-def www-bundle-page! source output tags
-	(std-prepare-output! output)
-	let stage = line $(mktemp -d -- (str output ".XXXXXX"))
-	defer rm -rf -- $stage
-	let page = joinpath stage "index.html"
-	let render = """{
-		if ($0 ~ /^[[:space:]]*<!-- sdk:bundle -->[[:space:]]*$/) {
-			if (state != 0) { invalid = 1; exit }
-			state = 1
-			print ENVIRON["SDK_BUNDLE_TAGS"]
-		} else if ($0 ~ /^[[:space:]]*<!-- sdk:endbundle -->[[:space:]]*$/) {
-			if (state != 1) { invalid = 1; exit }
-			state = 2
-		} else if (state != 1) print
-	}
-	END {
-		if (invalid || state != 2) {
-			print "Expected one sdk:bundle / sdk:endbundle block in " FILENAME > "/dev/stderr"
-			exit 1
-		}
-	}"""
-	SDK_BUNDLE_TAGS: $tags awk $render $source > $page
-	mv -fT -- $page $output
-
-# Resolve source inventories within this rule; Kame selects between separate rules.
-def www-html-source path =
-	www-select-html path (str WWW_DIST_PATH "/" path ".html")
-
-def www-select-html path output =
-	(if (www-bundle-page? path) then (www-bundle-inputs (eq? path "index.debug"))
-	elif ((in? output WWW_DIST_HTML) and (in? output WWW_DIST_XML)) then (fail! "HTML/XML distribution collision")
-	elif (in? output WWW_DIST_XML) then (str PATH_BUILD "/xml/" (slice 4 path) ".html")
-	elif (in? output WWW_DIST_HTML) then (str PATH_BUILD "/html/" path ".html")
-	else (fail! "HTML output is not selected"))
-
-def www-bundle-inputs debug =
-	(concat [(joinpath PATH_SRC "html/index.html")]
-		(www-bundle-files debug) (www-bundle-styles debug))
-
-def www-css-source path =
-	www-select-css path (str WWW_DIST_PATH "/lib/css/" path ".css")
-
-def www-select-css path output =
-	(if ((in? output WWW_DIST_CSS) and (in? output WWW_DIST_COMPILED_CSS)) then (fail! "Authored/compiled CSS distribution collision")
-	elif (in? output WWW_DIST_COMPILED_CSS) then (str PATH_BUILD "/css/" (slice 9 path) ".css")
-	elif (in? output WWW_DIST_CSS) then (str PATH_SRC "/css/" path ".css")
-	else (fail! "CSS output is not selected"))
-
-def www-runtime-source path = (if (not (in? (str PATH_RUN "/www/" path) WWW_RUNTIME)) then (fail! "runtime output is not selected in WWW_RUNTIME")
-  elif ((sdk-module? "js") and (starts? "ts/" path)) then (str JS_BUILD_PATH "/ts/" (slice 3 path))
-  else (str PATH_SRC "/" path))
-
-# -----------------------------------------------------------------------------
-#
-# RULES
-#
-# -----------------------------------------------------------------------------
+include ./pages.km
+include ./assets.km
 
 # Task: www-build
 # Builds tidied HTML, transformed XML and CSS-as-JS outputs.
 task www-build : ${WWW_BUILD_HTML} ${WWW_BUILD_XML} ${WWW_BUILD_CSS}
-
-task www-css : ${WWW_BUILD_CSS}
 
 # Task: www-dist
 # Copies web assets into WWW_DIST_PATH.
@@ -119,103 +21,13 @@ service www-run : run, ${std-sdk-file "src/km/sdk/www/serve.sh"} ${std-sdk-file 
 	else
 		bash (std-sdk-file "src/km/sdk/www/serve.sh") $PATH_SRC $PATH_DEPS $PATH_RUN $WWW_SERVE_PATH ${x/python3} http.server $WWW_PORT
 
-# Task: www-bundle
-# Builds the standalone page and the JS bundle it references.
-task www-bundle : ${if WWW_BUNDLE then [(joinpath WWW_DIST_PATH "index.html")] else (fail! "enable bundle mode with --set WWW_BUNDLE=true")}
+# Only selected runtime paths may be copied. TypeScript uses compiled JS.
+def www-runtime-source path = (if (not (in? (str PATH_RUN "/www/" path) WWW_RUNTIME)) then (fail! "runtime output is not selected in WWW_RUNTIME")
+  elif ((sdk-module? "js") and (starts? "ts/" path)) then (str JS_BUILD_PATH "/ts/" (slice 3 path))
+  else (str PATH_SRC "/" path))
 
-task www-bundle-debug : ${if WWW_BUNDLE_DEBUG then [(joinpath WWW_DIST_PATH "index.debug.html")] else (fail! "enable debug bundle mode with --set WWW_BUNDLE_DEBUG=true")}
-
-# Internal tasks: probe the installed versions on each build.
-task www-tidy-version-check
-
-task www-xsltproc-version-check
-
-# -----------------------------------------------------------------------------
-#
-# ARTIFACTS
-#
-# -----------------------------------------------------------------------------
-
-# Artifact: tidied HTML
-# tidy exit 1 is a warning and is kept.
-rule ${PATH_BUILD}/html/{path:**}.html : ${str PATH_SRC "/html/" path ".html"} ${PATH_RUN}/.sdk/tidy-version.txt ${STD_OUTPUT_INPUTS} ${std-command-configs ()}
-	(std-prepare-output! (first outputs))
-	let temporary = line $(mktemp -- (str (first outputs) ".XXXXXX"))
-	defer rm -f -- $temporary
-	accept-exit: [1] $...CMD ${x/tidy} --custom-tags blocklevel -q (first inputs) -o $temporary
-	if $?(test -s $temporary).ok
-		mv -fT -- $temporary (first outputs)
-	else
-		printf "Tidy produced no output\n" >&err
-		exit 1
-
-# Artifact: transformed XML
-# Uses the stylesheet processing instruction in the document.
-rule ${PATH_BUILD}/xml/{path:**}.html : ${str PATH_SRC "/xml/" path ".xml"} ${PATH_RUN}/.sdk/xsltproc-version.txt ${SOURCES_XSLT} ${STD_OUTPUT_INPUTS} ${std-command-configs ()}
-	(std-prepare-output! (first outputs))
-	let temporary = line $(mktemp -- (str (first outputs) ".XXXXXX"))
-	defer rm -f -- $temporary
-	$...CMD ${x/xsltproc} (first inputs) > $temporary
-	mv -fT -- $temporary (first outputs)
-
-# Artifact: selected HTML Tidy version
-rule ${PATH_RUN}/.sdk/tidy-version.txt : www-tidy-version-check ${STD_VERSION_INPUTS}
-	(std-tool-version! (first outputs) (concat CMD [x/tidy, "-version"]))
-
-# Artifact: selected xsltproc version
-rule ${PATH_RUN}/.sdk/xsltproc-version.txt : www-xsltproc-version-check ${STD_VERSION_INPUTS}
-	(std-tool-version! (first outputs) (concat CMD [x/xsltproc, "--version"]))
-
-# Artifact: CSS compiled from JS
-# Evaluates a CSS-as-JS module. Requires @uicss.js on the bun path.
-rule ${PATH_BUILD}/css/{path:**}.css : ${str PATH_SRC "/css/" path ".js"} ${js-bun-config-state ()} ${js-bun-version-state ()}, ${js-bun-project-configs ()} ${STD_OUTPUT_INPUTS} ${std-command-configs ()}
-	(std-prepare-output! (first outputs))
-	let temporary = line $(mktemp -- (str (first outputs) ".XXXXXX"))
-	defer rm -f -- $temporary
-	$...CMD ${x/bun} -e (str "import mod from " (json (str (abspath (first inputs)))) "; import css from '@uicss.js'; console.log([...css(mod)].join('\\n'))") > $temporary
-	mv -fT -- $temporary (first outputs)
-
-# Artifact: distributed HTML
-# Copies tidied HTML. XML output stays under build/xml to avoid a second producer
-# for the same dist/www path.
-rule ${WWW_DIST_PATH}/{path:**}.html : ${www-html-source path}, ${std-mode-inputs (www-html-source path)} ${std-sdk-file "src/km/sdk/std/output.kash"}
-	if (www-bundle-page? path)
-		(www-bundle-page! (first inputs) (first outputs) (www-bundle-tags (eq? path "index.debug")))
-	else
-		(std-prepare-output! (first outputs))
-		cp -L --preserve=mode -- (first inputs) (first outputs)
-
-# Artifact: distributed CSS
-# Copies authored CSS.
-rule ${WWW_DIST_PATH}/lib/css/{path:**}.css : ${www-css-source path}, ${std-mode-inputs (www-css-source path)} ${std-sdk-file "src/km/sdk/std/output.kash"}
-	(std-prepare-output! (first outputs))
-	cp -L --preserve=mode -- (first inputs) (first outputs)
-
-rule ${WWW_DIST_PATH}/lib/json/{path:**}.json : ${str PATH_SRC "/json/" path ".json"}, ${std-mode-inputs (str PATH_SRC "/json/" path ".json")} ${std-sdk-file "src/km/sdk/std/output.kash"}
-	(std-prepare-output! (first outputs))
-	cp -L --preserve=mode -- (first inputs) (first outputs)
-
-rule ${WWW_DIST_PATH}/data/{path:**} : ${str PATH_SRC "/data/" path}, ${std-mode-inputs (str PATH_SRC "/data/" path)} ${std-sdk-file "src/km/sdk/std/output.kash"}
-	(std-prepare-output! (first outputs))
-	cp -L --preserve=mode -- (first inputs) (first outputs)
-
-rule ${WWW_DIST_PATH}/static/{path:**} : ${str PATH_SRC "/static/" path}, ${std-mode-inputs (str PATH_SRC "/static/" path)} ${std-sdk-file "src/km/sdk/std/output.kash"}
-	(std-prepare-output! (first outputs))
-	cp -L --preserve=mode -- (first inputs) (first outputs)
-
-rule ${WWW_DIST_PATH}/lib/js/{path:**}.js : ${str PATH_SRC "/js/" path ".js"}, ${std-mode-inputs (str PATH_SRC "/js/" path ".js")} ${std-sdk-file "src/km/sdk/std/output.kash"}
-	(std-prepare-output! (first outputs))
-	cp -L --preserve=mode -- (first inputs) (first outputs)
-
-# Registered only with js: JS_BUILD_PATH is owned there.
-if (sdk-module? "js")
-	rule ${WWW_DIST_PATH}/lib/ts/{path:**}.js : ${str JS_BUILD_PATH "/ts/" path ".js"}, ${std-mode-inputs (str JS_BUILD_PATH "/ts/" path ".js")} ${std-sdk-file "src/km/sdk/std/output.kash"}
-		(std-prepare-output! (first outputs))
-		cp -L --preserve=mode -- (first inputs) (first outputs)
-
-rule ${PATH_RUN}/www/{path:**} : ${www-runtime-source path}, ${std-mode-inputs (www-runtime-source path)} ${std-sdk-file "src/km/sdk/std/output.kash"}
+rule ${PATH_RUN}/www/{path:**} : ${www-runtime-source path}, ${std-mode-inputs (www-runtime-source path)} ${STD_OUTPUT_INPUTS}
 	(std-prepare-output! (first outputs))
 	cp -L --preserve=mode -- (first inputs) (first outputs)
 
 # EOF
-

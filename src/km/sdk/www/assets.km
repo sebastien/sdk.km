@@ -1,0 +1,56 @@
+# Module: www
+# Included by rules.km to declare CSS compilation and web asset copies.
+# See docs/ref-artifacts.md for the web output layout.
+
+def www-css-source path =
+	www-select-css path (str WWW_DIST_PATH "/lib/css/" path ".css")
+
+# Authored and compiled styles share a destination tree. Reject ambiguous paths.
+def www-select-css path output =
+	(if ((in? output WWW_DIST_CSS) and (in? output WWW_DIST_COMPILED_CSS)) then (fail! "Authored/compiled CSS distribution collision")
+	elif (in? output WWW_DIST_COMPILED_CSS) then (str PATH_BUILD "/css/" (slice 9 path) ".css")
+	elif (in? output WWW_DIST_CSS) then (str PATH_SRC "/css/" path ".css")
+	else (fail! "CSS output is not selected"))
+
+# Task: www-css
+# Builds the selected CSS-as-JS modules.
+task www-css : ${WWW_BUILD_CSS}
+
+# Artifact: CSS compiled from JS
+# Evaluates a CSS-as-JS module. Requires @uicss.js on the bun path.
+rule ${PATH_BUILD}/css/{path:**}.css : ${str PATH_SRC "/css/" path ".js"} ${BUN_STATE}, ${BUN_INPUTS}
+	(std-prepare-output! (first outputs))
+	let temporary = line $(mktemp -- (str (first outputs) ".XXXXXX"))
+	defer rm -f -- $temporary
+	$...CMD ${x/bun} -e (str "import mod from " (json (str (abspath (first inputs)))) "; import css from '@uicss.js'; console.log([...css(mod)].join('\\n'))") > $temporary
+	mv -fT -- $temporary (first outputs)
+
+# Artifact: distributed CSS
+# Copies authored or compiled CSS.
+rule ${WWW_DIST_PATH}/lib/css/{path:**}.css : ${www-css-source path}, ${std-mode-inputs (www-css-source path)} ${STD_OUTPUT_INPUTS}
+	(std-prepare-output! (first outputs))
+	cp -L --preserve=mode -- (first inputs) (first outputs)
+
+rule ${WWW_DIST_PATH}/lib/json/{path:**}.json : ${str PATH_SRC "/json/" path ".json"}, ${std-mode-inputs (str PATH_SRC "/json/" path ".json")} ${STD_OUTPUT_INPUTS}
+	(std-prepare-output! (first outputs))
+	cp -L --preserve=mode -- (first inputs) (first outputs)
+
+rule ${WWW_DIST_PATH}/data/{path:**} : ${str PATH_SRC "/data/" path}, ${std-mode-inputs (str PATH_SRC "/data/" path)} ${STD_OUTPUT_INPUTS}
+	(std-prepare-output! (first outputs))
+	cp -L --preserve=mode -- (first inputs) (first outputs)
+
+rule ${WWW_DIST_PATH}/static/{path:**} : ${str PATH_SRC "/static/" path}, ${std-mode-inputs (str PATH_SRC "/static/" path)} ${STD_OUTPUT_INPUTS}
+	(std-prepare-output! (first outputs))
+	cp -L --preserve=mode -- (first inputs) (first outputs)
+
+rule ${WWW_DIST_PATH}/lib/js/{path:**}.js : ${str PATH_SRC "/js/" path ".js"}, ${std-mode-inputs (str PATH_SRC "/js/" path ".js")} ${STD_OUTPUT_INPUTS}
+	(std-prepare-output! (first outputs))
+	cp -L --preserve=mode -- (first inputs) (first outputs)
+
+# Registered only with js: JS_BUILD_PATH is owned there.
+if (sdk-module? "js")
+	rule ${WWW_DIST_PATH}/lib/ts/{path:**}.js : ${str JS_BUILD_PATH "/ts/" path ".js"}, ${std-mode-inputs (str JS_BUILD_PATH "/ts/" path ".js")} ${STD_OUTPUT_INPUTS}
+		(std-prepare-output! (first outputs))
+		cp -L --preserve=mode -- (first inputs) (first outputs)
+
+# EOF

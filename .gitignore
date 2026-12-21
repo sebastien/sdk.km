@@ -1,4 +1,5 @@
 /build/
+/.kame/
 /.auto/
 /run/
 /dist/

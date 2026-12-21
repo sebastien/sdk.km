@@ -1,7 +1,7 @@
 # Module: js
 # Check, format, test, bundle, and copy JavaScript and TypeScript.
 # Rules declare module copies and bundle output groups; js/bundle.kash owns
-# bundle staging and publication. js/bun.km tracks compiler inputs.
+# bundle staging and publication. Shared compiler inputs live in sdk/bun.km.
 # Browser bundles default to WWW_DIST_PATH when www is enabled. Intermediate
 # modules stay beneath JS_BUILD_PATH regardless of web distribution settings.
 # Consumer contracts: docs/ref-artifacts.md and docs/ref-runtime.md.
@@ -91,9 +91,6 @@ JS_BUILD_PATH ?= joinpath PATH_BUILD "lib"
 # Symbol: JS_DIST_PATH
 # Distributed JavaScript and TypeScript root.
 JS_DIST_PATH ?= joinpath PATH_DIST "lib"
-# Symbol: USE_BUN
-# Bun package specs installed by js-prep.
-USE_BUN ?= []
 JS_MODULE_OUTPUTS = (concat
   (std-map-paths ${PATH_SRC}/js/{path:**}.js ${JS_BUILD_PATH}/js/{path}.js SOURCES_JS)
   (std-map-paths ${PATH_SRC}/ts/{path:**}.ts ${JS_BUILD_PATH}/ts/{path}.js SOURCES_TS))
@@ -101,11 +98,6 @@ JS_MODULE_DIST_FILES = (concat
   (std-map-paths ${PATH_SRC}/js/{path:**}.js ${JS_DIST_PATH}/js/{path}.js SOURCES_JS)
   (std-map-paths ${PATH_SRC}/ts/{path:**}.ts ${JS_DIST_PATH}/ts/{path}.js SOURCES_TS))
 
-# Symbol: JS_BUILD_CONFIGS
-# Project compiler and package settings. Overrides cannot drop SDK helpers.
-JS_BUILD_CONFIGS ?= js-bun-project-configs ()
-# Track mandatory command and implementation inputs separately from project files.
-JS_BUILD_INPUTS = concat JS_BUILD_CONFIGS (std-command-configs ()) STD_OUTPUT_INPUTS
 JS_BUNDLE_HELPERS = [(std-sdk-file "src/km/sdk/js/bundle.kash")]
 
 CHECK_TASKS += ["js-check"]
@@ -117,7 +109,6 @@ BUILD_OUTPUTS += JS_MODULE_OUTPUTS
 DIST_FILES += JS_MODULE_DIST_FILES
 DIST_FILES += if (gt? (count JS_BUNDLE_ENTRY) 0) then JS_BUNDLE_FILES else []
 DIST_FILES += if (gt? (count JS_SERVER_ENTRY) 0) then JS_SERVER_FILES else []
-SETUP_TASKS += if ((sdk-list USE_BUN) == []) then [] else ["js-prep"]
 
 HELP += [
     {
@@ -139,8 +130,6 @@ HELP += [
       summary: "Build the unminified browser bundle"}]
 HELP += [{name: "js-server", kind: "task", summary: "Compile the server entry"}]
 HELP += [{name: "js-info", kind: "task", summary: "Show the JS and TS source set"}]
-HELP += [{name: "js-install", kind: "task", summary: "Install one Bun package with name=PACKAGE"}]
-HELP += [{name: "js-prep", kind: "task", summary: "Install the Bun packages selected by USE_BUN"}]
 
 include ./rules.km
 

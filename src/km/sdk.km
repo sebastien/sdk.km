@@ -41,9 +41,10 @@ def sdk-module? name = in? name SDK_MODULES_SELECTED
 include ./sdk/std/config.km
 include ./sdk/dist/config.km
 
-# Compose shared Bun definitions once, even with multiple web consumers.
+# Bun is shared compiler infrastructure, not a selectable language module.
+SDK_USES_BUN = (sdk-module? "js") or (sdk-module? "cljs") or (sdk-module? "www")
 SDK_MODULE_FILES = (concat
-  (if ((sdk-module? "js") or (sdk-module? "cljs") or (sdk-module? "www")) then [./sdk/js/bun.km] else [])
+  (if SDK_USES_BUN then [./sdk/bun.km] else [])
   (map (name => ./sdk/${name}/config.km) SDK_MODULES_SELECTED))
 
 # Validate once during loading, before any optional module registers outputs.

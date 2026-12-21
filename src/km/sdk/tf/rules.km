@@ -1,22 +1,12 @@
 # Module: tf
-# Included by tf/config.km. Tasks use the existing toolchain; run.kash owns
-# workspace synchronization, selection and Terraform invocation.
+# Included by tf/config.km. workspace.kash owns local copies and cleanup;
+# run.kash owns Terraform selection, logging and command execution.
 
 # -----------------------------------------------------------------------------
 #
 # FUNCTIONS
 #
 # -----------------------------------------------------------------------------
-
-# Function: tf-ws
-# Resolves a workspace argument. auto means TF_WORKSPACE.
-def tf-ws given
-	let name = if (eq? given "auto") then TF_WORKSPACE else given
-	return (if (match? (pattern "{name:~[A-Za-z0-9][A-Za-z0-9_.-]*}") name) then name
-  else (fail! "Terraform workspace must be a simple name, not a path"))
-
-def tf-operation-log ws = (if ((TF_LOG_OPERATIONS == true) or (eq? TF_LOG_OPERATIONS "1") or (eq? TF_LOG_OPERATIONS "true")) then (abspath (joinpath (joinpath TF_RUN_PATH ws) ".sdk-operations.log"))
-  else "")
 
 def tf-var-flags () = map (path => (str "-var-file=" (abspath path))) TF_VAR_FILES
 def tf-backend-flags () = (concat
@@ -28,33 +18,7 @@ def tf-input-flags () = if (tf-noninteractive? ()) then ["-input=false"] else []
 def tf-operand value label = (if ((blank? value) or (starts? "-" value)) then (fail! (str label " must be nonempty and must not start with a flag"))
   else value)
 
-# Function: tf-source-path?
-# Never manage runtime state, provider caches, or the ownership manifest.
-def tf-source-path? path =
-	(string? path) and (not (starts? "/" path)) and (not (includes? "\\" path)) and
-	(empty? (filter (part => in? part ["", ".", "..", ".terraform"]) (split "/" path))) and
-	(not (includes? ".tfstate" path)) and
-	(not (in? path ["outputs.json", "outputs.sh", "providers.json", ".sdk-sources.json", ".sdk-operations.log"]))
-
-# Function: tf-sync-path
-# Refuse symlink parents: copying/deleting must stay inside this workspace.
-def tf-sync-path root path
-	if (not ((std-output-root? root) and (tf-source-path? path)))
-		(fail! "Invalid Terraform source manifest path")
-	# Probe exact paths rather than tracking directory globs that synchronization
-	# itself changes. Check all components before copying or deleting anything.
-	return reduce tf-sync-component "." (split "/" (str (slice 2 (str root)) "/" path))
-
-def tf-sync-component parent part
-	let path = str parent "/" part
-	if $?(test -L $path).ok
-		(fail! "Terraform source destination must not contain symlinks")
-	return path
-
-# Keep command prefixes/environment typed. Clear TF_WORKSPACE *after* wrappers so
-# inherited or mise-provided values cannot override the explicitly selected state.
-def tf-prefix root = concat CMD ["env", "-u", "TF_WORKSPACE", x/terraform] TF_GLOBAL_FLAGS [(str "-chdir=" root)]
-
+include ./workspace.kash
 include ./run.kash
 
 # -----------------------------------------------------------------------------
@@ -136,50 +100,26 @@ task tf-info
 
 # Live-state exports are explicit tasks, never cached from source timestamps.
 task tf-export {workspace=auto} {kind=outputs} : ${SOURCES_TF} ${TF_SCRIPT_INPUTS} ${std-sdk-file "src/km/sdk/tf/export.py"}
-	let ws = tf-ws workspace
 	let operation = if (eq? kind "outputs") then ["output", "-json"] elif (eq? kind "schema") then ["providers", "schema", "-json"] else (fail! "kind must be outputs or schema")
-	(tf-sync! ws)
-	let root = abspath (joinpath TF_RUN_PATH ws)
-	let command = concat operation TF_FLAGS
-	let log = tf-operation-log ws
-	(tf-invoke! "select" ws root log (tf-prefix root) [])
-	let export-command = concat [x/python3, (std-sdk-file "src/km/sdk/tf/export.py"), root, kind] CMD ["env", "-u", "TF_WORKSPACE", x/terraform] TF_GLOBAL_FLAGS [(str "-chdir=" root)] command
-	if (eq? log "")
-		env: $TF_ENV $...export-command
-	else
-		env: $TF_ENV python3 (std-sdk-file "src/km/sdk/tf/log.py") $log export $...export-command
+	let ws = tf-workspace-name workspace
+	let root = tf-select! ws
+	let command = concat [x/python3, (std-sdk-file "src/km/sdk/tf/export.py"), root, kind] (tf-prefix root) operation TF_FLAGS
+	(tf-exec! root "export" command)
 
 # Task: tf-shell
 # Opens a shell in the workspace directory.
 task tf-shell {workspace=auto} : ${SOURCES_TF} ${TF_SCRIPT_INPUTS} ${std-sdk-file "src/km/sdk/tf/shell.sh"}
-	let ws = tf-ws workspace
-	(tf-sync! ws)
-	let root = abspath (joinpath TF_RUN_PATH ws)
 	let command = sdk-list TF_SHELL
-	if (command == [])
+	if ((empty? command) or (blank? (first command)))
 		(fail! "TF_SHELL requires a nonempty argv list")
-	(tf-invoke! "select" ws root (tf-operation-log ws) (tf-prefix root) [])
+	let ws = tf-workspace-name workspace
+	let root = tf-select! ws
 	env: $TF_ENV $...CMD env (str "TF_WORKSPACE=" ws) bash (std-sdk-file "src/km/sdk/tf/shell.sh") $root $...command
 
 # Task: tf-clean
 # Removes only manifest-owned copied sources, never state/providers or the tree.
-task tf-clean {workspace=auto}
-	let root = joinpath TF_RUN_PATH (tf-ws workspace)
-	(tf-sync-path root "source-check")
-	let owned = str root "/.sdk-sources.json"
-	if $?(test -L $owned).ok
-		(fail! "Terraform source manifest must not be a symlink")
-	if $?(test -e $owned).ok
-		if $?(test ! -f $owned).ok
-			(fail! "Terraform source manifest must be a regular file")
-		if (not (eq? (line $(stat -c %h -- $owned)) "1"))
-			(fail! "Terraform source manifest must not have multiple links")
-		let previous = parse-json (text (read owned))
-		if (not (list? previous))
-			(fail! "Invalid Terraform source manifest")
-		(map (path => (tf-sync-path root path)) previous)
-		(map (path => (run! "rm" "-f" "--" (tf-sync-path root path))) previous)
-		rm -f -- $owned
+task tf-clean {workspace=auto} : ${TF_WORKSPACE_INPUTS}
+	(tf-clean-sources! (tf-workspace-name workspace))
 
 # EOF
 

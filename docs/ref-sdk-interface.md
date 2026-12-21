@@ -27,7 +27,7 @@ Install Kame separately; no Make bootstrap is shipped. `std` and `dist` always
 load. Do not list them in `SDK_MODULES`, which selects optional modules:
 
 `py`, `js`, `cljs`, `sh`, `www`, `tools`, `mise`, `github`, `opencode`, `release`,
-`secrets`, `appdeploy`, `aws`, `tf`, `cloudflare`, `archive`.
+`secrets`, `scripts`, `aws`, `tf`, `cloudflare`, `archive`.
 
 `SDK_MODULES` defaults to `[]`. Discovery of `src/km/sdk/*/config.km`
 defines available names, not which modules run.
@@ -88,6 +88,21 @@ present regular files, `missing`, `symlink` (including dangling links), or
 distribution; it reports the current disk state. It uses Bash/GNU `stat`, not
 file-content reads. Publication performs its own stricter validation.
 
+## Migrating script publication
+
+Replace `appdeploy` in `SDK_MODULES` with `scripts`, `appdeploy-dist` with
+`scripts-dist`, and `APPDEPLOY_SCRIPTS` with `SCRIPTS_NAMES`. The derived
+inventories are `SCRIPTS_SOURCES` and `SCRIPTS_DIST_FILES`. The default
+script names and destinations are unchanged. Add any directly requested
+scripts to `SCRIPTS_NAMES` before building them.
+
+## Migrating Bun settings and tasks
+
+Replace `JS_BUILD_CONFIGS` with `BUN_CONFIGS`, `js-install` with `bun-install`,
+and `js-prep` with `bun-setup`. These settings and tasks are available with
+`js`, `cljs` or `www`. A nonempty `USE_BUN` now contributes to `setup` even
+without `js`. Leave it empty if you only need the installed compiler.
+
 ## Migrating phase lists and archives
 
 Rename project contributions and overrides before building. Old names no
@@ -99,7 +114,8 @@ longer contribute to the graph.
 | `CHECK_ALL`, `FMT_ALL`, `AUDIT_ALL`, `TEST_ALL` | `CHECK_TASKS`, `FMT_TASKS`, `AUDIT_TASKS`, `TEST_TASKS` |
 | `DIST_ALL`, `std-dist-files ()` | `DIST_FILES`, `dist-files ()` |
 | `WWW_ALL`, `CLJS_DIST_OUTPUTS` | `WWW_DIST_FILES`, `CLJS_DIST_FILES` |
-| `PY_DIST`, `JS_MODULE_DIST`, `APPDEPLOY_DIST` | `PY_DIST_FILES`, `JS_MODULE_DIST_FILES`, `APPDEPLOY_DIST_FILES` |
+| `PY_DIST`, `JS_MODULE_DIST` | `PY_DIST_FILES`, `JS_MODULE_DIST_FILES` |
+| `APPDEPLOY_DIST`, `APPDEPLOY_DIST_FILES` | `SCRIPTS_DIST_FILES` |
 | `dist-archive` | Enable `archive` and run `kame package` |
 | `DIST_NAME`, `REVISION`, `DIST_FORMATS` | `ARCHIVE_NAME`, `ARCHIVE_REVISION`, `ARCHIVE_FORMATS` |
 | `COMPRESS_*_LEVEL` | `ARCHIVE_*_LEVEL` |

@@ -43,8 +43,16 @@ operation logs in or reads credentials.
 Terraform selects the actual workspace, not only a directory. Workspace commands
 accept `workspace=staging`; names must be simple names, not paths. Operations
 synchronize regular files from `TF_SOURCE_PATH` into `TF_RUN_PATH/<workspace>`.
-`tf-clean` removes only manifest-owned copied sources, preserving state, providers
-and unrelated files.
+Use separate, non-overlapping source and workspace directories. The source
+root must not be a symlink. `tf/workspace.kash` manages these local copies;
+`tf/run.kash` selects the actual workspace and runs Terraform.
+
+`tf-clean` needs neither the source tree nor Terraform. It removes only
+manifest-owned copied sources, preserving state, providers and unrelated files.
+Both cleanup and synchronization validate the entire `.sdk-sources.json`
+inventory before modifying files. A symlink, hard-linked file or nonregular
+file at a recorded destination stops the operation. Missing copies are safe.
+Ownership is by path, not content: edit the source tree, not the copies.
 Existing source destinations must already be listed in the workspace's source
 manifest; unowned conflicts, links and nonregular destinations are refused.
 Copies are staged before publication. The manifest records pending ownership

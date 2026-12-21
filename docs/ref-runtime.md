@@ -57,11 +57,12 @@ and `x/uv` selects uv; `PY_BANDIT_OPTS` adds arguments to `py-audit`. Review an 
 environment before changing its interpreter version. `USE_BUN` accepts Bun
 package specifications. JavaScript commands
 support Bun only; `--tool bun=PATH` and `CMD` override invocation, not compiler/runtime
-semantics. `js/bun.km` tracks compiler inputs and is loaded once when any of
-`js`, `cljs` or `www` is enabled. There is no runtime
+semantics. The shared `sdk/bun.km` file loads once when any of `js`, `cljs`
+or `www` is enabled. Do not add `bun` to `SDK_MODULES`. There is no runtime
 selector. The SDK does not install or pin Bun: provide it
 through the startup `PATH` or `--tool bun=PATH`. Package
-installation is explicit through `setup`, `py-prep` or `js-prep`. Empty package
+installation is explicit through `setup`, `py-prep` or `bun-setup`. To add a
+single Bun package, use `kame bun-install name=PACKAGE`. Empty package
 selections do nothing. When mise wraps commands, these installers wait for
 `mise-prep` rather than for unrelated checkout or setup tasks.
 
@@ -120,7 +121,7 @@ an existing development revision alone, or use a tag/full commit for a stable pi
 ## Direct artifact requests and shell tools
 
 Direct compiler and transform requests use the installed toolchain, just like
-`build` and `dist`. They do not schedule `tools-prep`, `mise-prep` or `js-prep`.
+`build` and `dist`. They do not schedule `tools-prep`, `mise-prep` or `bun-setup`.
 
 Content-producing tools are fingerprinted by their reported version text. Bun
 outputs use the private `PATH_RUN/.sdk/bun-version.txt` snapshot refreshed
@@ -133,35 +134,30 @@ Failed or empty probes preserve any prior snapshot and block consumers.
 These snapshots do not fingerprint executable bytes: replacing a binary without
 changing its version report is not detected.
 
-With `js` selected, compiler artifacts share the private
-`PATH_RUN/.sdk/js-config.json` file. Its producer records only paths/SHA-256
-digests from `JS_BUILD_CONFIGS` in the current checkout. Run package setup
+Bun compiler artifacts share the private `PATH_RUN/.sdk/bun-config.json`
+file, including standalone Squint and CSS-as-JS builds. Its producer records
+only paths and SHA-256 digests from `BUN_CONFIGS`. Run package setup
 before starting the build so the inventory includes newly created files.
 The default inventory also tracks project `bunfig.toml` and `.npmrc`, whose build
 and package-resolution settings can change Bun output, plus root
 `tsconfig*.json`/`jsconfig*.json` files so conventional inherited configs stay
 fresh. Global user config is not scanned. Add non-root or nonconventional
-extended-config paths to `JS_BUILD_CONFIGS` explicitly.
-When `js` is selected, Squint and CSS-as-JS also cross the barrier before reading
-their own configs.
+extended-config paths to `BUN_CONFIGS` explicitly.
 The snapshot is not an installation-success stamp. It contains no config contents,
 is not published, and can be regenerated without recompiling unchanged artifacts.
-Overriding `JS_BUILD_CONFIGS` replaces only the project configuration inventory.
+Overriding `BUN_CONFIGS` replaces only the project configuration inventory.
 The command configuration and SDK output guard remain mandatory inputs.
 Bundle and server producers also track `js/bundle.kash` directly.
-
-Without `js`, standalone Squint and CSS-as-JS transforms still track project Bun
-package/compiler settings directly.
 
 Producer dependencies:
 
 | Producer | Config and freshness inputs |
 | --- | --- |
-| Bun bundles, server, TS build/dist | `js-config.json` barrier, Bun version snapshot, `JS_BUILD_CONFIGS`, entries and asset inputs |
-| Squint, CSS-as-JS | the same barrier with `js`; otherwise project Bun configs, the Bun version and Squint's `CLJS_CONFIG_INPUT` |
+| Bun bundles, server, TS build/dist | `bun-config.json`, Bun version snapshot, `BUN_CONFIGS`, entries and asset inputs |
+| Squint, CSS-as-JS | the same Bun snapshots and settings, source inputs and, for Squint, `CLJS_CONFIG_INPUT` |
 | Tidy HTML, `xsltproc` pages | per-tool version snapshots, the XSLT inventory, mise configuration |
 | Archives | tar and compressor version snapshots, the declared manifest, member modes |
-| Python and appdeploy copies | source path, source mode, the authored helper |
+| Python and shell script copies | source path, source mode, the authored helper |
 | AWS installer | the installer helpers and the cached vendor archive |
 | Managed mise, downloaded tools | the module file, helper scripts and the configured pin |
 

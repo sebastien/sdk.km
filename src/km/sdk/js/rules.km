@@ -94,40 +94,17 @@ task js-server : ${JS_SERVER_FILES}
 task js-info
 	printf "executable=%s\nentry=%s\nserver=%s\njs=%s\nts=%s\n" ${x/bun} (join " " (js-entries JS_BUNDLE_ENTRY)) (join " " (js-entries JS_SERVER_ENTRY)) (count SOURCES_JS) (count SOURCES_TS)
 
-# Task: js-install
-# Installs one Bun package selected with name=PACKAGE.
-task js-install {name} : ${std-wrapper-setup ()}
-	$...CMD ${x/bun} add $name
-
-# Task: js-prep
-# Installs USE_BUN packages; an empty selection is a no-op.
-task js-prep : ${if ((sdk-list USE_BUN) == []) then [] else (std-wrapper-setup ())}
-	if (not ((sdk-list USE_BUN) == []))
-		$...CMD ${x/bun} add (sdk-list USE_BUN)
-
 # -----------------------------------------------------------------------------
 #
 # ARTIFACTS
 #
 # -----------------------------------------------------------------------------
 
-# Artifact: compiler configuration in the current checkout
-# Record paths and digests, not the possibly sensitive file contents.
-# Hash the declared inputs with sha256sum: the SDK may be outside the project's
-# expression read root. NUL framing keeps the digest prefix stable for any path.
-rule ${PATH_RUN}/.sdk/js-config.json : ${JS_BUILD_INPUTS}
-	(std-prepare-output! (first outputs))
-	return json (map js-config-digest JS_BUILD_CONFIGS)
-
-def js-config-digest path
-	let result = capture! {stdout: true} "sha256sum" "--zero" "--" path
-	return {path: str path, digest: slice 0 64 (text result.stdout)}
-
 include ./bundle.kash
 
 # Artifact: minified bundle
 # Browser bundle. Fails with a clear message when no entry exists.
-rule ${JS_BUNDLE_FILES} : ${js-bun-config-state ()} ${js-bun-version-state ()}, ${JS_BUNDLE_ENTRY} ${JS_BUNDLE_INPUTS} ${JS_BUILD_INPUTS} ${JS_BUNDLE_HELPERS}
+rule ${JS_BUNDLE_FILES} : ${BUN_STATE}, ${JS_BUNDLE_ENTRY} ${JS_BUNDLE_INPUTS} ${BUN_INPUTS} ${JS_BUNDLE_HELPERS}
 	if (gt? (count JS_BUNDLE_ENTRY) 0)
 		let flags = js-external-flags JS_BUNDLE_EXTERNAL
 		(js-bundle! "browser" PATH_DIST outputs (concat CMD [x/bun, "build", (js-entry JS_BUNDLE_ENTRY), "--bundle", "--minify", "--target=browser", "--format=esm"] flags JS_BUNDLE_OPTS))
@@ -137,7 +114,7 @@ rule ${JS_BUNDLE_FILES} : ${js-bun-config-state ()} ${js-bun-version-state ()}, 
 
 # Artifact: debug bundle
 # Same graph as the minified bundle, without --minify.
-rule ${JS_BUNDLE_DEBUG_FILES} : ${js-bun-config-state ()} ${js-bun-version-state ()}, ${JS_BUNDLE_ENTRY} ${JS_BUNDLE_INPUTS} ${JS_BUILD_INPUTS} ${JS_BUNDLE_HELPERS}
+rule ${JS_BUNDLE_DEBUG_FILES} : ${BUN_STATE}, ${JS_BUNDLE_ENTRY} ${JS_BUNDLE_INPUTS} ${BUN_INPUTS} ${JS_BUNDLE_HELPERS}
 	if (gt? (count JS_BUNDLE_ENTRY) 0)
 		let flags = js-external-flags JS_BUNDLE_EXTERNAL
 		(js-bundle! "browser" PATH_DIST outputs (concat CMD [x/bun, "build", (js-entry JS_BUNDLE_ENTRY), "--bundle", "--target=browser", "--format=esm"] flags JS_BUNDLE_DEBUG_OPTS))
@@ -147,7 +124,7 @@ rule ${JS_BUNDLE_DEBUG_FILES} : ${js-bun-config-state ()} ${js-bun-version-state
 
 # Artifact: server executable
 # Standalone bun compile of the server entry.
-rule ${JS_SERVER_FILES} : ${js-bun-config-state ()} ${js-bun-version-state ()}, ${JS_SERVER_ENTRY} ${JS_BUNDLE_INPUTS} ${JS_BUILD_INPUTS} ${JS_BUNDLE_HELPERS}
+rule ${JS_SERVER_FILES} : ${BUN_STATE}, ${JS_SERVER_ENTRY} ${JS_BUNDLE_INPUTS} ${BUN_INPUTS} ${JS_BUNDLE_HELPERS}
 	if (gt? (count JS_SERVER_ENTRY) 0)
 		(js-bundle! "server" PATH_DIST outputs (concat CMD [x/bun, "build", "--compile", (js-entry JS_SERVER_ENTRY)] JS_SERVER_OPTS))
 	else
@@ -157,7 +134,7 @@ rule ${JS_SERVER_FILES} : ${js-bun-config-state ()} ${js-bun-version-state ()}, 
 # Artifact: built TypeScript module
 # Compiles one TypeScript module. Separate tree from the JavaScript copy:
 # one output path cannot have two producers.
-rule ${JS_BUILD_PATH}/ts/{path:**}.js : ${str PATH_SRC "/ts/" path ".ts"} ${js-bun-config-state ()} ${js-bun-version-state ()}, ${JS_BUILD_INPUTS}
+rule ${JS_BUILD_PATH}/ts/{path:**}.js : ${str PATH_SRC "/ts/" path ".ts"} ${BUN_STATE}, ${BUN_INPUTS}
 	(js-compile-module! (first inputs) (first outputs) [])
 
 # Artifact: built JavaScript module
@@ -168,7 +145,7 @@ rule ${JS_BUILD_PATH}/js/{path:**}.js : ${str PATH_SRC "/js/" path ".js"}, ${std
 
 # Artifact: distributed TypeScript module
 # Minifies one TypeScript module beneath JS_DIST_PATH/ts.
-rule ${JS_DIST_PATH}/ts/{path:**}.js : ${str PATH_SRC "/ts/" path ".ts"} ${js-bun-config-state ()} ${js-bun-version-state ()}, ${JS_BUILD_INPUTS}
+rule ${JS_DIST_PATH}/ts/{path:**}.js : ${str PATH_SRC "/ts/" path ".ts"} ${BUN_STATE}, ${BUN_INPUTS}
 	(js-compile-module! (first inputs) (first outputs) ["--minify"])
 
 # Artifact: distributed JavaScript module

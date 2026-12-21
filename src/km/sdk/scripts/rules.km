@@ -1,5 +1,6 @@
-# Module: appdeploy
-# Functions, tasks and artifact rules. Included by config.km; loading defines work and does not run it.
+# Module: scripts
+# Included by scripts/config.km. Aggregate and direct requests both honor
+# the selected inventory. Missing candidates do not enter the manifest.
 
 # -----------------------------------------------------------------------------
 #
@@ -7,10 +8,13 @@
 #
 # -----------------------------------------------------------------------------
 
-# Function: appdeploy-source
+# Function: scripts-source
 # Selections are basenames, not paths outside the shell source directory.
-def appdeploy-source name = (if (match? (pattern "{name:~[A-Za-z0-9_][A-Za-z0-9_.-]*}") name) then (joinpath PATH_SRC "sh" (str name ".sh"))
-  else (fail! "APPDEPLOY_SCRIPTS requires simple script basenames"))
+def scripts-source name = (if (match? (pattern "{name:~[A-Za-z0-9_][A-Za-z0-9_.-]*}") name) then (joinpath PATH_SRC "sh" (str name ".sh"))
+  else (fail! "SCRIPTS_NAMES requires simple script basenames"))
+
+def scripts-input name = (if (in? name (sdk-list SCRIPTS_NAMES)) then (scripts-source name)
+  else (fail! (str "Script not selected in SCRIPTS_NAMES: " name)))
 
 # -----------------------------------------------------------------------------
 #
@@ -18,9 +22,9 @@ def appdeploy-source name = (if (match? (pattern "{name:~[A-Za-z0-9_][A-Za-z0-9_
 #
 # -----------------------------------------------------------------------------
 
-# Task: appdeploy-dist
+# Task: scripts-dist
 # Builds the declared script copies.
-task appdeploy-dist : ${APPDEPLOY_DIST_FILES}
+task scripts-dist : ${SCRIPTS_DIST_FILES}
 
 # -----------------------------------------------------------------------------
 #
@@ -28,9 +32,9 @@ task appdeploy-dist : ${APPDEPLOY_DIST_FILES}
 #
 # -----------------------------------------------------------------------------
 
-# Artifact: deploy script
+# Artifact: published shell script
 # Copies one shell script. DIST_FILES lists the selected existing scripts.
-rule ${PATH_DIST}/{name:*}.sh : ${str PATH_SRC "/sh/" name ".sh"}, ${std-mode-inputs (str PATH_SRC "/sh/" name ".sh")} ${std-sdk-file "src/km/sdk/std/output.kash"}
+rule ${PATH_DIST}/{name:*}.sh : ${scripts-input name}, ${std-mode-inputs (scripts-input name)} ${STD_OUTPUT_INPUTS}
 	(std-prepare-output! (first outputs))
 	cp -L --preserve=mode -- (first inputs) (first outputs)
 

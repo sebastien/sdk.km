@@ -1,0 +1,33 @@
+# Module: scripts
+# Publish selected shell scripts at the distribution root without enabling
+# shell linting, running scripts or deploying anything. See docs/ref-artifacts.md.
+
+# -----------------------------------------------------------------------------
+#
+# SYMBOLS
+#
+# -----------------------------------------------------------------------------
+
+# Symbol: SCRIPTS_NAMES
+# Optional candidate basenames, without .sh; existing scripts are copied.
+SCRIPTS_NAMES ?= ["env", "run", "check"]
+
+# Symbol: SCRIPTS_SOURCES
+# Existing selected scripts; missing candidates are skipped.
+SCRIPTS_SOURCES = filter exists? (map scripts-source (sdk-list SCRIPTS_NAMES))
+
+# Symbol: SCRIPTS_DIST_FILES
+# Distribution paths for those scripts.
+SCRIPTS_DIST_FILES = std-map-paths ${PATH_SRC}/sh/{name:*}.sh ${PATH_DIST}/{name}.sh SCRIPTS_SOURCES
+
+DIST_FILES += SCRIPTS_DIST_FILES
+
+HELP += [
+    {
+      name: "scripts-dist",
+      kind: "task",
+      summary: "Copy selected shell scripts into dist"}]
+
+include ./rules.km
+
+# EOF

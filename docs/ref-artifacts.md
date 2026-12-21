@@ -42,9 +42,13 @@ and includes those copies in `DIST_FILES`; `CLJS_BUILD_PATH` remains the compile
 output root.
 Raw JSX output is unsupported.
 
-`APPDEPLOY_SCRIPTS` lists optional candidate script basenames (typed list or
-legacy text). Missing scripts are intentionally skipped, unselected scripts are
-excluded, and source executable permissions are preserved.
+## Shell script distribution
+
+Enable `scripts` to copy `PATH_SRC/sh/<name>.sh` to `PATH_DIST/<name>.sh`
+with `scripts-dist` or `dist`. The module neither executes the scripts nor
+enables `sh` checks. `SCRIPTS_NAMES` lists candidate basenames without `.sh`
+(default `["env", "run", "check"]`). Missing candidates are skipped. Direct
+output requests also reject unselected names. Copies preserve executable bits.
 
 ## JavaScript bundle groups
 
@@ -73,6 +77,11 @@ vendor naming flags, and keep separate groups' asset paths disjoint. Removing a
 declaration excludes a file from archives but does not delete its old copy.
 
 ## Web outputs
+
+`www` is one selectable module. `www/pages.km` produces HTML and XML pages
+and assembles bundle pages. `www/assets.km` compiles CSS and copies static
+assets. `www/rules.km` connects those producers to aggregate tasks and manages
+the runtime tree and service.
 
 Web settings include `WWW_BUILD_HTML`, `WWW_BUILD_XML`, `WWW_DIST_HTML` and
 `WWW_DIST_CSS`. Web distributions

@@ -13,8 +13,9 @@ lists and `HELP`. It includes `rules.km`, which holds functions, tasks, services
 and artifact rules. `py` is the full language-module shape: prep, check,
 typecheck, fmt, audit, test, and info. `js` matches that except audit. `sh` and
 `cljs` document which of those they omit. Internal libraries live under their
-owner, such as `js/bun.km` for compiler inputs and `std/output.kash` for output
-preparation. Process boundaries live beside the module that owns them
+owner, such as `std/output.kash` for output preparation. Shared compiler
+infrastructure lives outside selectable directories: `sdk/bun.km` serves
+`js`, `cljs` and `www`. Process boundaries live beside the module that owns them
 (`src/km/sdk/<module>/`), named by role without repeating the module
 (`install.sh`, `shell.py`, `env.sh`). Published templates live in `etc/` and
 mirror the files a consumer project receives (`.editorconfig`, `biome.jsonc`,
