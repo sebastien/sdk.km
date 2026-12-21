@@ -152,13 +152,13 @@ changing its version report is not detected.
 
 Bun compiler artifacts share the private `PATH_RUN/.sdk/bun-config.json`
 file, including standalone Squint and CSS-as-JS builds. Its producer records
-only paths and SHA-256 digests from `BUN_CONFIGS`. Run package setup
-before starting the build so the inventory includes newly created files.
-The default inventory also tracks project `bunfig.toml` and `.npmrc`, whose build
-and package-resolution settings can change Bun output, plus root
-`tsconfig*.json`/`jsconfig*.json` files so conventional inherited configs stay
-fresh. Global user config is not scanned. Add non-root or nonconventional
-extended-config paths to `BUN_CONFIGS` explicitly.
+only paths and SHA-256 digests from `BUN_CONFIGS`. Run package setup before
+starting the build so the inventory includes newly created files. The default
+inventory tracks existing root `package.json`, `bun.lock`, `bun.lockb`,
+`bunfig.toml`, `.npmrc`, `mise.toml`, `.mise.toml` and
+`tsconfig*.json`/`jsconfig*.json` files so package-resolution and conventional
+inherited configs stay fresh. Global user config is not scanned. Add non-root
+or nonconventional extended-config paths to `BUN_CONFIGS` explicitly.
 The snapshot is not an installation-success stamp. It contains no config contents,
 is not published, and can be regenerated without recompiling unchanged artifacts.
 Overriding `BUN_CONFIGS` replaces only the project configuration inventory.
@@ -170,19 +170,22 @@ Producer dependencies:
 
 | Producer | Config and freshness inputs |
 | --- | --- |
-| Bun bundles, server, TS build/dist | `bun-config.json`, Bun version snapshot, `BUN_CONFIGS`, entries and asset inputs |
+| Bun bundles, server | `bun-config.json`, Bun version snapshot, `BUN_CONFIGS`, entries and asset inputs |
+| TS build/dist modules | `bun-config.json`, Bun version snapshot, `BUN_CONFIGS`, source input and `js/lib.kash` |
 | Squint, CSS-as-JS | the same Bun snapshots and settings, source inputs and, for Squint, `CLJS_CONFIG_INPUT` |
-| Tidy HTML, `xsltproc` pages | per-tool version snapshots, the XSLT inventory, mise configuration |
-| Archives | tar and compressor version snapshots, the declared manifest, member modes |
-| Python and shell script copies | source path, source mode, the authored helper |
+| Tidy HTML build | Tidy version snapshot, HTML source, mise configuration and shared web helpers |
+| `xsltproc` page build | `xsltproc` version snapshot, XSLT inventory, XML source, mise configuration and shared web helpers |
+| Distributed web pages, styles, runtime and asset copies | source inputs and modes plus shared web helpers; generated pages also add their bundle and selected styles |
+| Archives | tar and compressor version snapshots, declared manifest, member modes and archive helpers |
+| Python and shell script copies | source path, source mode and the implementing helper |
 | AWS installer | the installer helpers and the cached vendor archive |
 | Managed mise, downloaded tools | the module file, helper scripts and the configured pin |
 
-Reuse keys on the invocation configuration as well as file prerequisites: a
+Kame reuse keys include invocation configuration as well as file prerequisites: a
 changed CLI assignment or pin invalidates an output even when its recipe does not
-read that value, and switching back rebuilds again (see `KAME_SURPRISES.md`).
-Managed downloads therefore react to a new pin without an artificial pin file,
-while an identical repeat still reuses the result.
+read that value, and switching back rebuilds again. Managed downloads therefore
+react to a new pin without an artificial pin file, while an identical repeat
+still reuses the result.
 
 Manifests, lockfiles, configuration and scripts are tracked file inputs; source
 membership is recomputed from the typed inventories on every invocation, so

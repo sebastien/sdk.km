@@ -15,9 +15,11 @@ import sys
 # -----------------------------------------------------------------------------
 
 def _interrupt(signum: int, frame: object) -> None:
+	"""Translate SIGTERM into KeyboardInterrupt for child teardown."""
 	raise KeyboardInterrupt
 
 def main() -> int:
+	"""Run one logged command, streaming combined output to stdout and the log."""
 	path = Path(sys.argv[1])
 	phase = sys.argv[2]
 	command = sys.argv[3:]

@@ -19,9 +19,10 @@
 make-like build system and automation engine. It gives projects a shared set of
 build phases and integrations without imposing a fixed language or toolchain.
 
-Features include optional modules for Python, JavaScript/TypeScript, shell,
-Terraform and web assets; tool provisioning through `mise`; and integrations for
-GitHub, AWS, Cloudflare, OpenCode and secrets management with
+Features include optional modules for Python, ClojureScript, JavaScript/TypeScript,
+shell, scripts, Terraform, web assets, releases and archives; tool provisioning
+through `mise`; and integrations for GitHub, AWS, Cloudflare, OpenCode and
+secrets management with
 [littlesecrets](https://github.com/littletoolkit/littlesecrets).
 
 ## Quick start
@@ -100,6 +101,8 @@ still resolve packages. `run` prepares runtime files without starting a server.
   and OpenCode.
 - [Release and archives](docs/ref-release.md): release gates, version updates and
   archive behavior.
+- [Standalone CLI tools](docs/ref-cli.md): maintainer and project utilities in
+  `bin/`.
 - [Consumer examples](examples/README.md): Python, web and Terraform projects.
 
 ## License

@@ -1,5 +1,7 @@
-# Version synchronization and release gates. Keep check, test and dist in
-# the same graph and complete each phase before starting the next one.
+# Module: release
+# Included by release/config.km. Version synchronization and release gates.
+# Keep check, test and dist in the same graph and complete each phase before
+# starting the next one.
 
 # Task: release-preflight
 # Check metadata, Git, configuration and tools without changing them.

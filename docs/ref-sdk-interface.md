@@ -34,7 +34,8 @@ built-ins `std` and `dist` and the shared `bun` module from optional selections.
 `SDK_MODULES` accepts a typed list or space-separated text; explicit selections
 load in the given order. Loading requires a native Kame with batch includes and
 read access to the SDK's `src/km/sdk/` directory. For an SDK outside the project
-root, grant that directory explicitly, alongside any project reads.
+root, grant that directory explicitly alongside project reads, for example
+`kame --allow-read=. --allow-read=../sdk/src/km check`.
 
 Set overrides before the include or use `NAME=VALUE`, `--define`, or `--set`:
 
@@ -50,12 +51,13 @@ Omitting `do` treats `plan` as a build target.
 
 ## Commands and phases
 
-With no target, `kame` runs `help`.
+With no target, `kame` runs `DEFAULT_RULE` (`help` by default).
 
 | Command | Purpose |
 | --- | --- |
 | `help` / `help-vars` | List contributed commands / SDK defaults and derived expressions with source locations, without evaluating secrets. |
 | `info` | Show project identity; revision is printed, not baked into paths. |
+| `todo` | List TODO and FIXME comments under `PATH_SRC`. |
 | `deps` | Provision configured GitHub and manifest checkouts. |
 | `setup` | Install selected tools and packages, link requested configs and reconcile selected integrations. |
 | `build` | Build contributed outputs. |
@@ -122,21 +124,24 @@ kame tools-install name=psql manager=brew
 | `tests/` | `*.test.py`, `*.test.js`, `*.test.ts`, `*.test.sh`. |
 
 Identity symbols are `PROJECT`, `COMPONENT`, `TENANCY`, `ENVIRONMENT` and
-`DEPLOYMENT`. The SDK ships no account, region, role or credentials; projects
-configure provider-specific identity such as `AWS_ACCOUNT`, `AWS_REGION` and
-`AWS_ROLE` themselves.
+`DEPLOYMENT`. The SDK ships no account, region, role or credential values;
+projects configure provider-specific identity such as `AWS_ACCOUNT`,
+`AWS_REGION` and `AWS_ROLE` themselves.
 
 Override `PATH_SRC`, `PATH_DEPS`, `PATH_BUILD`, `PATH_RUN`, `PATH_DIST` and
 `PATH_TESTS` before including the SDK, using normalized explicit paths such as
-`./source` and `./out/dist`. Output roots must stay inside the project and
-outside source, dependency, test, VCS and `.kame` engine-state trees. `PATH_DIST_ARCHIVE` defaults to
-the archive subdirectory of `PATH_DIST`. Module paths derive from these roots and
-stay individually overridable: `JS_BUILD_PATH`, `JS_DIST_PATH`, `WWW_DIST_PATH`,
-`CLJS_BUILD_PATH`, `CLJS_DIST_PATH`, `CLJS_SOURCE_PATH`, `TF_SOURCE_PATH`, `TF_RUN_PATH` and
-`CLOUDFLARE_PAGES_PATH`. Discovery, producers, commands and authored cleanup read
-the configured roots; no recipe assumes a default layout. `PY_DIST_OWNERSHIP`
-(`./.sdk/py-dist`) is project-private state kept outside the transient runtime
-root by design, not another output root.
+`./source` and `./out/dist`. `PATH_BUILD`, `PATH_RUN` and `PATH_DIST` are
+validated at load to stay inside the project and outside source, dependency,
+test, VCS and `.kame` engine-state trees; keep other configured roots and module
+paths within the same boundaries. Runtime publication refuses outputs outside
+the project, inside `.kame`, or at or through symlinks. `PATH_DIST_ARCHIVE`
+defaults to the archive subdirectory of `PATH_DIST`. Module paths derive from
+these roots and stay individually overridable: `JS_BUILD_PATH`, `JS_DIST_PATH`,
+`WWW_DIST_PATH`, `CLJS_BUILD_PATH`, `CLJS_DIST_PATH`, `CLJS_SOURCE_PATH`,
+`TF_SOURCE_PATH`, `TF_RUN_PATH` and `CLOUDFLARE_PAGES_PATH`. Discovery,
+producers, commands and authored cleanup read the configured roots; no recipe
+assumes a default layout. `PY_DIST_OWNERSHIP` (`./.sdk/py-dist`) is project-private
+state kept outside the transient runtime root by design, not another output root.
 
 With `sh` enabled, `test` includes `sh-test`. Python dependency copies are part
 of `dist`.

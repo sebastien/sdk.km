@@ -1,4 +1,5 @@
-# Derive the selected version and publication paths without invoking Git.
+# Included by release/config.km. Derive the selected version and publication
+# paths without invoking Git.
 def release-version ()
 	let version = std-version-text ()
 	return (if (match? (pattern "{version:~[0-9]+[.][0-9]+[.][0-9]+}") version) then version

@@ -1,5 +1,6 @@
-# Graph-level distribution membership. No directory scans or publication;
-# lib.kash checks the actual files after the declared producers finish.
+# Included by dist/config.km. Graph-level distribution membership. No directory
+# scans or publication; lib.kash checks the actual files after the declared
+# producers finish.
 
 # Function: dist-validate-roots
 # Called once by the SDK loader, before optional producers register outputs.

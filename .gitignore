@@ -6,5 +6,8 @@
 # Source module, not generated output (also override global dist ignores).
 !/src/km/sdk/dist/
 !/src/km/sdk/dist/*
+# Published OpenCode templates despite global .opencode ignores.
+!/etc/.opencode/
+!/etc/.opencode/**
 /.kame/
 /.sdk/py-dist/

@@ -96,8 +96,8 @@ DIST_FILES += WWW_DIST_FILES
 DIST_FILES += if WWW_BUNDLE_DEBUG then (www-bundle-files true) else []
 RUN_OUTPUTS += WWW_RUNTIME
 
-HELP += [{name: "www-build", kind: "task", summary: "Tidy HTML and transform XML"}]
-HELP += [{name: "www-dist", kind: "task", summary: "Copy web assets into WWW_DIST_PATH"}]
+HELP += [{name: "www-build", kind: "task", summary: "Tidy HTML, transform XML and compile CSS-as-JS"}]
+HELP += [{name: "www-dist", kind: "task", summary: "Produce web distribution files in WWW_DIST_PATH"}]
 HELP += [{name: "www-serve", kind: "service", summary: "Serve the project on WWW_PORT"}]
 HELP += [{name: "www-css", kind: "task", summary: "Build selected CSS-as-JS modules"}]
 HELP += [

@@ -1,4 +1,5 @@
-# Archive targets and compressor argv. Validate without invoking any tools.
+# Included by archive/config.km. Archive targets and compressor argv.
+# Validate without invoking any tools.
 
 # Only supported formats may become graph targets.
 def archive-output format = (if (in? format ["gz", "bz2", "xz"]) then (str ARCHIVE_BASE "." format)

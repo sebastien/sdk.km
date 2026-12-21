@@ -40,9 +40,9 @@ OPENCODE_LINKS_FILE ?= joinpath PATH_RUN "opencode-links.tsv"
 
 SETUP_TASKS += ["opencode-setup"]
 
-HELP += [{name: "opencode-setup", kind: "task", summary: "Link selected agents and skills"}]
+HELP += [{name: "opencode-setup", kind: "task", summary: "Link selected skills, agents and rules"}]
 HELP += [{name: "opencode-check", kind: "task", summary: "Check that the opencode CLI is on PATH"}]
-HELP += [{name: "opencode-list", kind: "task", summary: "Show selected and available agents and skills"}]
+HELP += [{name: "opencode-list", kind: "task", summary: "Show selected and available skills, agents and rules"}]
 HELP += [{name: "opencode-install", kind: "task", summary: "Install the OpenCode CLI when it is missing"}]
 
 include ./lib.km

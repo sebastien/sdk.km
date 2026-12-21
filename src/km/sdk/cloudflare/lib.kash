@@ -1,5 +1,7 @@
-# Wrangler publishes a directory, not a manifest. Check the actual directory
-# after dist completes so undeclared files and symlinks never enter a deploy.
+# Module: cloudflare
+# Included by cloudflare/config.km. Wrangler publishes a directory, not a manifest.
+# Check the actual directory after dist completes so undeclared files and
+# symlinks never enter a deploy.
 def cloudflare-validate-pages! ()
 	let declared = cloudflare-pages-files ()
 	let actual = std-glob :+files ${CLOUDFLARE_PAGES_PATH}/**

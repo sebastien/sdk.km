@@ -18,9 +18,10 @@ compiler output beside the destination; a failed compile keeps the prior file.
 invoke `bun x --package typescript tsc --noEmit`: `tsc` is the executable from
 the `typescript` package, not an unqualified package guess. They honor `CMD` and
 `--tool bun=PATH` and fail when the compiler fails. With no
-config they skip TypeScript. Unlike standalone `sdk-typecheck`, module tasks retain
-Bun's normal package-resolution/install policy; they are not an offline or
-`--no-install` interface. Real compiler/package resolution remains unverified.
+config they skip TypeScript. Unlike standalone
+[`sdk-typecheck`](ref-cli.md#sdk-typecheck), module tasks retain Bun's normal
+package-resolution/install policy; they are not an offline or `--no-install`
+interface. Real compiler/package resolution remains unverified.
 
 ClojureScript compiles to declared `.mjs` outputs under `PATH_BUILD/lib/cljs`,
 preserving paths relative to `CLJS_SOURCE_PATH` (default `PATH_SRC/cljs`).
@@ -82,10 +83,15 @@ declaration excludes a file from archives but does not delete its old copy.
 tree and the service. `www/lib.km` selects sources and computes bundle markup.
 `www/lib.kash` renders and publishes the selected files.
 
-Web settings include `WWW_BUILD_HTML`, `WWW_BUILD_XML`, `WWW_DIST_HTML` and
-`WWW_DIST_CSS`. Web distributions
-include authored HTML/CSS, JS/TS modules, JSON, data, static files and compiled
-CSS. XML pages use `www/xml/`; compiled CSS uses `www/lib/css/compiled/`.
+Derived web inventories include `WWW_BUILD_HTML`, `WWW_BUILD_XML`,
+`WWW_DIST_HTML`, `WWW_DIST_CSS`, `WWW_DIST_XML`, `WWW_DIST_COMPILED_CSS` and
+`WWW_DIST_ASSETS`. Web distributions include authored HTML/CSS, JS/TS modules,
+JSON, data, static files and compiled CSS. Authored HTML maps to
+`<WWW_DIST_PATH>/<path>.html`, XML to `<WWW_DIST_PATH>/xml/`, CSS to
+`<WWW_DIST_PATH>/lib/css/`, compiled CSS to `<WWW_DIST_PATH>/lib/css/compiled/`,
+JSON to `<WWW_DIST_PATH>/lib/json/`, JS/TS modules to `<WWW_DIST_PATH>/lib/js/`
+and `<WWW_DIST_PATH>/lib/ts/`, and data/static trees to
+`<WWW_DIST_PATH>/data/` and `<WWW_DIST_PATH>/static/`.
 Conflicting authored destinations fail rather than silently dropping a category.
 These are source-mapping checks within one rule, not restrictions on more-specific
 Kame producers. HTML, XML and CSS transforms stage their output before replacement;

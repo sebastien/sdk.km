@@ -6,15 +6,16 @@ vendor's normal environment; the SDK does not ship credentials.
 
 ## AWS
 
-AWS static shells use the vendor credential/profile chain, including inherited
-session tokens. `aws-shell` and `aws-sso-auth` apply `AWS_ENV` through the same
-wrapper, so profile discovery, login and configuration use the shell’s config
-paths. In SSO mode, `AWS_PROFILE` (default `role-account`) takes precedence over
-environment profile overrides. Both tasks skip static credential settings and
-clear inherited or `AWS_ENV` keys and session tokens before execution.
-`TF_ENV` accepts a separate environment record. Never pass credentials as
-command flags. Supply `AWS_BIN` on non-Linux hosts. `AWS_SHELL` is a typed argv
-override. Authentication bypasses `CMD`; the CLI owns SSO configuration.
+`AWS_AUTH_MODE` selects `sso` (default) or `static`. Static `aws-shell` uses
+the vendor credential/profile chain, including inherited session tokens. In SSO
+mode, `aws-shell` and `aws-sso-auth` apply `AWS_ENV` through the same wrapper,
+so profile discovery, login and configuration use the shell’s config paths.
+`AWS_PROFILE` (default `role-account`) takes precedence over environment profile
+overrides, and the wrapper clears inherited or `AWS_ENV` access keys and session
+tokens before execution. `aws-sso-auth` skips SSO in static mode. Never pass
+credentials as command flags. Supply `AWS_BIN` on non-Linux hosts. `AWS_SHELL`
+is a typed argv override. Authentication bypasses `CMD`; the CLI owns SSO
+configuration.
 
 `aws-install` prepares the configured CLI path. The default managed path is
 `PATH_RUN/bin/aws`, with the vendor tree in `PATH_RUN/share/aws-cli`. Managed
@@ -221,7 +222,7 @@ path. Reconciliation uses the current dependency
 tree; run `kame deps` first if you use dependency skills. Missing checkouts
 can otherwise cause formerly selected managed links to be removed.
 Dependency `docs/skills/*/SKILL.md` skills are selected by
-default; duplicate skill names fail. Existing unmanaged content is preserved.
+default; duplicate or ambiguous skill names fail. Existing unmanaged content is preserved.
 `OPENCODE_LINKS_FILE` records only links created by `opencode-setup` in this project.
 Deselection removes an owned link only if its exact target is unchanged;
 pre-existing or user-replaced paths are not adopted or deleted. Source relocation

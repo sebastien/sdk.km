@@ -18,17 +18,20 @@ explicit inputs. Dangling or nonregular package links fail. Cyclic/deep link
 graphs fail at Kame/host limits; diagnosing `EVAL_DEPTH` or `FS_ERR` may require
 reviewing source directory links. Explicit `SOURCES_PY` and `PY_DEPS_SOURCES`
 inventories remain supported. External file-link targets may need a narrow
-`--allow-read` grant for the target path. Publication rejects symlinks, including
-symlinked parent directories.
+`--allow-read` grant for the target path. Python copy publication rejects
+symlinks, including symlinked parent directories.
+
+Copy and prune run `x/python3` (system Python 3.11+, overridable with
+`--tool python3=PATH`) rather than the project `.venv` interpreter.
 
 ## Copy ownership and pruning
 
 Python copies record creation in project-private `PY_DIST_OWNERSHIP` (default
-`./.sdk/py-dist`). Keep it with the outputs and add `/.sdk/py-dist/` to the
-consumer's `.gitignore`; it is neither a distribution member nor native Kame
-cache data. Records bind the project/output path, inode, contents, mode and
-modification time. State and receipts must remain user-owned and not
-group/world-writable.
+`./.sdk/py-dist`). Keep it in persistent project storage and add its configured
+path (by default `/.sdk/py-dist/`) to the consumer's `.gitignore`; it is neither
+a distribution member nor native Kame cache data. Records bind the project and
+output path, device, inode, contents, mode and modification time. State and
+receipts must remain user-owned and not group/world-writable.
 
 Copying refuses unmanaged or changed existing destinations. Copies without
 receipts are not adopted, even when their bytes match. Use a new
