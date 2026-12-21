@@ -1,0 +1,109 @@
+# Package installation and dependency checkout, included by tools/config.km.
+# Loading defines helpers only; calls can install host packages or fetch URLs.
+# Uses std's output/config-link helpers. Consumer contract: docs/ref-runtime.md.
+
+# Function: tools-provision!
+# Called only for an absent binary. A formula such as libpq can be installed
+# but absent from PATH: reuse its stable prefix instead of linking globally.
+def tools-provision! selected package binary brew apt dnf yum
+	if (eq? selected "brew")
+		if (nil? brew)
+			(fail! "tools: brew is unavailable")
+		let prefix = line $($brew --prefix $package)
+		let candidate = joinpath prefix "bin" binary
+		if $?(test ! -f $candidate || test ! -x $candidate).ok
+			$brew install $package
+		return candidate
+	if (eq? selected "deb")
+		if (nil? apt)
+			(fail! "tools: apt-get is unavailable")
+		sudo $apt update
+		sudo $apt install -y $package
+	else
+		let rpm = dnf ?? yum
+		if (nil? rpm)
+			(fail! "tools: neither dnf nor yum is available")
+		sudo $rpm install -y $package
+	# The engine's startup resolver may retain the earlier absence.
+	return line $(bash -c "type -P -- \"\$1\"" lookup $binary)
+
+# Function: tools-install!
+# whitelist is a mapping file (format: src/km/sdk/tools/whitelist.lst); name is
+# its tool key. manager is auto/brew/deb/rpm; run is the project-local runtime root.
+# Reuse an installed binary or install the selected package, then link an explicit
+# binary alias as run/bin/name when needed. Whitelist/manager validation always
+# applies. Host installation is not undone if later lookup or linking fails.
+def tools-install! whitelist run manager name
+	if (not (match? (pattern "{~[a-zA-Z0-9][a-zA-Z0-9_.+-]*}") name))
+		printf "Invalid tool name\n" >&err
+		exit 1
+	let brew = tool "brew" ?? nil
+	let apt = tool "apt-get" ?? nil
+	let dnf = tool "dnf" ?? nil
+	let yum = tool "yum" ?? nil
+	# Automatic selection prefers Brew, then Debian, then RPM (dnf before yum).
+	let selected = if (not (eq? manager "auto")) then manager elif (not (nil? brew)) then "brew" elif (not (nil? apt)) then "deb" elif ((not (nil? dnf)) or (not (nil? yum))) then "rpm" else ""
+	if (eq? selected "")
+		printf "No supported package manager\n" >&err
+		exit 1
+	if (not (in? selected ["brew", "deb", "rpm"]))
+		printf "Unknown package manager: %s\n" $selected >&err
+		exit 1
+	let lines = filter (line => (starts? "${name}=" line)) (split "\n" (text (read whitelist)))
+	if (lines == [])
+		printf "No whitelist package for %s/%s\n" $name $selected >&err
+		exit 1
+	let specifications = slice (count "${name}=") (first lines)
+	let chosen = filter (entry => (starts? "${selected}:" entry)) (split "," specifications)
+	if (chosen == [])
+		printf "No whitelist package for %s/%s\n" $name $selected >&err
+		exit 1
+	let fields = split ":" (first chosen)
+	let package = if (gt? (count fields) 1) then (first (slice 1 fields)) else ""
+	let alias = if (gt? (count fields) 2) then (first (slice 2 fields)) else ""
+	if ((eq? package "") or (starts? "-" package))
+		printf "No whitelist package for %s/%s\n" $name $selected >&err
+		exit 1
+	let binary = if (eq? alias "") then name else alias
+	if (not (match? (pattern "{~[a-zA-Z0-9][a-zA-Z0-9_.+-]*}") binary))
+		printf "Invalid whitelist alias\n" >&err
+		exit 1
+	let existing = tool binary ?? nil
+	let installed = if (nil? existing) then (tools-provision! selected package binary brew apt dnf yum) else existing
+	if $?(test ! -f $installed || test ! -x $installed).ok
+		printf "Installed tool is missing: %s\n" $binary >&err
+		exit 1
+	if ((not (eq? binary name)) or ((nil? existing) and (eq? selected "brew")))
+		let target = "${run}/bin/${name}"
+		(std-link-config! installed target)
+		if $?(test ! $target -ef $installed).ok
+			(fail! "tools: refusing to use a conflicting project executable")
+
+# Function: tools-download!
+# Verify private staging before making it executable. A failed transfer or
+# digest mismatch leaves the existing executable untouched.
+def tools-download! output url expected
+	(std-prepare-output! output)
+	let temporary = line $(mktemp -- ${output}.XXXXXX)
+	defer rm -f -- $temporary
+	(sdk-download! url temporary expected)
+	chmod 700 $temporary
+	(std-prepare-output! output)
+	mv -fT -- $temporary $output
+
+# Function: tools-deps!
+# Require a manifest and the missing-only protocol before checkout.
+def tools-deps! ()
+	if (blank? GITDEPS_FILE)
+		printf "SDK git-deps requires a manifest: set GITDEPS_FILE or create .gitdeps/.jjdeps\n" >&err
+		exit 1
+	if $?(test -f $GITDEPS_FILE).ok
+		# Older checkout implementations parse --help as a path filter; give the probe no dependencies.
+		let help = capture! {stdout: true} :env {GIT_DEPS_FILE: "/dev/null", GIT_DEPS_SOURCE: "file"} GITDEPS_BIN "checkout" "--help"
+		if (not (includes? "--missing" (text help.stdout)))
+			printf "SDK requires git-deps checkout --missing; supply GITDEPS_BIN or update TOOL_GITDEPS_COMMIT (no unsafe fallback)\n" >&err
+			exit 1
+		env: {GIT_DEPS_FILE: str GITDEPS_FILE, GIT_DEPS_SOURCE: "file"} $GITDEPS_BIN checkout --missing
+	else
+		printf "SDK git-deps requires a manifest: set GITDEPS_FILE or create .gitdeps/.jjdeps\n" >&err
+		exit 1

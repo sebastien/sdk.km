@@ -1,21 +1,5 @@
 # Module: tools
-# Functions, tasks and artifact rules. Included by config.km; loading defines work and does not run it.
-
-# -----------------------------------------------------------------------------
-#
-# FUNCTIONS
-#
-# -----------------------------------------------------------------------------
-
-include ./install.kash
-
-# Resolve vendored paths identically for direct and aggregate installation.
-def tools-vendored? name = in? name TOOLS_VENDORED
-def tools-binary name = if (eq? name "git-deps") then GITDEPS_BIN else (joinpath PATH_RUN "bin" name)
-
-# Function: tools-url
-# Raw GitHub URL for a pinned file. REV is a commit or branch, not @branch.
-def tools-url repo file rev = str "https://raw.githubusercontent.com/" repo "/" rev "/" file
+# Included by config.km; declares installation tasks and vendored binaries.
 
 # -----------------------------------------------------------------------------
 #
@@ -37,19 +21,7 @@ task tools-setup : ${map tools-binary (filter tools-vendored? TOOLS_SELECTED)}, 
 # Task: tools-deps
 # Require the missing-only protocol. Never download a binary for a missing selection.
 task tools-deps : ${if (blank? GITDEPS_FILE) then [] else [GITDEPS_FILE]}, ${if (blank? GITDEPS_FILE) then [] else [GITDEPS_BIN]}
-	if (blank? GITDEPS_FILE)
-		printf "SDK git-deps requires a manifest: set GITDEPS_FILE or create .gitdeps/.jjdeps\n" >&err
-		exit 1
-	if $?(test -f $GITDEPS_FILE).ok
-		# Older checkout implementations parse --help as a path filter; give the probe no dependencies.
-		let help = capture! {stdout: true} :env {GIT_DEPS_FILE: "/dev/null", GIT_DEPS_SOURCE: "file"} GITDEPS_BIN "checkout" "--help"
-		if (not (includes? "--missing" (text help.stdout)))
-			printf "SDK requires git-deps checkout --missing; supply GITDEPS_BIN or update TOOL_GITDEPS_COMMIT (no unsafe fallback)\n" >&err
-			exit 1
-		env: {GIT_DEPS_FILE: str GITDEPS_FILE, GIT_DEPS_SOURCE: "file"} $GITDEPS_BIN checkout --missing
-	else
-		printf "SDK git-deps requires a manifest: set GITDEPS_FILE or create .gitdeps/.jjdeps\n" >&err
-		exit 1
+	(tools-deps! ())
 
 # -----------------------------------------------------------------------------
 #
@@ -60,17 +32,17 @@ task tools-deps : ${if (blank? GITDEPS_FILE) then [] else [GITDEPS_FILE]}, ${if 
 # Artifact: littlesecrets
 # Downloads the pinned littlesecrets script.
 rule ${PATH_RUN}/bin/littlesecrets : ${TOOLS_DOWNLOAD_INPUTS}
-	(tools-download! (first outputs) (tools-url "littletoolkit/littlesecrets" "src/sh/littlesecrets.sh" TOOL_LITTLESECRETS_COMMIT))
+	(tools-download! (first outputs) (tools-url "littletoolkit/littlesecrets" "src/sh/littlesecrets.sh" TOOL_LITTLESECRETS_COMMIT) TOOL_LITTLESECRETS_SHA256)
 
 # Artifact: multiplex
 # Downloads the pinned multiplex script.
 rule ${PATH_RUN}/bin/multiplex : ${TOOLS_DOWNLOAD_INPUTS}
-	(tools-download! (first outputs) (tools-url "sebastien/multiplex" "src/py/multiplex.py" TOOL_MULTIPLEX_COMMIT))
+	(tools-download! (first outputs) (tools-url "sebastien/multiplex" "src/py/multiplex.py" TOOL_MULTIPLEX_COMMIT) TOOL_MULTIPLEX_SHA256)
 
 # Artifact: git-deps
 # Downloads the pinned git-deps script.
 rule ${PATH_RUN}/bin/git-deps : ${TOOLS_DOWNLOAD_INPUTS}
-	(tools-download! (first outputs) (tools-url "sebastien/git-deps" "src/sh/git-deps.sh" TOOL_GITDEPS_COMMIT))
+	(tools-download! (first outputs) (tools-url "sebastien/git-deps" "src/sh/git-deps.sh" TOOL_GITDEPS_COMMIT) TOOL_GITDEPS_SHA256)
 
 # EOF
 

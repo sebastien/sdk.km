@@ -1,1 +1,0 @@
-Standalone sdk-meta CLI contract and validation

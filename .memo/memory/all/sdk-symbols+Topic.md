@@ -1,1 +1,0 @@
-Standalone sdk-symbols behavior, public-symbol contract, parsing limits, and verified acceptance

@@ -1,0 +1,101 @@
+# Shared execution helpers, included by std/config.km. Installer adapters
+# also call std-prepare-output! directly, without the SDK configuration.
+# See docs/ref-runtime.md and docs/ref-integrations.md.
+
+# Function: std-prepare-output!
+# Reject traversal, engine state, symlinked ancestors and a final directory
+# or link. Create parents only. This is not an ownership or concurrency guard.
+def std-prepare-output! output
+	if (includes? "/../" "/${output}/")
+		printf "SDK output must not contain parent traversal\n" >&err
+		exit 1
+	let root = line $(pwd -P)
+	# Resolving links here would hide the ancestry that must be checked.
+	let target = line $(realpath -ms -- $output)
+	if (not (starts? "${root}/" target))
+		printf "SDK output must be inside the project\n" >&err
+		exit 1
+	if ((eq? target "${root}/.kame") or (starts? "${root}/.kame/" target))
+		printf "SDK output must not be inside Kame engine state\n" >&err
+		exit 1
+	(std-refuse-link! root target "SDK refuses a symlinked output parent")
+	if $?(test -L $target || test -d $target).ok
+		printf "SDK output conflicts with a link or directory: %s\n" $target >&err
+		exit 1
+	mkdir -p -- (line $(dirname -- $target))
+
+# Function: std-refuse-link!
+# Refuse a symlinked ancestor between root and path, excluding root itself.
+# Caller supplies normalized absolute paths with path beneath root, and checks
+# root and the final destination separately. This guard creates no directories.
+def std-refuse-link! root path label
+	let parent = line $(dirname -- $path)
+	let ancestors = reduce (paths part => (concat ["${(first paths)}/${part}"] paths)) [root] (if (eq? parent root) then [] else (split "/" (slice (count "${root}/") parent)))
+	for item in (slice 0 -1 ancestors)
+		if $?(test -L $item).ok
+			printf "%s: %s\n" $label $item >&err
+			exit 1
+
+# Function: std-tool-version!
+# Capture stdout from nonempty command argv as a version snapshot at output.
+# Command failure or empty stdout preserves the prior file; equal bytes preserve
+# its mtime. Staging is beside output and cleaned on ordinary completion or failure.
+def std-tool-version! output command
+	if (command == [])
+		exit 1
+	(std-prepare-output! output)
+	let temporary = line $(mktemp -- "${output}.XXXXXX")
+	defer rm -f -- $temporary
+	$...command > $temporary
+	if $?(test ! -s $temporary).ok
+		printf "Version command produced no output\n" >&err
+		exit 1
+	if (not $?(test -f $output && cmp -s -- $temporary $output).ok)
+		mv -fT -- $temporary $output
+
+# Function: std-link-config!
+# Link an existing source at a project-local destination without symlinked parents.
+# Reuse a link resolving to the same source; fail on a conflicting link. Existing
+# non-link paths are preserved with a diagnostic, without failing preparation.
+# Missing destinations get parent directories and a link, not an ownership receipt.
+def std-link-config! source destination
+	let resolved = line $(realpath -e -- $source)
+	let root = line $(pwd -P)
+	let target = line $(realpath -ms -- $destination)
+	if (not (starts? "${root}/" target))
+		printf "SDK config destination must be inside the project\n" >&err
+		exit 1
+	(std-refuse-link! root target "SDK refuses a symlinked config parent")
+	if $?(test -L $target).ok
+		if (not (eq? (line $(realpath -m -- $target)) resolved))
+			printf "SDK preserves a conflicting config link: %s\n" $target >&err
+			exit 1
+	elif $?(test -e $target).ok
+		printf "SDK preserves consumer-owned config: %s\n" $target >&err
+	else
+		mkdir -p -- (line $(dirname -- $target))
+		ln -sT -- $resolved $target
+
+# Function: std-config!
+# Link only explicitly selected SDK templates; never adopt existing files.
+def std-config! name
+	if (eq? name "editorconfig")
+		(std-link-config! (std-sdk-file "etc/.editorconfig") "./.editorconfig")
+	elif (eq? name "prettierrc")
+		(std-link-config! (std-sdk-file "etc/.prettierrc") "./.prettierrc")
+	elif (eq? name "biome")
+		(std-link-config! (std-sdk-file "etc/biome.jsonc") "./biome.jsonc")
+	elif (eq? name "opencode")
+		(std-link-config! (std-sdk-file "etc/opencode.jsonc") "./opencode.jsonc")
+	elif (eq? name "ruff")
+		(std-link-config! (std-sdk-file "etc/.ruff.toml") "./.ruff.toml")
+	else
+		(fail! "unknown SDK_CONFIGS selection")
+
+# Function: std-show-settings!
+# Print expressions rather than evaluating potentially sensitive values.
+def std-show-settings! sources
+	let program = """/^[A-Z][A-Z0-9_]*[[:space:]]*(\?=|=)/ { definition=1; printf "%s:%d: %s\n", FILENAME, FNR, $0; next }
+	definition && /^[[:space:]]+[^[:space:]]/ { printf "%s:%d: %s\n", FILENAME, FNR, $0; next }
+	{ definition=0 }"""
+	awk $program $sources

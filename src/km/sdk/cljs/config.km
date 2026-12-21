@@ -51,6 +51,7 @@ HELP += [
       kind: "task",
       summary: "Build and check ClojureScript modules with Squint"}]
 
+include ./lib.km
 include ./rules.km
 
 # EOF

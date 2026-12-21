@@ -3,7 +3,7 @@
 
 # -----------------------------------------------------------------------------
 #
-# SYMBOLS
+# SETTINGS
 #
 # -----------------------------------------------------------------------------
 
@@ -34,13 +34,20 @@ WWW_BUNDLE ?= false
 # Symbol: WWW_BUNDLE_DEBUG
 # Reserve index.debug.html and publish the unminified bundle group; typed boolean.
 WWW_BUNDLE_DEBUG ?= false
-# Explicit published styles; bundle-emitted CSS is linked by default.
 # Symbol: WWW_BUNDLE_STYLES
-# Published styles linked by the bundle page.
+# Published styles linked by the bundle page, defaulting to its emitted CSS.
 WWW_BUNDLE_STYLES ?= if (sdk-module? "js") then (filter (path => (ends? ".css" path)) JS_BUNDLE_FILES) else []
 # Symbol: WWW_BUNDLE_DEBUG_STYLES
 # Declared published styles linked by the debug page, defaulting to its emitted CSS.
 WWW_BUNDLE_DEBUG_STYLES ?= if (sdk-module? "js") then (filter (path => (ends? ".css" path)) JS_BUNDLE_DEBUG_FILES) else []
+
+# Derived values
+
+# BUN_INPUTS already tracks the shared output guard for CSS compilation.
+WWW_ACTION_INPUTS = [(std-sdk-file "src/km/sdk/www/lib.kash")]
+WWW_OUTPUT_INPUTS = concat STD_OUTPUT_INPUTS WWW_ACTION_INPUTS
+WWW_PUBLICATION_INPUTS = concat WWW_OUTPUT_INPUTS [(std-sdk-file "src/km/sdk/www/lib.km")]
+
 # Symbol: WWW_BUILD_HTML
 # Tidied HTML outputs.
 WWW_BUILD_HTML = std-map-paths ${PATH_SRC}/html/{path:**}.html ${PATH_BUILD}/html/{path}.html SOURCES_HTML
@@ -80,6 +87,8 @@ WWW_DIST_FILES = (concat WWW_DIST_HTML WWW_DIST_CSS WWW_DIST_XML WWW_DIST_COMPIL
   (if WWW_BUNDLE then [(joinpath WWW_DIST_PATH "index.html")] else [])
   (if WWW_BUNDLE_DEBUG then [(joinpath WWW_DIST_PATH "index.debug.html")] else []))
 
+# Phase and help contributions
+
 BUILD_OUTPUTS += WWW_BUILD_HTML
 BUILD_OUTPUTS += WWW_BUILD_XML
 BUILD_OUTPUTS += WWW_BUILD_CSS
@@ -98,6 +107,8 @@ HELP += [
       summary: "Assemble a standalone page under WWW_DIST_PATH"}]
 HELP += [{name: "www-bundle-debug", kind: "task", summary: "Assemble an unminified bundle page"}]
 
+include ./lib.km
+include ./lib.kash
 include ./rules.km
 
 # EOF

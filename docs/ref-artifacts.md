@@ -78,10 +78,9 @@ declaration excludes a file from archives but does not delete its old copy.
 
 ## Web outputs
 
-`www` is one selectable module. `www/pages.km` produces HTML and XML pages
-and assembles bundle pages. `www/assets.km` compiles CSS and copies static
-assets. `www/rules.km` connects those producers to aggregate tasks and manages
-the runtime tree and service.
+`www/rules.km` declares page and asset producers, aggregate tasks, the runtime
+tree and the service. `www/lib.km` selects sources and computes bundle markup.
+`www/lib.kash` renders and publishes the selected files.
 
 Web settings include `WWW_BUILD_HTML`, `WWW_BUILD_XML`, `WWW_DIST_HTML` and
 `WWW_DIST_CSS`. Web distributions

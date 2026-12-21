@@ -1,0 +1,11 @@
+# Archive targets and compressor argv. Validate without invoking any tools.
+
+# Only supported formats may become graph targets.
+def archive-output format = (if (in? format ["gz", "bz2", "xz"]) then (str ARCHIVE_BASE "." format)
+  else (fail! "ARCHIVE_FORMATS accepts only gz, bz2 and xz"))
+
+# gzip omits variable headers and xz uses one thread for reproducibility.
+def archive-compressor format level = (if ((eq? format "gz") and (match? (pattern "{~[1-9]}") level)) then ["gzip", "-n", (str "-" level)]
+  elif ((eq? format "bz2") and (match? (pattern "{~[1-9]}") level)) then ["bzip2", (str "-" level)]
+  elif ((eq? format "xz") and (match? (pattern "{~[0-9]}") level)) then ["xz", "--threads=1", (str "-" level)]
+  else (fail! "Unsupported archive format or compression level"))

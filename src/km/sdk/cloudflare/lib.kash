@@ -1,0 +1,8 @@
+# Wrangler publishes a directory, not a manifest. Check the actual directory
+# after dist completes so undeclared files and symlinks never enter a deploy.
+def cloudflare-validate-pages! ()
+	let declared = cloudflare-pages-files ()
+	let actual = std-glob :+files ${CLOUDFLARE_PAGES_PATH}/**
+	if ((declared == []) or (not ((sorted (map abspath declared)) == (sorted (map abspath actual)))) or (not ((std-glob :+symlinks ${CLOUDFLARE_PAGES_PATH}/**) == [])))
+		(fail! "Pages directory must contain exactly its declared DIST_FILES members, without symlinks")
+	(dist-require-files! declared)

@@ -1,47 +1,6 @@
 # Module: js
 # Included by config.km to declare JS/TS checks, tests and artifact rules.
-# Single modules publish here; bundle.kash validates complete output groups.
 # See docs/ref-artifacts.md for selection and publication contracts.
-
-# -----------------------------------------------------------------------------
-#
-# FUNCTIONS
-#
-# -----------------------------------------------------------------------------
-
-# Function: js-biome-config
-# Path to the SDK biome config.
-def js-biome-config () = std-sdk-file "etc/biome.jsonc"
-
-# Function: js-external-flags
-# Turns module names into repeated --external flags.
-def js-external-flags names = flatmap (name => ["--external", name]) names
-
-# Function: js-entries
-# Normalize an entry setting to a path list; blank text selects no entry.
-def js-entries value = if (string? value) then (if (blank? value) then [] else [value]) else (sdk-list value)
-
-# Function: js-entry
-# Require one selected entry before constructing compiler argv; zero or many fail.
-def js-entry value
-	let entries = js-entries value
-	return if ((count entries) == 1) then (first entries) else (fail! "select exactly one JS entry path")
-
-# Function: js-output-group
-# Keep the primary first, followed by explicit sidecars; repeated paths fail.
-# bundle.kash also checks normalized duplicates and containment before compilation.
-def js-output-group primary sidecars = apply (paths => (if ((count paths) == (count (unique paths))) then paths else (fail! "duplicate JS output group member"))) [(concat [primary] (sdk-list sidecars))]
-
-# Function: js-compile-module!
-# Compile one TS input, keeping the previous module on compiler failure. Stage
-# beside the destination so the final rename cannot cross filesystems.
-def js-compile-module! source output flags
-	(std-prepare-output! output)
-	let stage = line $(mktemp -d -- (str output ".XXXXXX"))
-	defer rm -rf -- $stage
-	let module-file = joinpath stage "module.js"
-	$...CMD ${x/bun} build $...flags --external "*" $source > $module-file
-	mv -fT -- $module-file $output
 
 # -----------------------------------------------------------------------------
 #
@@ -51,23 +10,17 @@ def js-compile-module! source output flags
 
 # Task: js-check
 # Lints sources and typechecks when tsconfig.json exists.
-task js-check : ${SOURCES_JS} ${SOURCES_TS}
-	if (gt? (count SOURCES_JS) 0)
-		$...CMD ${x/bun} x "@biomejs/biome" lint --config-path=(js-biome-config ()) $SOURCES_JS
-	if (gt? (count SOURCES_TS) 0)
-		$...CMD ${x/bun} x "@biomejs/biome" check --config-path=(js-biome-config ()) $SOURCES_TS
-	if $?(test -f ./tsconfig.json).ok
-		$...CMD ${x/bun} x --package typescript tsc --noEmit
+task js-check : ${SOURCES_JS} ${SOURCES_TS} ${std-sdk-file "src/km/sdk/js/lib.km"} ${std-sdk-file "src/km/sdk/js/lib.kash"}
+	(js-check! ())
 
 # Task: js-typecheck
 # Typechecks TypeScript when tsconfig.json exists.
-task js-typecheck : ${SOURCES_TS}
-	if $?(test -f ./tsconfig.json).ok
-		$...CMD ${x/bun} x --package typescript tsc --noEmit
+task js-typecheck : ${SOURCES_TS} ${std-sdk-file "src/km/sdk/js/lib.kash"}
+	(js-typecheck! ())
 
 # Task: js-fmt
 # Applies biome fixes.
-task js-fmt : ${SOURCES_JS} ${SOURCES_TS}
+task js-fmt : ${SOURCES_JS} ${SOURCES_TS} ${std-sdk-file "src/km/sdk/js/lib.km"}
 	if (gt? (count (concat SOURCES_JS SOURCES_TS)) 0)
 		$...CMD ${x/bun} x "@biomejs/biome" check --write --config-path=(js-biome-config ()) $SOURCES_JS $SOURCES_TS
 
@@ -91,7 +44,7 @@ task js-server : ${JS_SERVER_FILES}
 
 # Task: js-info
 # Prints the Bun executable, entries and source counts.
-task js-info
+task js-info : ${std-sdk-file "src/km/sdk/js/lib.km"}
 	printf "executable=%s\nentry=%s\nserver=%s\njs=%s\nts=%s\n" ${x/bun} (join " " (js-entries JS_BUNDLE_ENTRY)) (join " " (js-entries JS_SERVER_ENTRY)) (count SOURCES_JS) (count SOURCES_TS)
 
 # -----------------------------------------------------------------------------
@@ -100,57 +53,41 @@ task js-info
 #
 # -----------------------------------------------------------------------------
 
-include ./bundle.kash
-
 # Artifact: minified bundle
 # Browser bundle. Fails with a clear message when no entry exists.
 rule ${JS_BUNDLE_FILES} : ${BUN_STATE}, ${JS_BUNDLE_ENTRY} ${JS_BUNDLE_INPUTS} ${BUN_INPUTS} ${JS_BUNDLE_HELPERS}
-	if (gt? (count JS_BUNDLE_ENTRY) 0)
-		let flags = js-external-flags JS_BUNDLE_EXTERNAL
-		(js-bundle! "browser" PATH_DIST outputs (concat CMD [x/bun, "build", (js-entry JS_BUNDLE_ENTRY), "--bundle", "--minify", "--target=browser", "--format=esm"] flags JS_BUNDLE_OPTS))
-	else
-		echo (std-fmt-error (str "set JS_BUNDLE_ENTRY or provide " PATH_SRC "/ts/" PROJECT "/index.ts or " PATH_SRC "/js/" PROJECT "/index.js"))
-		false
+	(js-browser! outputs ["--minify"] JS_BUNDLE_OPTS)
 
 # Artifact: debug bundle
 # Same graph as the minified bundle, without --minify.
 rule ${JS_BUNDLE_DEBUG_FILES} : ${BUN_STATE}, ${JS_BUNDLE_ENTRY} ${JS_BUNDLE_INPUTS} ${BUN_INPUTS} ${JS_BUNDLE_HELPERS}
-	if (gt? (count JS_BUNDLE_ENTRY) 0)
-		let flags = js-external-flags JS_BUNDLE_EXTERNAL
-		(js-bundle! "browser" PATH_DIST outputs (concat CMD [x/bun, "build", (js-entry JS_BUNDLE_ENTRY), "--bundle", "--target=browser", "--format=esm"] flags JS_BUNDLE_DEBUG_OPTS))
-	else
-		echo (std-fmt-error (str "set JS_BUNDLE_ENTRY or provide " PATH_SRC "/ts/" PROJECT "/index.ts or " PATH_SRC "/js/" PROJECT "/index.js"))
-		false
+	(js-browser! outputs [] JS_BUNDLE_DEBUG_OPTS)
 
 # Artifact: server executable
 # Standalone bun compile of the server entry.
 rule ${JS_SERVER_FILES} : ${BUN_STATE}, ${JS_SERVER_ENTRY} ${JS_BUNDLE_INPUTS} ${BUN_INPUTS} ${JS_BUNDLE_HELPERS}
-	if (gt? (count JS_SERVER_ENTRY) 0)
-		(js-bundle! "server" PATH_DIST outputs (concat CMD [x/bun, "build", "--compile", (js-entry JS_SERVER_ENTRY)] JS_SERVER_OPTS))
-	else
-		echo (std-fmt-error (str "set JS_SERVER_ENTRY or provide " PATH_SRC "/ts/" PROJECT "/server/index.ts or " PATH_SRC "/js/" PROJECT "/server/index.js"))
-		false
+	(js-server! outputs)
 
 # Artifact: built TypeScript module
 # Compiles one TypeScript module. Separate tree from the JavaScript copy:
 # one output path cannot have two producers.
-rule ${JS_BUILD_PATH}/ts/{path:**}.js : ${str PATH_SRC "/ts/" path ".ts"} ${BUN_STATE}, ${BUN_INPUTS}
+rule ${JS_BUILD_PATH}/ts/{path:**}.js : ${str PATH_SRC "/ts/" path ".ts"} ${BUN_STATE}, ${BUN_INPUTS} ${std-sdk-file "src/km/sdk/js/lib.kash"}
 	(js-compile-module! (first inputs) (first outputs) [])
 
 # Artifact: built JavaScript module
 # Copies one JavaScript module beneath JS_BUILD_PATH/js.
-rule ${JS_BUILD_PATH}/js/{path:**}.js : ${str PATH_SRC "/js/" path ".js"}, ${std-mode-inputs (str PATH_SRC "/js/" path ".js")} ${std-sdk-file "src/km/sdk/std/output.kash"}
+rule ${JS_BUILD_PATH}/js/{path:**}.js : ${str PATH_SRC "/js/" path ".js"}, ${std-mode-inputs (str PATH_SRC "/js/" path ".js")} ${STD_OUTPUT_INPUTS}
 	(std-prepare-output! (first outputs))
 	cp -L --preserve=mode -- (first inputs) (first outputs)
 
 # Artifact: distributed TypeScript module
 # Minifies one TypeScript module beneath JS_DIST_PATH/ts.
-rule ${JS_DIST_PATH}/ts/{path:**}.js : ${str PATH_SRC "/ts/" path ".ts"} ${BUN_STATE}, ${BUN_INPUTS}
+rule ${JS_DIST_PATH}/ts/{path:**}.js : ${str PATH_SRC "/ts/" path ".ts"} ${BUN_STATE}, ${BUN_INPUTS} ${std-sdk-file "src/km/sdk/js/lib.kash"}
 	(js-compile-module! (first inputs) (first outputs) ["--minify"])
 
 # Artifact: distributed JavaScript module
 # Copies one JavaScript module beneath JS_DIST_PATH/js.
-rule ${JS_DIST_PATH}/js/{path:**}.js : ${str PATH_SRC "/js/" path ".js"}, ${std-mode-inputs (str PATH_SRC "/js/" path ".js")} ${std-sdk-file "src/km/sdk/std/output.kash"}
+rule ${JS_DIST_PATH}/js/{path:**}.js : ${str PATH_SRC "/js/" path ".js"}, ${std-mode-inputs (str PATH_SRC "/js/" path ".js")} ${STD_OUTPUT_INPUTS}
 	(std-prepare-output! (first outputs))
 	cp -L --preserve=mode -- (first inputs) (first outputs)
 

@@ -57,7 +57,7 @@ and `x/uv` selects uv; `PY_BANDIT_OPTS` adds arguments to `py-audit`. Review an 
 environment before changing its interpreter version. `USE_BUN` accepts Bun
 package specifications. JavaScript commands
 support Bun only; `--tool bun=PATH` and `CMD` override invocation, not compiler/runtime
-semantics. The shared `sdk/bun.km` file loads once when any of `js`, `cljs`
+semantics. The shared `bun/config.km` entry loads once when any of `js`, `cljs`
 or `www` is enabled. Do not add `bun` to `SDK_MODULES`. There is no runtime
 selector. The SDK does not install or pin Bun: provide it
 through the startup `PATH` or `--tool bun=PATH`. Package
@@ -73,6 +73,20 @@ packages require `TOOLS_WHITELIST` and `TOOLS_MANAGER` (`auto`, `brew`, `deb` or
 explicit `manager=auto` still requests host detection. Vendored downloads do not
 use a system package manager. Package installation can change the host system.
 
+The default mappings select `libpq`, `postgresql-client` or `postgresql` for
+`psql` on Brew, Debian or RPM systems respectively. `gmake` selects `make`
+on all three, using the `make` executable on Debian and RPM. When a formula
+is outside `PATH`, the SDK looks under `brew --prefix FORMULA` before
+installing. It creates project-local links in `PATH_RUN/bin` for these
+executables and aliases, never global links. Conflicting links or files fail
+without replacement. Override `TOOLS_WHITELIST` for distribution-specific names.
+
+Vendored `littlesecrets`, `multiplex` and `git-deps` scripts are staged and
+checked with `sha256sum` before being made executable. Update the corresponding
+`TOOL_*_COMMIT` and `TOOL_*_SHA256` together. A missing or mismatched digest
+stops publication. Digest pins check file contents, not publisher identity;
+review the expected bytes before changing a pin.
+
 With `mise` selected, `MISE_CONFIGS` inventories project-local config inputs;
 mise itself owns selection and precedence, including inherited `MISE_ENV`. The
 default inventory covers root/dotfile/local/environment variants,
@@ -84,10 +98,10 @@ traverse directory symlinks; add an explicit `MISE_CONFIGS` inventory for those
 or newer vendor layouts. An empty inventory disables automatic mise wrapping and
 project tool install, unless `USE_TOOLS=mise` still requests the binary.
 
-Managed mise binary installation stages upstream installer output and preserves
-a good binary on failed, empty or nonexecutable output. `MISE_VERSION` selects a
-release; it does not pin or verify the installer script or guarantee integrity.
-`mise-setup` owns this installation, not `tools-setup`.
+`mise-setup` downloads the `install.sh` release asset for `MISE_VERSION`
+and checks `MISE_INSTALLER_SHA256` before starting it. Change both settings
+together. Binary retrieval is delegated to that installer. Failed installation,
+empty output or a nonexecutable candidate preserves the prior managed binary.
 
 ## Dependency provisioning
 
@@ -111,7 +125,8 @@ With `github` selected, `deps` runs `github-deps` for repositories in
 repository. Both clone only missing repositories. Checkouts
 live under `PATH_DEPS/owner~repo`, preserving owner identity and flat
 dependency discovery.
-Managed links use `PATH_RUN/bin/owner~repo` for an executable and
+Only a regular executable at `bin/repo` qualifies for a new managed link at
+`PATH_RUN/bin/owner~repo`. Python links use
 `PATH_RUN/lib/py/owner~repo/repo` for a Python package; identical Python package
 names can still collide when published to `DIST_FILES`.
 Existing repository roots, including symlinked development checkouts, must match
@@ -148,7 +163,8 @@ The snapshot is not an installation-success stamp. It contains no config content
 is not published, and can be regenerated without recompiling unchanged artifacts.
 Overriding `BUN_CONFIGS` replaces only the project configuration inventory.
 The command configuration and SDK output guard remain mandatory inputs.
-Bundle and server producers also track `js/bundle.kash` directly.
+Bundle and server producers track `js/lib.km` and `js/lib.kash` directly.
+TypeScript module producers also track `js/lib.kash`.
 
 Producer dependencies:
 

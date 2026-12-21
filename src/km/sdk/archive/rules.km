@@ -1,19 +1,6 @@
 # Module: archive
 # Included by archive/config.km. Each archive depends on just its tools, the
 # explicit distribution files and their modes, and the publication helpers.
-include ./compress.kash
-
-# Function: archive-output
-# Validate selections before turning them into graph targets.
-def archive-output format = (if (in? format ["gz", "bz2", "xz"]) then (str ARCHIVE_BASE "." format)
-  else (fail! "ARCHIVE_FORMATS accepts only gz, bz2 and xz"))
-
-# Function: archive-publish!
-# Recheck members on disk after building them. Only relative names go to tar.
-def archive-publish! output format level
-	let paths = dist-files ()
-	(dist-require-files! paths)
-	(archive-compress! PATH_DIST output format level (map dist-relative paths))
 
 # Task: package
 # Finish project distribution actions before requesting the selected archives.

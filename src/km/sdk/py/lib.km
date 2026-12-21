@@ -1,0 +1,61 @@
+# Module: py
+# Included by config.km to define source discovery and distribution mapping.
+# Inventory queries inspect the filesystem without modifying it.
+
+# -----------------------------------------------------------------------------
+#
+# FUNCTIONS
+#
+# -----------------------------------------------------------------------------
+
+# Resolve the final link for classification, retaining the authored path in outputs.
+# ponytail: cyclic/deep link graphs fail at Kame's evaluation limit; add canonical
+# cycle diagnosis if needed. Ordinary directory depth uses native globbing.
+def py-file-source path = (if (lstat path).regular then path
+  elif (lstat path).link then (if (not (exists? path)) then (fail! (str "Python source is dangling: " path))
+  else (apply (target => (py-file-source (if (starts? "/" target) then target else (joinpath (dirname path) target)))) [(readlink path)]))
+  else (fail! (str "Python source is dangling or not a regular file: " path)))
+
+def py-source-kind path = (if (lstat path).regular then "file"
+  elif (lstat path).dir then "dir"
+  elif (lstat path).link then (if (not (exists? path)) then (fail! (str "Python source is dangling: " path))
+  elif (get "dir" (stat path)) then "dir"
+  else (nop (py-file-source path) "file"))
+  else (fail! (str "Python source is dangling or not a regular file/directory: " path)))
+
+def py-source-files root = (flatmap (path => (if ((eq? (basename path) "__pycache__") or (includes? "/__pycache__/" path) or (ends? ".pyc" path)) then []
+  elif (eq? (py-source-kind path) "dir") then (py-source-files path)
+  else [path]))
+    (std-glob :+files :+symlinks ${root}/**))
+
+def py-subdirectory root name =
+	(filter (path => (eq? (basename path) name) and (eq? (py-source-kind path) "dir"))
+		(std-glob :+dir :+symlinks ${root}/*))
+
+def py-dependency-roots () = (flatmap (dependency => (if ((exists? dependency) and (get "dir" (stat dependency))) then (flatmap (source => (py-subdirectory source "py")) (py-subdirectory dependency "src"))
+  else []))
+  (std-glob :+dir :+symlinks ${PATH_DEPS}/*))
+
+def py-project-sources () = (filter (path => (ends? ".py" path))
+  (flatmap py-source-files (py-subdirectory PATH_SRC "py")))
+
+# Function: py-dist-source
+# Exactly one project or dependency file may produce a distribution path.
+# ponytail: lookup scans package files per output; generate rules if planning large trees becomes slow.
+def py-dist-source path = py-find-dist-source (joinpath PATH_DIST "lib/py" path)
+
+def py-find-dist-source output =
+	py-unique-dist-source output (filter (source => eq? output (py-dist-path source)) (concat SOURCES_PY PY_DEPS_SOURCES))
+
+def py-dist-path source =
+	(str (subst ${PATH_DEPS}/{dep:*}/src/py/{path:**} ${PATH_DIST}/lib/py/{path}
+		(subst ${PATH_SRC}/py/{path:**}.py ${PATH_DIST}/lib/py/{path}.py source)))
+
+def py-unique-dist-source output matches =
+	(if (count matches) == 1 then (py-file-source (first matches))
+	else (fail! (str "expected one Python distribution source for " output)))
+
+def py-ownership-dir () = (if (std-output-root? PY_DIST_OWNERSHIP) then PY_DIST_OWNERSHIP
+  else (fail! "PY_DIST_OWNERSHIP must be a project-local output path outside source/dependency/test/VCS trees"))
+
+# EOF

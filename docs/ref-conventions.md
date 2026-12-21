@@ -7,15 +7,26 @@ implements behavior for its owning module or the shared core.
 
 ## Module layout
 
-Each module is a directory under `src/km/sdk/`. Looking at that directory is the
-module list. `config.km` is the public entry: settings, derived values, phase
-lists and `HELP`. It includes `rules.km`, which holds functions, tasks, services
-and artifact rules. `py` is the full language-module shape: setup, check,
-typecheck, fmt, audit, test, and info. `js` matches that except audit. `sh` and
-`cljs` document which of those they omit. Internal libraries live under their
-owner, such as `std/output.kash` for output preparation. Shared compiler
-infrastructure lives outside selectable directories: `sdk/bun.km` serves
-`js`, `cljs` and `www`. Process boundaries live beside the module that owns them
+Each module lives in `src/km/sdk/<module>/`. Its entry point, `config.km`,
+includes the remaining files in the order below. Omit unused libraries.
+
+| File | Responsibility |
+| --- | --- |
+| `config.km` | Settings, derived values, phase contributions and `HELP` |
+| `lib.km` | Graph helpers: selection, validation, path mapping and argument construction |
+| `lib.kash` | Process execution, filesystem changes and publication |
+| `rules.km` | Tasks, services and artifact rules with short recipes |
+
+Keep functions in libraries and declarations in rules. Group related rules
+within `rules.km`; `www` groups page, asset and runtime producers this way.
+Inclusion must not run commands or mutate files. Declare helper files as
+inputs when their implementation affects an artifact.
+
+`std` and `dist` are built in. The loader includes `bun/config.km` once for
+`js`, `cljs` or `www`; `bun` is not independently selectable. The shared
+`sdk/download.kash` library has no settings or rules of its own.
+
+Process boundaries live beside the module that owns them
 (`src/km/sdk/<module>/`), named by role without repeating the module
 (`install.sh`, `shell.py`, `env.sh`). Published templates live in `etc/` and
 mirror the files a consumer project receives (`.editorconfig`, `biome.jsonc`,
@@ -143,8 +154,8 @@ signature in prose, or add comments merely to meet a quota. Explain necessary
 complexity; simplify needless complexity rather than documenting around it.
 Deferred work must name the actual limitation, not make an unsupported promise.
 
-See [bundle publication](../src/km/sdk/js/bundle.kash) for a staged operation and
-[output preparation](../src/km/sdk/std/output.kash) for a shared guard with explicit
+See [bundle publication](../src/km/sdk/js/lib.kash) for a staged operation and
+[output preparation](../src/km/sdk/std/lib.kash) for a shared guard with explicit
 responsibility limits.
 
 ### Authority and maintenance

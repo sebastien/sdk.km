@@ -1,0 +1,16 @@
+# Shared by tools, mise and opencode. The caller owns private staging and
+# cleanup. Only publish or execute the file after this function succeeds.
+# See docs/ref-runtime.md for the trust boundary of the pinned checksums.
+
+# Function: sdk-download!
+# Require an independently configured SHA-256 value, never one returned by
+# the download itself. NUL framing keeps the digest first for unusual paths.
+def sdk-download! url destination expected
+	if (not ((string? expected) and (eq? (count expected) 64) and (match? (pattern "{digest:~[0-9a-f]+}") expected)))
+		(fail! "Expected a lowercase SHA-256 digest for the SDK download")
+	curl -q -fsSL -o $destination -- $url
+	if $?(test -L $destination || test ! -f $destination || test ! -s $destination).ok
+		(fail! "SDK download did not produce a nonempty regular file")
+	let result = capture! {stdout: true} "sha256sum" "--zero" "--" destination
+	if (not (eq? (slice 0 64 (text result.stdout)) expected))
+		(fail! "SDK download SHA-256 mismatch; check the configured revision and digest")

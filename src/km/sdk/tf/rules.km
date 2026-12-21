@@ -1,25 +1,5 @@
 # Module: tf
-# Included by tf/config.km. workspace.kash owns local copies and cleanup;
-# run.kash owns Terraform selection, logging and command execution.
-
-# -----------------------------------------------------------------------------
-#
-# FUNCTIONS
-#
-# -----------------------------------------------------------------------------
-
-def tf-var-flags () = map (path => (str "-var-file=" (abspath path))) TF_VAR_FILES
-def tf-backend-flags () = (concat
-  (map (path => (str "-backend-config=" (abspath path))) TF_BACKEND_FILES)
-  (map (config => (str "-backend-config=" config)) TF_BACKEND_CONFIG))
-def tf-noninteractive? () = (NO_INTERACTIVE == true) or (eq? NO_INTERACTIVE "1")
-def tf-input-flags () = if (tf-noninteractive? ()) then ["-input=false"] else []
-
-def tf-operand value label = (if ((blank? value) or (starts? "-" value)) then (fail! (str label " must be nonempty and must not start with a flag"))
-  else value)
-
-include ./workspace.kash
-include ./run.kash
+# Included by tf/config.km. Declare source and workspace tasks using lib.kash.
 
 # -----------------------------------------------------------------------------
 #
@@ -55,16 +35,10 @@ task tf-destroy {workspace=auto} : ${SOURCES_TF} ${TF_VAR_FILES} ${TF_SCRIPT_INP
 	(tf-run! workspace (concat ["destroy"] (tf-input-flags ()) (tf-var-flags ()) TF_FLAGS))
 
 task tf-import {workspace=auto} {address=auto} {id=auto} : ${SOURCES_TF} ${TF_VAR_FILES} ${TF_SCRIPT_INPUTS}
-	let target = tf-operand (if (eq? address "auto") then (get "address" TF_IMPORT) else address) "Terraform import address"
-	let resource = tf-operand (if (eq? id "auto") then (get "id" TF_IMPORT) else id) "Terraform import id"
-	(tf-run! workspace (concat ["import"] (tf-input-flags ()) (tf-var-flags ()) TF_FLAGS [target, resource]))
+	(tf-import! workspace address id)
 
 task tf-unlock {workspace=auto} {lock} {force=no} : ${SOURCES_TF} ${TF_SCRIPT_INPUTS}
-	let identifier = tf-operand lock "Terraform lock id"
-	let flags = if (eq? force "yes") then ["-force"] elif (eq? force "no") then [] else (fail! "force must be yes or no")
-	if ((tf-noninteractive? ()) and (eq? force "no"))
-		(fail! "noninteractive tf-unlock requires explicit force=yes")
-	(tf-run! workspace (concat ["force-unlock"] flags TF_FLAGS [identifier]))
+	(tf-unlock! workspace lock force)
 
 # Task: tf-fmt
 # Formats sources in the project tree, not a copy.
@@ -89,8 +63,7 @@ task tf-list {workspace=auto} : ${SOURCES_TF} ${TF_SCRIPT_INPUTS}
 # Task: tf-output
 # Prints outputs.
 task tf-output {workspace=auto} {format=text} : ${SOURCES_TF} ${TF_SCRIPT_INPUTS}
-	let flags = if (eq? format "text") then [] elif (eq? format "json") then ["-json"] else (fail! "format must be text or json")
-	(tf-run! workspace (concat ["output"] flags TF_FLAGS))
+	(tf-run! workspace (concat ["output"] (tf-output-flags format) TF_FLAGS))
 
 task tf-schema {workspace=auto} : ${SOURCES_TF} ${TF_SCRIPT_INPUTS}
 	(tf-run! workspace (concat ["providers", "schema", "-json"] TF_FLAGS))
@@ -100,21 +73,12 @@ task tf-info
 
 # Live-state exports are explicit tasks, never cached from source timestamps.
 task tf-export {workspace=auto} {kind=outputs} : ${SOURCES_TF} ${TF_SCRIPT_INPUTS} ${std-sdk-file "src/km/sdk/tf/export.py"}
-	let operation = if (eq? kind "outputs") then ["output", "-json"] elif (eq? kind "schema") then ["providers", "schema", "-json"] else (fail! "kind must be outputs or schema")
-	let ws = tf-workspace-name workspace
-	let root = tf-select! ws
-	let command = concat [x/python3, (std-sdk-file "src/km/sdk/tf/export.py"), root, kind] (tf-prefix root) operation TF_FLAGS
-	(tf-exec! root "export" command)
+	(tf-export! workspace kind)
 
 # Task: tf-shell
 # Opens a shell in the workspace directory.
 task tf-shell {workspace=auto} : ${SOURCES_TF} ${TF_SCRIPT_INPUTS} ${std-sdk-file "src/km/sdk/tf/shell.sh"}
-	let command = sdk-list TF_SHELL
-	if ((empty? command) or (blank? (first command)))
-		(fail! "TF_SHELL requires a nonempty argv list")
-	let ws = tf-workspace-name workspace
-	let root = tf-select! ws
-	env: $TF_ENV $...CMD env (str "TF_WORKSPACE=" ws) bash (std-sdk-file "src/km/sdk/tf/shell.sh") $root $...command
+	(tf-shell! workspace)
 
 # Task: tf-clean
 # Removes only manifest-owned copied sources, never state/providers or the tree.

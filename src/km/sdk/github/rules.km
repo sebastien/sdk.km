@@ -1,7 +1,5 @@
 # Module: github
-# Functions, tasks and artifact rules. Included by config.km; loading defines work and does not run it.
-
-include ./checkout.kash
+# Included by config.km; declares missing-only checkout tasks.
 
 # -----------------------------------------------------------------------------
 #

@@ -2,101 +2,6 @@
 # Included by std/config.km. Exposes project commands and common build phases.
 # Checkout and setup have separate, explicit entry points.
 
-# -----------------------------------------------------------------------------
-#
-# FUNCTIONS
-#
-# -----------------------------------------------------------------------------
-
-# Kame discovery and pattern substitution return path values. Expose text in
-# SDK inventories so they remain comparable to authored settings and JSON data.
-def std-glob specs... = map str (wildcard ...specs)
-def std-map-paths from-pattern to-pattern sources = map str (subst from-pattern to-pattern sources)
-
-# Validate lexical boundaries without filesystem effects during loading.
-def std-within? root path = starts? (str (abspath root) "/") (str (abspath path))
-def std-output-root? path = std-output-root-text? (str path)
-
-def std-output-root-text? path = (starts? "./" path) and (std-normalized-root? path) and (std-unprotected-root? path)
-
-def std-normalized-root? path =
-	(not (ends? "/" path)) and (not (includes? "//" path)) and
-	(empty? (filter (part => in? part [".", ".."]) (slice 1 (split "/" path))))
-
-def std-unprotected-root? path =
-	(empty? (filter (root => ((eq? (str (abspath root)) (str (abspath path))) or (std-within? root path)))
-		[PATH_SRC, PATH_DEPS, PATH_TESTS, "./.git", "./.jj", "./.kame"]))
-
-def std-validate-roots () = (if ((std-output-root? PATH_BUILD) and (std-output-root? PATH_RUN)) then true
-  else (fail! "build and run roots must be explicit project-local paths outside source/dependency/test/VCS/engine trees"))
-
-# Function: std-color-disabled?
-# True when NO_COLOR is 1 or true.
-def std-color-disabled? () = (NO_COLOR == true) or (eq? NO_COLOR "1") or (eq? NO_COLOR "true")
-
-# Function: std-paint
-# Applies FN unless color is disabled.
-def std-paint fn text = if (std-color-disabled? ()) then text else (fn text)
-
-# Function: std-fmt-action
-# Renders an action line.
-def std-fmt-action text = str (std-paint bold "[sdk]") " → " text
-
-# Function: std-fmt-error
-# Renders an error line.
-def std-fmt-error text = str (std-paint red "[sdk]") " " text
-
-# Function: std-sdk-file
-# Joins REL onto SDK_PATH while preserving explicit file identity.
-def std-sdk-file rel = joinpath SDK_PATH rel
-
-# Only explicit package installers need to bootstrap the configured CMD wrapper.
-def std-wrapper-setup () = if (empty? (std-command-configs ())) then [] else ["mise-setup"]
-def std-command-configs () = if (sdk-module? "mise") then MISE_CONFIGS else []
-
-include ./process.kash
-
-# Observe available metadata after prerequisites; dry-run does not materialize files.
-# Return every original file prerequisite so real missing-input failures stay intact.
-def std-mode-inputs value = nop (map stat (filter exists? (if (list? value) then value else [value]))) value
-
-# Function: std-config!
-# Config selection is explicit; links are task effects, not claimed file outputs.
-def std-config! name = (if (eq? name "editorconfig") then (std-link-config! (std-sdk-file "etc/.editorconfig") ./.editorconfig)
-  elif (eq? name "prettierrc") then (std-link-config! (std-sdk-file "etc/.prettierrc") ./.prettierrc)
-  elif (eq? name "biome") then (std-link-config! (std-sdk-file "etc/biome.jsonc") ./biome.jsonc)
-  elif (eq? name "opencode") then (std-link-config! (std-sdk-file "etc/opencode.jsonc") ./opencode.jsonc)
-  elif (eq? name "ruff") then (std-link-config! (std-sdk-file "etc/.ruff.toml") ./.ruff.toml)
-  else (fail! "unknown SDK_CONFIGS selection"))
-
-# Function: std-help-line
-# Renders one HELP record.
-def std-help-line item = str "  " (std-paint bold item.name) "  " item.summary
-
-# Function: std-help-text
-# Renders the command list. Uses value pipes, not a process pipe.
-def std-help-text () = HELP |> map std-help-line |> join "\n"
-
-# Function: std-help-page
-# Render the registered commands once, including the selected modules.
-def std-help-page () = (str
-    (std-paint bold "[sdk]")
-    (if (blank? SDK_TITLE) then "" else (str " — " SDK_TITLE))
-    "\n\nCommands:\n"
-    (std-help-text ())
-    "\n")
-
-# Function: std-version-text
-# PROJECT_VERSION, or the VERSION file when that symbol is blank.
-def std-version-text () = (if (blank? PROJECT_VERSION) then (if (exists? ./VERSION) then (strip (text (read ./VERSION))) else "")
-  else PROJECT_VERSION)
-
-# -----------------------------------------------------------------------------
-#
-# RULES
-#
-# -----------------------------------------------------------------------------
-
 # Target: default
 # Runs DEFAULT_RULE. Kame does not pick the first rule.
 task default : ${DEFAULT_RULE}
@@ -111,7 +16,7 @@ task setup : ${SETUP_TASKS}
 
 # Task: std-setup-config
 # Preserve consumer files without registering them as SDK-owned artifacts.
-task std-setup-config : ${std-sdk-file "src/km/sdk/std/process.kash"}
+task std-setup-config : ${STD_OUTPUT_INPUTS}
 	(map std-config! (sdk-list SDK_CONFIGS))
 
 # Ordinary phases consume the current checkout and environment. No setup edge.
@@ -142,13 +47,7 @@ task help
 # Task: help-vars
 # Prints authored configuration expressions without evaluating project values.
 task help-vars
-	let modules = concat SDK_CORE_MODULES SDK_MODULES_SELECTED
-	let shared = if SDK_USES_BUN then [(std-sdk-file "src/km/sdk/bun.km")] else []
-	let sources = concat [(std-sdk-file "src/km/sdk.km")] shared (map (name => (std-sdk-file (str "src/km/sdk/" name "/config.km"))) modules)
-	let program = """/^[A-Z][A-Z0-9_]*[[:space:]]*(\?=|=)/ { definition=1; printf "%s:%d: %s\n", FILENAME, FNR, $0; next }
-	definition && /^[[:space:]]+[^[:space:]]/ { printf "%s:%d: %s\n", FILENAME, FNR, $0; next }
-	{ definition=0 }"""
-	awk $program $sources
+	(std-show-settings! (std-settings-files ()))
 
 # Task: info
 # Prints identity. Revision is read here, never baked into an output path.
@@ -170,8 +69,7 @@ task shell : ${std-sdk-file "src/km/sdk/std/shell.py"} ${std-sdk-file "src/km/sd
 		(fail! "PROJECT_SHELL requires nonempty command argv")
 	PROJECT: $PROJECT COMPONENT: $COMPONENT TENANCY: $TENANCY ENVIRONMENT: $ENVIRONMENT DEPLOYMENT: $DEPLOYMENT SDK_PATH: (str SDK_PATH) $...CMD $command
 
-# No authored clean recipe: Kame's implicit clean uses historical ownership.
-# Cleanup relies on Kame's historical ownership; arbitrary directories are not evidence of ownership.
+# Kame's implicit clean uses historical ownership, not directory membership.
 
 # EOF
 

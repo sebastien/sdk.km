@@ -1,0 +1,27 @@
+# Included by aws/config.km. Build environment records for the actions in lib.kash.
+
+# Function: aws-arg
+# Uses the rule argument unless it is auto, then the matching symbol.
+def aws-arg given fallback = if (eq? given "auto") then fallback else given
+
+# Function: aws-static-env
+# Keep static settings lazy until a static shell needs them. Empty settings
+# leave inherited credentials and the CLI provider chain intact.
+def aws-static-env () = (merge
+  (if (blank? AWS_PROFILE) then (merge ()) else {AWS_PROFILE: AWS_PROFILE})
+  (if (blank? AWS_ACCESS_KEY_ID) then (merge ()) else {AWS_ACCESS_KEY_ID: AWS_ACCESS_KEY_ID})
+  (if (blank? AWS_SECRET_ACCESS_KEY) then (merge ()) else {AWS_SECRET_ACCESS_KEY: AWS_SECRET_ACCESS_KEY})
+  (if (blank? AWS_SESSION_TOKEN) then (merge ()) else {AWS_SESSION_TOKEN: AWS_SESSION_TOKEN})
+  AWS_ENV)
+
+# Function: aws-context
+# SSO takes its CLI flag and shell profile from the same environment record.
+def aws-context account region role = (merge
+  {AWS_ACCOUNT: account, AWS_ROLE: role}
+  (if (blank? region) then (merge ()) else {AWS_REGION: region, AWS_DEFAULT_REGION: region})
+  (if (blank? AWS_PROVIDER_URL) then (merge ()) else {AWS_ENDPOINT_URL: AWS_PROVIDER_URL})
+  (if (eq? AWS_AUTH_MODE "sso") then
+    (merge AWS_ENV {AWS_PROFILE: (if (blank? AWS_PROFILE) then (str role "-" account) else AWS_PROFILE)})
+  else (aws-static-env ())))
+
+# EOF

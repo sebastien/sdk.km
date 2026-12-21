@@ -1,0 +1,37 @@
+# Included by tf/config.km. Validate workspace inputs and build Terraform argv
+# for the actions in lib.kash. See docs/ref-integrations.md for flag ordering.
+
+def tf-var-flags () = map (path => (str "-var-file=" (abspath path))) TF_VAR_FILES
+def tf-backend-flags () = (concat
+  (map (path => (str "-backend-config=" (abspath path))) TF_BACKEND_FILES)
+  (map (config => (str "-backend-config=" config)) TF_BACKEND_CONFIG))
+def tf-noninteractive? () = (NO_INTERACTIVE == true) or (eq? NO_INTERACTIVE "1")
+def tf-input-flags () = if (tf-noninteractive? ()) then ["-input=false"] else []
+
+# Reject operands that Terraform could interpret as flags.
+def tf-operand value label = (if ((blank? value) or (starts? "-" value)) then (fail! (str label " must be nonempty and must not start with a flag"))
+  else value)
+
+# Function: tf-workspace-name
+# Resolve auto once, before using the name as a directory or CLI operand.
+def tf-workspace-name given = tf-check-name (if (eq? given "auto") then TF_WORKSPACE else given)
+def tf-check-name name = (if (match? (pattern "{name:~[A-Za-z0-9][A-Za-z0-9_.-]*}") name) then name
+  else (fail! "Terraform workspace must be a simple name, not a path"))
+
+# Function: tf-source-path?
+# Never grant ownership of state, providers, SDK metadata or live exports.
+def tf-source-path? path = ((string? path) and (not (starts? "/" path)) and (not (includes? "\\" path)) and
+  (empty? (filter (part => in? part ["", ".", "..", ".terraform"]) (split "/" path))) and
+  (not (includes? ".tfstate" path)) and
+  (not (in? path ["outputs.json", "outputs.sh", "providers.json", ".sdk-sources.json", ".sdk-operations.log"])))
+
+# Clear TF_WORKSPACE after wrappers so they cannot override workspace=.
+def tf-prefix root = concat CMD ["env", "-u", "TF_WORKSPACE", x/terraform] TF_GLOBAL_FLAGS ["-chdir=${root}"]
+
+# Function: tf-command
+# Wrap each phase separately, including selection inside capture.sh.
+def tf-command root phase command = (if ((TF_LOG_OPERATIONS == true) or (eq? TF_LOG_OPERATIONS "1") or (eq? TF_LOG_OPERATIONS "true")) then
+  (concat ["python3", (std-sdk-file "src/km/sdk/tf/log.py"), (joinpath root ".sdk-operations.log"), phase] command)
+  else command)
+
+def tf-output-flags format = (if (eq? format "text") then [] elif (eq? format "json") then ["-json"] else (fail! "format must be text or json"))

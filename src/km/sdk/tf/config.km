@@ -51,8 +51,8 @@ TF_SHELL ?= ["bash", "--noprofile"]
 TF_LOG_OPERATIONS ?= false
 
 # Only existing-workspace selection uses capture.sh.
-TF_WORKSPACE_INPUTS = [(std-sdk-file "src/km/sdk/tf/workspace.kash")]
-TF_INIT_SCRIPT_INPUTS = concat TF_WORKSPACE_INPUTS [(std-sdk-file "src/km/sdk/tf/run.kash"), (std-sdk-file "src/km/sdk/tf/log.py")]
+TF_WORKSPACE_INPUTS = map std-sdk-file ["src/km/sdk/tf/lib.km", "src/km/sdk/tf/lib.kash"]
+TF_INIT_SCRIPT_INPUTS = concat TF_WORKSPACE_INPUTS [(std-sdk-file "src/km/sdk/tf/log.py")]
 TF_SCRIPT_INPUTS = concat TF_INIT_SCRIPT_INPUTS [(std-sdk-file "src/km/sdk/tf/capture.sh")]
 
 HELP += [
@@ -82,6 +82,8 @@ HELP += [
       kind: "task",
       summary: "Open a shell in the workspace directory"}]
 
+include ./lib.km
+include ./lib.kash
 include ./rules.km
 
 # EOF

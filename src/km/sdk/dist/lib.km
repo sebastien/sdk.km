@@ -1,0 +1,24 @@
+# Graph-level distribution membership. No directory scans or publication;
+# lib.kash checks the actual files after the declared producers finish.
+
+# Function: dist-validate-roots
+# Called once by the SDK loader, before optional producers register outputs.
+def dist-validate-roots () = (if ((std-output-root? PATH_DIST) and (std-within? PATH_DIST PATH_DIST_ARCHIVE)) then true
+  else (fail! "PATH_DIST must be a project-local output root; PATH_DIST_ARCHIVE must be inside PATH_DIST"))
+
+# Function: dist-member?
+# Explicit paths only. Reject the archive directory itself and its descendants.
+def dist-member? path =
+	((starts? "./" path) or (starts? "../" path) or (starts? "/" path)) and
+	(std-within? PATH_DIST path) and (not (eq? (str (abspath path)) (str (abspath PATH_DIST_ARCHIVE)))) and
+	(not (std-within? PATH_DIST_ARCHIVE path))
+
+# Function: dist-files
+# Normalize typed paths to text and stabilize order without scanning PATH_DIST.
+def dist-files () = dist-manifest (if (list? DIST_FILES) then (map str DIST_FILES) else nil)
+
+def dist-manifest paths = (if ((list? paths) and (empty? (filter-out dist-member? paths))) then (sorted (unique paths))
+  else (fail! (str
+      "DIST_FILES requires explicit file paths beneath " PATH_DIST ", outside " PATH_DIST_ARCHIVE "; put actions in DIST_TASKS")))
+
+def dist-relative path = relpath (str PATH_DIST) (str path)

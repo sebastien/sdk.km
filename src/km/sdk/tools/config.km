@@ -17,14 +17,23 @@ TOOLS_MANAGER ?= "auto"
 # Symbol: TOOL_LITTLESECRETS_COMMIT
 # Pinned littlesecrets revision.
 TOOL_LITTLESECRETS_COMMIT ?= "a091e71def7460ffc9f3eb904870830181b73e76"
+# Symbol: TOOL_LITTLESECRETS_SHA256
+# Expected bytes of littlesecrets.sh at the selected revision.
+TOOL_LITTLESECRETS_SHA256 ?= "fd596c794788ca9fdaf38d64a9079d10477669b2cf22398db23cdd5a043f9763"
 
 # Symbol: TOOL_MULTIPLEX_COMMIT
 # Pinned multiplex revision.
 TOOL_MULTIPLEX_COMMIT ?= "e20c6182233b37c43d1bb00791a914faed13a06c"
+# Symbol: TOOL_MULTIPLEX_SHA256
+# Expected bytes of multiplex.py at the selected revision.
+TOOL_MULTIPLEX_SHA256 ?= "fc887031c0112bf6ffa77dfc46e3e79305135c722a5c141922936cfd5a85634e"
 
 # Symbol: TOOL_GITDEPS_COMMIT
 # Pinned git-deps revision.
 TOOL_GITDEPS_COMMIT ?= "fe25f00641507c945bbf9bd63696a1f847d2416e"
+# Symbol: TOOL_GITDEPS_SHA256
+# Expected bytes of git-deps.sh at the selected revision.
+TOOL_GITDEPS_SHA256 ?= "36169946b8262617a1e6c249b141978f5ffea16415046a03af9f542f205fed38"
 
 # Supplied executables must implement checkout --missing; no checkout fallback is used.
 # Symbol: GITDEPS_BIN
@@ -39,7 +48,7 @@ GITDEPS_FILE ?= if (exists? ./.gitdeps) then "./.gitdeps" elif (exists? ./.jjdep
 TOOLS_VENDORED = ["littlesecrets", "multiplex", "git-deps"]
 TOOLS_SELECTED = filter-out "mise" (sdk-list USE_TOOLS)
 TOOLS_PACKAGES = filter-out tools-vendored? TOOLS_SELECTED
-TOOLS_DOWNLOAD_INPUTS = concat STD_OUTPUT_INPUTS (map std-sdk-file ["src/km/sdk/tools/config.km", "src/km/sdk/tools/rules.km", "src/km/sdk/tools/install.kash"])
+TOOLS_DOWNLOAD_INPUTS = concat STD_OUTPUT_INPUTS (map std-sdk-file ["src/km/sdk/download.kash", "src/km/sdk/tools/config.km", "src/km/sdk/tools/lib.km", "src/km/sdk/tools/lib.kash", "src/km/sdk/tools/rules.km"])
 
 DEPS_TASKS += if (blank? GITDEPS_FILE) then [] else ["tools-deps"]
 SETUP_TASKS += if (empty? TOOLS_SELECTED) then [] else ["tools-setup"]
@@ -48,6 +57,8 @@ HELP += [{name: "tools-install", kind: "task", summary: "Install one whitelisted
 HELP += [{name: "tools-setup", kind: "task", summary: "Install selected packages and vendored tools"}]
 HELP += [{name: "tools-deps", kind: "task", summary: "Check out missing dependencies from GITDEPS_FILE"}]
 
+include ./lib.km
+include ./lib.kash
 include ./rules.km
 
 # EOF

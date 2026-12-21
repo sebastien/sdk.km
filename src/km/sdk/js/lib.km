@@ -1,0 +1,25 @@
+# Module: js
+# Included by config.km to define JS/TS compiler arguments and output groups.
+
+# Function: js-biome-config
+# Path to the SDK biome config.
+def js-biome-config () = std-sdk-file "etc/biome.jsonc"
+
+# Function: js-external-flags
+# Turns module names into repeated --external flags.
+def js-external-flags names = flatmap (name => ["--external", name]) names
+
+# Function: js-entries
+# Normalize an entry setting to a path list; blank text selects no entry.
+def js-entries value = if (string? value) then (if (blank? value) then [] else [value]) else (sdk-list value)
+
+# Function: js-entry
+# Require one selected entry before constructing compiler argv; zero or many fail.
+def js-entry value = apply (entries => (if ((count entries) == 1) then (first entries) else (fail! "select exactly one JS entry path"))) [(js-entries value)]
+
+# Function: js-output-group
+# Keep the primary first, followed by explicit sidecars; repeated paths fail.
+# js-bundle! also checks normalized duplicates and containment before compilation.
+def js-output-group primary sidecars = apply (paths => (if ((count paths) == (count (unique paths))) then paths else (fail! "duplicate JS output group member"))) [(concat [primary] (sdk-list sidecars))]
+
+# EOF

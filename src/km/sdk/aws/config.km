@@ -29,7 +29,7 @@ AWS_AUTH_MODE ?= "sso"
 AWS_PROVIDER_URL ?= ""
 
 # Symbol: AWS_ACCESS_KEY_ID
-# Static key. Leave empty. Never commit a value.
+# Static key. Leave empty. SSO skips all three static settings.
 AWS_ACCESS_KEY_ID ?= ""
 
 # Symbol: AWS_SECRET_ACCESS_KEY
@@ -42,7 +42,8 @@ AWS_SESSION_TOKEN ?= ""
 # Named profile. Empty derives role-account in SSO mode.
 AWS_PROFILE ?= ""
 # Symbol: AWS_ENV
-# Extra string environment record for AWS commands.
+# Extra string environment for the shell and authentication. SSO owns profile
+# selection and clears static credentials even when supplied here.
 AWS_ENV ?= merge ()
 # Symbol: AWS_BIN
 # AWS CLI executable. The managed install publishes PATH_RUN/bin/aws.
@@ -52,9 +53,11 @@ AWS_BIN ?= joinpath PATH_RUN "bin/aws"
 AWS_SHELL ?= ["bash", "--noprofile"]
 AWS_INSTALL_INPUTS = (map (path => (std-sdk-file path))
   ["src/km/sdk/aws/install.sh",
-    "src/km/sdk/std/output.kash"])
+    "src/km/sdk/std/lib.kash"])
 AWS_SHELL_INPUTS = (map (path => (std-sdk-file path))
   ["src/km/sdk/aws/shell.sh", "src/km/sdk/std/env.sh"])
+# Both tasks enter the same credential and project environment before exec.
+AWS_WRAPPER = ["bash", (std-sdk-file "src/km/sdk/aws/shell.sh"), AWS_AUTH_MODE, PATH_SRC, PATH_DEPS, PATH_RUN]
 
 HELP += [
     {
@@ -73,6 +76,8 @@ HELP += [
       summary: "Ensure AWS_BIN is available"}]
 HELP += [{name: "aws-update", kind: "task", summary: "Explicitly download and update the managed Linux CLI"}]
 
+include ./lib.km
+include ./lib.kash
 include ./rules.km
 
 # EOF

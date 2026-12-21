@@ -7,6 +7,13 @@
 #
 # -----------------------------------------------------------------------------
 
+# Symbol: OPENCODE_INSTALLER_COMMIT
+# Revision of the bootstrap script, not the CLI it installs.
+OPENCODE_INSTALLER_COMMIT ?= "126d4f8f052aa99b619381f1aaed6b02bc3c66a6"
+# Symbol: OPENCODE_INSTALLER_SHA256
+# Expected SHA-256 of the bootstrap script at that revision.
+OPENCODE_INSTALLER_SHA256 ?= "63662e2a1afe320ec3eda1a52b3ce9dad20af7fe6eb8a5779da8eb3878298f5e"
+
 # Symbol: OPENCODE_SKILLS
 # Skill directory names resolved against OPENCODE_SKILL_ROOTS. Defaults to
 # dependency-provided skills; add SDK skill names such as "review-ts" explicitly.
@@ -38,6 +45,8 @@ HELP += [{name: "opencode-check", kind: "task", summary: "Check that the opencod
 HELP += [{name: "opencode-list", kind: "task", summary: "Show selected and available agents and skills"}]
 HELP += [{name: "opencode-install", kind: "task", summary: "Install the OpenCode CLI when it is missing"}]
 
+include ./lib.km
+include ./lib.kash
 include ./rules.km
 
 # EOF

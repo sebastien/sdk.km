@@ -69,6 +69,8 @@ HELP += [{name: "py-info", kind: "task", summary: "Show the Python source set"}]
 HELP += [{name: "py-setup", kind: "task", summary: "Install USE_PYTHON requirements into .venv"}]
 HELP += [{name: "py-dist-prune", kind: "task", summary: "Remove recorded unchanged stale Python copies; preserve conflicts"}]
 
+include ./lib.km
+include ./lib.kash
 include ./rules.km
 
 # EOF

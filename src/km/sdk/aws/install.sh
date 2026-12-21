@@ -13,7 +13,7 @@ if [[ "$run" == *[[:space:]]* || "$archive" == *[[:space:]]* ]]; then
   printf 'SDK AWS: vendor install paths must not contain whitespace; supply AWS_BIN\n' >&2
   exit 1
 fi
-prepare=$(dirname -- "$0")/../std/output.kash
+prepare=$(dirname -- "$0")/../std/lib.kash
 directory=
 phase=preparation
 cleanup() {

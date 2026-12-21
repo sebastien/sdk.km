@@ -6,10 +6,9 @@
 # Symbol: SDK_PATH
 # Explicit path to this SDK.
 SDK_PATH ?= "./"
-# Built-ins are not valid optional selections. Keep this list in include order
-# so help-vars can report the same public settings as the loader.
+# Core and shared modules have configuration files but are not selections.
 SDK_CORE_MODULES = ["std", "dist"]
-SDK_MODULES_AVAILABLE = filter-out (name => in? name SDK_CORE_MODULES) (map (file => (basename (dirname file))) (files ${module/dir}/sdk/*/config.km))
+SDK_MODULES_AVAILABLE = filter-out (name => (in? name SDK_CORE_MODULES) or (eq? name "bun")) (map (file => (basename (dirname file))) (files ${module/dir}/sdk/*/config.km))
 
 # Symbol: SDK_MODULES
 # Opt in with a typed list or space-separated text. Discovery never enables a
@@ -26,13 +25,13 @@ def sdk-list value = (if (string? value) then (filter-out "" (split " " value))
 # Exact membership, never substring matching.
 def sdk-enabled? name value = in? name (sdk-list value)
 
-# Function: sdk-check-modules
 # Reject unknown modules before including any optional configuration.
-def sdk-check-modules selected unknown =
-	(if (empty? unknown) then selected
-	else (fail! (str "unknown SDK modules: " (join " " unknown))))
-
-SDK_MODULES_SELECTED = sdk-check-modules (sdk-list SDK_MODULES) (filter-out (item => in? item SDK_MODULES_AVAILABLE) (sdk-list SDK_MODULES))
+SDK_MODULES_SELECTED =
+	let selected = sdk-list SDK_MODULES
+	let unknown = filter-out (item => in? item SDK_MODULES_AVAILABLE) selected
+	if (not (empty? unknown))
+		(fail! (str "unknown SDK modules: " (join " " unknown)))
+	return selected
 
 # Function: sdk-module?
 # True when NAME is enabled in SDK_MODULES.
@@ -43,9 +42,11 @@ include ./sdk/dist/config.km
 
 # Bun is shared compiler infrastructure, not a selectable language module.
 SDK_USES_BUN = (sdk-module? "js") or (sdk-module? "cljs") or (sdk-module? "www")
+# The loader and help-vars share the same ordered configuration inventory.
+SDK_MODULE_CONFIGS = concat (if SDK_USES_BUN then ["bun"] else []) SDK_MODULES_SELECTED
 SDK_MODULE_FILES = (concat
-  (if SDK_USES_BUN then [./sdk/bun.km] else [])
-  (map (name => ./sdk/${name}/config.km) SDK_MODULES_SELECTED))
+  (if ((sdk-module? "tools") or (sdk-module? "mise") or (sdk-module? "opencode")) then [./sdk/download.kash] else [])
+  (map (name => ./sdk/${name}/config.km) SDK_MODULE_CONFIGS))
 
 # Validate once during loading, before any optional module registers outputs.
 if ((std-validate-roots ()) and (dist-validate-roots ()))

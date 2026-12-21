@@ -1,0 +1,11 @@
+# Validate the complete Wrangler command without changing its wrapper policy.
+def cloudflare-command () = (if ((list? CLOUDFLARE_COMMAND) and (not (CLOUDFLARE_COMMAND == [])) and ((filter-out string? CLOUDFLARE_COMMAND) == []) and (not (blank? (first CLOUDFLARE_COMMAND)))) then CLOUDFLARE_COMMAND
+  else (fail! "CLOUDFLARE_COMMAND requires a nonempty string argv list, including any command prefix"))
+
+# Generated pages must bring their linked assets into the same publication.
+def cloudflare-pages-files ()
+	let declared = filter (path => (std-within? CLOUDFLARE_PAGES_PATH path)) (dist-files ())
+	let linked = if (sdk-module? "www") then (www-page-assets declared) else []
+	if (not (empty? (filter-out (path => in? (str path) declared) linked)))
+		(fail! "generated Pages assets must be declared files inside CLOUDFLARE_PAGES_PATH")
+	return declared

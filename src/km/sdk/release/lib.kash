@@ -1,0 +1,52 @@
+# Release effects, invoked only by explicit release tasks. Metadata changes
+# are separate from publication; the SDK never commits them. See docs/ref-release.md.
+
+# Function: release-validate!
+# Run both before gates and immediately before irreversible operations.
+def release-validate! ()
+	(run! "python3" (std-sdk-file "src/km/sdk/release/metadata.py") "check")
+	let version = release-version ()
+	if ((not (string? RELEASE_REVISION)) or (not (match? (pattern "{revision:~[0-9a-f]+}") RELEASE_REVISION)))
+		(fail! "set RELEASE_REVISION to the full committed Git revision")
+	if (not (eq? (strip $(git rev-parse --verify HEAD)) RELEASE_REVISION))
+		(fail! "HEAD must equal RELEASE_REVISION")
+	if (not (eq? $(git status --porcelain --untracked-files=all) ""))
+		(fail! "release requires a clean tree; commit release files yourself and preserve unrelated work")
+	if (not (exists? ./VERSION))
+		(fail! "release requires a committed VERSION file")
+	if (not (eq? (strip (text (read ./VERSION))) version))
+		(fail! "VERSION disagrees with PROJECT_VERSION; run release-sync-version and commit before release")
+	if ((exists? ./package.json) and (not (eq? (get "version" (parse-json (text (read ./package.json)))) version)))
+		(fail! "package.json version disagrees with VERSION; synchronize and commit first")
+	if ((not (string? RELEASE_DEPLOY_URI)) or (blank? RELEASE_DEPLOY_URI))
+		(fail! "set RELEASE_DEPLOY_URI before release")
+	if ((starts? "-" RELEASE_DEPLOY_URI) or (includes? "\n" RELEASE_DEPLOY_URI) or (includes? "\r" RELEASE_DEPLOY_URI))
+		(fail! "release destination must not start with '-' or contain line breaks")
+	if ((not (string? RELEASE_REMOTE)) or (blank? RELEASE_REMOTE) or (starts? "-" RELEASE_REMOTE) or (includes? "\n" RELEASE_REMOTE))
+		(fail! "set RELEASE_REMOTE before release")
+	if ((not (list? RELEASE_DEPLOY_FILES)) or (empty? RELEASE_DEPLOY_FILES))
+		(fail! "RELEASE_DEPLOY_FILES must be a nonempty typed list of DIST_FILES members")
+	if (not (empty? (filter-out release-path? RELEASE_DEPLOY_FILES)))
+		(fail! "release files must be explicit members of DIST_FILES beneath ${PATH_DIST}")
+	(nop $(git remote get-url --push -- $RELEASE_REMOTE))
+	(nop $(bash -c "command -v rsync"))
+	return version
+
+# Validate both files before rewriting either one.
+def release-write-version! ()
+	python3 (std-sdk-file "src/km/sdk/release/metadata.py") check
+	let version = release-version ()
+	python3 (std-sdk-file "src/km/sdk/release/metadata.py") sync $version
+
+# Function: release-publish!
+# Both entry points revalidate after the gates and before any irreversible
+# operation. A tag or push failure stops deployment; there is no rollback.
+def release-publish! tag-release
+	let version = release-validate! ()
+	(dist-require-files! RELEASE_DEPLOY_FILES)
+	if tag-release
+		let tag = "v${version}"
+		git tag -- $tag $RELEASE_REVISION
+		git push -- $RELEASE_REMOTE "refs/tags/${tag}:refs/tags/${tag}"
+	let files = map release-rsync-path RELEASE_DEPLOY_FILES
+	rsync -a --relative --mkpath --protect-args -- $files $RELEASE_DEPLOY_URI

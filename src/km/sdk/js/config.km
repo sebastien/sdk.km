@@ -1,7 +1,7 @@
 # Module: js
 # Check, format, test, bundle, and copy JavaScript and TypeScript.
-# Rules declare module copies and bundle output groups; js/bundle.kash owns
-# bundle staging and publication. Shared compiler inputs live in sdk/bun.km.
+# Rules declare module copies and bundle output groups; js/lib.kash owns
+# bundle staging and publication. Shared compiler inputs live in bun/config.km.
 # Browser bundles default to WWW_DIST_PATH when www is enabled. Intermediate
 # modules stay beneath JS_BUILD_PATH regardless of web distribution settings.
 # Consumer contracts: docs/ref-artifacts.md and docs/ref-runtime.md.
@@ -98,7 +98,7 @@ JS_MODULE_DIST_FILES = (concat
   (std-map-paths ${PATH_SRC}/js/{path:**}.js ${JS_DIST_PATH}/js/{path}.js SOURCES_JS)
   (std-map-paths ${PATH_SRC}/ts/{path:**}.ts ${JS_DIST_PATH}/ts/{path}.js SOURCES_TS))
 
-JS_BUNDLE_HELPERS = [(std-sdk-file "src/km/sdk/js/bundle.kash")]
+JS_BUNDLE_HELPERS = map std-sdk-file ["src/km/sdk/js/lib.km", "src/km/sdk/js/lib.kash"]
 
 CHECK_TASKS += ["js-check"]
 FMT_TASKS += ["js-fmt"]
@@ -131,6 +131,8 @@ HELP += [
 HELP += [{name: "js-server", kind: "task", summary: "Compile the server entry"}]
 HELP += [{name: "js-info", kind: "task", summary: "Show the JS and TS source set"}]
 
+include ./lib.km
+include ./lib.kash
 include ./rules.km
 
 # EOF

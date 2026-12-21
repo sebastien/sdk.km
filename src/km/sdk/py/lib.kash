@@ -1,0 +1,16 @@
+# Included by py/config.km to define uv actions. Loading does not install tools.
+
+# Function: py-setup!
+# Only prepare the project environment when requirements were selected.
+def py-setup! requirements
+	if (not (requirements == []))
+		(std-prepare-output! ./.venv/.sdk-venv-check)
+		$...CMD ${x/uv} venv --allow-existing --python $PY_VERSION ./.venv
+		$...CMD ${x/uv} pip install --python ./.venv $requirements
+
+# Function: py-format!
+# Apply lint fixes before formatting the same nonempty list of paths.
+def py-format! sources
+	if (gt? (count sources) 0)
+		$...CMD ${x/uv} run --python $PY_VERSION ruff check --fix $sources
+		$...CMD ${x/uv} fmt $sources

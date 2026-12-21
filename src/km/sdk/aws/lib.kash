@@ -1,0 +1,49 @@
+# Included by aws/config.km. These actions run only when called by aws/rules.km.
+# Shell and SSO bypass CMD to share the credential boundary in shell.sh.
+
+# Explicitly refresh the unpinned vendor archive, rather than hiding network I/O
+# behind a successful installation stamp. External CLI paths remain user-managed.
+def aws-update! ()
+	if (not (eq? AWS_BIN (joinpath PATH_RUN "bin/aws")))
+		(fail! "AWS_BIN is externally managed; update it outside the SDK")
+	let archive = joinpath PATH_RUN "tmp/awscliv2.zip"
+	bash (std-sdk-file "src/km/sdk/aws/install.sh") download $archive $PATH_RUN
+	bash (std-sdk-file "src/km/sdk/aws/install.sh") install $archive $PATH_RUN
+
+# Require the full SSO context before launching the configured shell.
+def aws-shell! account region role
+	let resolved-account = aws-arg account AWS_ACCOUNT
+	let resolved-region = aws-arg region AWS_REGION
+	let resolved-role = aws-arg role AWS_ROLE
+	if (not (in? AWS_AUTH_MODE ["sso", "static"]))
+		(fail! "AWS_AUTH_MODE must be sso or static")
+	if ((eq? AWS_AUTH_MODE "sso") and ((eq? resolved-account "") or (eq? resolved-region "") or (eq? resolved-role "")))
+		echo (std-fmt-error "set account, region, and role")
+		false
+	else
+		env: (aws-context resolved-account resolved-region resolved-role) $...AWS_WRAPPER $...AWS_SHELL
+
+# Static mode skips profile resolution. Only interactive sessions may configure SSO.
+def aws-sso-auth! account role
+	if (not (in? AWS_AUTH_MODE ["sso", "static"]))
+		(fail! "AWS_AUTH_MODE must be sso or static")
+	if (not (eq? AWS_AUTH_MODE "sso"))
+		echo (std-fmt-action "skipping SSO in static mode")
+	else
+		let resolved-account = aws-arg account AWS_ACCOUNT
+		let resolved-role = aws-arg role AWS_ROLE
+		if ((blank? AWS_PROFILE) and ((eq? resolved-account "") or (eq? resolved-role "")))
+			echo (std-fmt-error "set AWS_PROFILE or account and role")
+			false
+		else
+			let context = aws-context resolved-account AWS_REGION resolved-role
+			let profile = context.AWS_PROFILE
+			let profiles = split "\n" $(env: $context $...AWS_WRAPPER $AWS_BIN configure list-profiles)
+			if (in? profile profiles)
+				env: $context $...AWS_WRAPPER $AWS_BIN sso login --profile $profile --use-device-code --no-browser
+			else
+				if ((NO_INTERACTIVE == true) or (eq? NO_INTERACTIVE "1"))
+					(fail! "configure the AWS SSO profile interactively before authentication")
+				env: $context $...AWS_WRAPPER $AWS_BIN configure sso --profile $profile --use-device-code --no-browser
+
+# EOF

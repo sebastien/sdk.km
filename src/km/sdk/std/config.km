@@ -76,8 +76,8 @@ PATH_RUN ?= "./run"
 # Test root.
 PATH_TESTS ?= "./tests"
 # Shared Kash output guard, used by recipes and external installer processes.
-STD_OUTPUT_INPUTS = [(std-sdk-file "src/km/sdk/std/output.kash")]
-STD_VERSION_INPUTS = concat STD_OUTPUT_INPUTS [(std-sdk-file "src/km/sdk/std/process.kash")]
+STD_OUTPUT_INPUTS = [(std-sdk-file "src/km/sdk/std/lib.kash")]
+STD_VERSION_INPUTS = STD_OUTPUT_INPUTS
 
 # Symbol: PROJECT_VERSION
 # MAJOR.MINOR.PATCH. Empty means "read ./VERSION in the recipe".
@@ -176,6 +176,8 @@ HELP += [
 HELP += [{name: "help", kind: "task", summary: "Show this list"}]
 HELP += [{name: "help-vars", kind: "task", summary: "List configuration defaults and derived definitions with source locations"}]
 
+include ./lib.km
+include ./lib.kash
 include ./rules.km
 
 # EOF

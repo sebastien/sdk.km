@@ -1,0 +1,9 @@
+# Included by tools/config.km to define vendored tool selection and paths.
+
+# Resolve vendored paths identically for direct and aggregate installation.
+def tools-vendored? name = in? name TOOLS_VENDORED
+def tools-binary name = if (eq? name "git-deps") then GITDEPS_BIN else (joinpath PATH_RUN "bin" name)
+
+# Function: tools-url
+# Raw GitHub URL for a pinned file. REV is a commit or branch, not @branch.
+def tools-url repo file rev = str "https://raw.githubusercontent.com/" repo "/" rev "/" file

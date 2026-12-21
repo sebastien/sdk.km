@@ -1,0 +1,26 @@
+# Included by archive/config.km. Publish one reproducible compressed GNU tar
+# archive using the shared output guard. No processes run during inclusion.
+
+# Function: archive-publish!
+# Recheck members on disk after building them. Only relative names go to tar.
+def archive-publish! output format level
+	let paths = dist-files ()
+	(dist-require-files! paths)
+	(archive-compress! PATH_DIST output format level (map dist-relative paths))
+
+# Function: archive-compress!
+# The caller has already checked these root-relative regular files for links.
+# Never recurse or scan the directory. An empty manifest, invalid compression
+# level or failed pipeline leaves any previous archive in place.
+def archive-compress! root output format level files
+	if (files == [])
+		printf "SDK refuses an empty archive\n" >&err
+		exit 1
+	let compressor = archive-compressor format level
+	(std-prepare-output! output)
+	let temporary = line $(mktemp -- "${output}.XXXXXX")
+	defer rm -f -- $temporary
+	# NUL/verbatim framing preserves newlines and leading dashes. Sort in byte
+	# order, normalize metadata and discard inherited tool options.
+	printf "%s\\0" $files | env LC_ALL=C sort -z | env -u TAR_OPTIONS LC_ALL=C tar -C $root --null --verbatim-files-from --no-recursion --format=gnu "--mtime=@0" --owner=0 --group=0 --numeric-owner -cf - -T - | env -u GZIP -u BZIP -u BZIP2 -u XZ_DEFAULTS -u XZ_OPT LC_ALL=C $...compressor > $temporary
+	mv -fT -- $temporary $output

@@ -1,0 +1,6 @@
+# Included by sh/config.km to define test execution without running tests.
+
+# Function: sh-run-tests!
+# Run each selected path through the SDK environment independently of CMD.
+def sh-run-tests! paths
+	(map (path => (run! "bash" (std-sdk-file "src/km/sdk/std/env.sh") PATH_SRC PATH_DEPS PATH_RUN "bash" path)) paths)

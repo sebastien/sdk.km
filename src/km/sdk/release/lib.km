@@ -1,0 +1,11 @@
+# Derive the selected version and publication paths without invoking Git.
+def release-version ()
+	let version = std-version-text ()
+	return (if (match? (pattern "{version:~[0-9]+[.][0-9]+[.][0-9]+}") version) then version
+  else (fail! "release version must be MAJOR.MINOR.PATCH"))
+
+# Publish an explicit subset of the distribution, never a directory scan.
+def release-path? path = in? (str path) (dist-files ())
+
+# Preserve the distribution-relative tree instead of flattening basenames.
+def release-rsync-path path = str (abspath PATH_DIST) "/./" (dist-relative path)

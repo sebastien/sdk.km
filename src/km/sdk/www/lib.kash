@@ -1,0 +1,81 @@
+# Module: www
+# Included by config.km. Defines transformations, publication and serving;
+# loading this file runs no tools. See docs/ref-artifacts.md for page contracts.
+
+# Tidy processes files as it sees them, so specify the destination first.
+# Accept warnings only when Tidy produced a nonempty page.
+def www-tidy! source output
+	(std-prepare-output! output)
+	let temporary = line $(mktemp -- "${output}.XXXXXX")
+	defer rm -f -- $temporary
+	accept-exit: [1] $...CMD ${x/tidy} --custom-tags blocklevel -q -o $temporary $source
+	if $?(test -s $temporary).ok
+		mv -fT -- $temporary $output
+	else
+		printf "Tidy produced no output\n" >&err
+		exit 1
+
+# Follow the document's stylesheet instruction and publish only on success.
+def www-transform-xml! source output
+	(std-prepare-output! output)
+	let temporary = line $(mktemp -- "${output}.XXXXXX")
+	defer rm -f -- $temporary
+	$...CMD ${x/xsltproc} $source > $temporary
+	mv -fT -- $temporary $output
+
+# Evaluate the module's default export with @uicss.js on the Bun path.
+def www-compile-css! source output
+	(std-prepare-output! output)
+	let temporary = line $(mktemp -- "${output}.XXXXXX")
+	defer rm -f -- $temporary
+	$...CMD ${x/bun} -e (str "import mod from " (json (str (abspath source))) "; import css from '@uicss.js'; console.log([...css(mod)].join('\\n'))") > $temporary
+	mv -fT -- $temporary $output
+
+# Copy the source file behind any link, preserving its mode.
+def www-copy! source output
+	(std-prepare-output! output)
+	cp -L --preserve=mode -- $source $output
+
+# Function: www-bundle-page!
+# Replace one marked block of development scripts in the authored index.
+# Never infer script boundaries from HTML lines. Reject missing, duplicated or
+# reversed markers before replacing a previous page. See docs/ref-artifacts.md.
+def www-bundle-page! source output tags
+	(std-prepare-output! output)
+	let stage = line $(mktemp -d -- (str output ".XXXXXX"))
+	defer rm -rf -- $stage
+	let page = joinpath stage "index.html"
+	let render = """{
+		if ($0 ~ /^[[:space:]]*<!-- sdk:bundle -->[[:space:]]*$/) {
+			if (state != 0) { invalid = 1; exit }
+			state = 1
+			print ENVIRON["SDK_BUNDLE_TAGS"]
+		} else if ($0 ~ /^[[:space:]]*<!-- sdk:endbundle -->[[:space:]]*$/) {
+			if (state != 1) { invalid = 1; exit }
+			state = 2
+		} else if (state != 1) print
+	}
+	END {
+		if (invalid || state != 2) {
+			print "Expected one sdk:bundle / sdk:endbundle block in " FILENAME > "/dev/stderr"
+			exit 1
+		}
+	}"""
+	SDK_BUNDLE_TAGS: $tags awk $render $source > $page
+	mv -fT -- $page $output
+
+# Only reserved page stems use the authored template. Other sources are built HTML.
+def www-publish-html! path source output
+	if (www-bundle-page? path)
+		(www-bundle-page! source output (www-bundle-tags (eq? path "index.debug")))
+	else
+		(www-copy! source output)
+
+# Prefer the project's extra package when present; otherwise use Python's server.
+def www-serve! ()
+	if $?(test -d (joinpath PATH_DEPS "extra")).ok
+		PORT: $WWW_PORT bash (std-sdk-file "src/km/sdk/www/serve.sh") $PATH_SRC $PATH_DEPS $PATH_RUN $WWW_SERVE_PATH ${x/python3} extra $WWW_PORT
+	else
+		bash (std-sdk-file "src/km/sdk/www/serve.sh") $PATH_SRC $PATH_DEPS $PATH_RUN $WWW_SERVE_PATH ${x/python3} http.server $WWW_PORT
+
+# EOF

@@ -7,11 +7,14 @@ vendor's normal environment; the SDK does not ship credentials.
 ## AWS
 
 AWS static shells use the vendor credential/profile chain, including inherited
-session tokens. SSO shells clear static credentials. `AWS_ENV` and `TF_ENV` accept
-explicit environment records; never pass credentials as command flags. Supply
-`AWS_BIN` on non-Linux hosts. `AWS_SHELL` is a typed argv override. Authentication
-invokes `AWS_BIN` directly, not through `CMD`, to retain the explicit credential
-environment boundary. SSO configuration belongs to the CLI, not an SDK tenancy setting.
+session tokens. `aws-shell` and `aws-sso-auth` apply `AWS_ENV` through the same
+wrapper, so profile discovery, login and configuration use the shell’s config
+paths. In SSO mode, `AWS_PROFILE` (default `role-account`) takes precedence over
+environment profile overrides. Both tasks skip static credential settings and
+clear inherited or `AWS_ENV` keys and session tokens before execution.
+`TF_ENV` accepts a separate environment record. Never pass credentials as
+command flags. Supply `AWS_BIN` on non-Linux hosts. `AWS_SHELL` is a typed argv
+override. Authentication bypasses `CMD`; the CLI owns SSO configuration.
 
 `aws-install` prepares the configured CLI path. The default managed path is
 `PATH_RUN/bin/aws`, with the vendor tree in `PATH_RUN/share/aws-cli`. Managed
@@ -44,8 +47,8 @@ Terraform selects the actual workspace, not only a directory. Workspace commands
 accept `workspace=staging`; names must be simple names, not paths. Operations
 synchronize regular files from `TF_SOURCE_PATH` into `TF_RUN_PATH/<workspace>`.
 Use separate, non-overlapping source and workspace directories. The source
-root must not be a symlink. `tf/workspace.kash` manages these local copies;
-`tf/run.kash` selects the actual workspace and runs Terraform.
+root must not be a symlink. `tf/lib.km` validates workspace names and builds
+arguments. `tf/lib.kash` manages local copies, selects the workspace and runs Terraform.
 
 `tf-clean` needs neither the source tree nor Terraform. It removes only
 manifest-owned copied sources, preserving state, providers and unrelated files.
@@ -210,8 +213,11 @@ With `opencode` selected, `setup` runs `opencode-setup`. This checks
 `x/opencode` but does not install it automatically. Run
 `opencode-install` explicitly, or set typed `OPENCODE_REQUIRE_CLI=false` for
 assets-only setup. Use `--tool opencode=PATH` to select a CLI. The explicit
-installer runs the upstream installer when the selected tool is unavailable;
-it does not modify the override path. Reconciliation uses the current dependency
+installer runs only when the selected tool is unavailable. It stages the
+bootstrap script at `OPENCODE_INSTALLER_COMMIT` and checks its contents against
+`OPENCODE_INSTALLER_SHA256` before running Bash. These pins cover the script,
+not the CLI release it retrieves. The installer does not modify the override
+path. Reconciliation uses the current dependency
 tree; run `kame deps` first if you use dependency skills. Missing checkouts
 can otherwise cause formerly selected managed links to be removed.
 Dependency `docs/skills/*/SKILL.md` skills are selected by

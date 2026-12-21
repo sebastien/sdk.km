@@ -1,0 +1,28 @@
+# Shared Bun toolchain for js, cljs and www. The loader includes this file
+# once. Only explicit setup changes packages; compiler rules consume the
+# current checkout and installed executable. See docs/ref-runtime.md.
+
+# Symbol: USE_BUN
+# Package specifications for bun-setup. An empty selection does nothing.
+USE_BUN ?= []
+
+# Symbol: BUN_CONFIGS
+# Project compiler and package settings shared by every Bun producer.
+BUN_CONFIGS ?= (concat
+  (std-glob ./tsconfig*.json ./jsconfig*.json)
+  (filter exists?
+    ["./package.json", "./bun.lock", "./bun.lockb", "./bunfig.toml", "./.npmrc", "./mise.toml", "./.mise.toml"]))
+
+# State files precede direct inputs in compiler prerequisites. Overriding
+# BUN_CONFIGS cannot remove the wrapper configuration or SDK output guard.
+BUN_STATE = [(joinpath PATH_RUN ".sdk/bun-config.json"), (joinpath PATH_RUN ".sdk/bun-version.txt")]
+BUN_INPUTS = concat BUN_CONFIGS (std-command-configs ()) STD_OUTPUT_INPUTS
+
+SETUP_TASKS += if (empty? (sdk-list USE_BUN)) then [] else ["bun-setup"]
+HELP += [{name: "bun-setup", kind: "task", summary: "Install packages selected by USE_BUN"}]
+HELP += [{name: "bun-install", kind: "task", summary: "Install one Bun package with name=PACKAGE"}]
+
+include ./lib.kash
+include ./rules.km
+
+# EOF

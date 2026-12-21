@@ -29,7 +29,8 @@ load. Do not list them in `SDK_MODULES`, which selects optional modules:
 `secrets`, `scripts`, `aws`, `tf`, `cloudflare`, `archive`.
 
 `SDK_MODULES` defaults to `[]`. Discovery of `src/km/sdk/*/config.km`
-defines available names, not which modules run.
+defines candidate names, not which modules run. The loader excludes the
+built-ins `std` and `dist` and the shared `bun` module from optional selections.
 `SDK_MODULES` accepts a typed list or space-separated text; explicit selections
 load in the given order. Loading requires a native Kame with batch includes and
 read access to the SDK's `src/km/sdk/` directory. For an SDK outside the project
@@ -42,6 +43,10 @@ kame --define SDK_MODULES=py check
 KAME_SDK_MODULES=sh kame check
 kame --set 'SDK_MODULES=["py", "sh"]' check
 ```
+
+To inspect the same selection without running recipes, put overrides after
+`do plan`: `kame do plan --set 'SDK_MODULES=["py", "sh"]' check`.
+Omitting `do` treats `plan` as a build target.
 
 ## Commands and phases
 

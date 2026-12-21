@@ -1,0 +1,9 @@
+# Module: cljs
+# Included by config.km to define the shared Squint source selection.
+
+# Function: cljs-sources
+# Validates the selected sources before deriving compiler inputs and outputs.
+def cljs-sources () = (apply (sources => (if ((filter-out (path => ((starts? (str CLJS_SOURCE_PATH "/") path) and (std-within? CLJS_SOURCE_PATH path) and (ends? ".cljs" path))) sources) == []) then sources
+  else (fail! "SOURCES_CLJS must contain .cljs paths beneath CLJS_SOURCE_PATH"))) [(sdk-list SOURCES_CLJS)])
+
+# EOF

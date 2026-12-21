@@ -1,0 +1,14 @@
+# Module: scripts
+# Included by config.km to define selection checks for the manifest and copies.
+
+# Function: scripts-source
+# Selections are basenames, not paths outside the shell source directory.
+def scripts-source name = (if (match? (pattern "{name:~[A-Za-z0-9_][A-Za-z0-9_.-]*}") name) then (joinpath PATH_SRC "sh" (str name ".sh"))
+  else (fail! "SCRIPTS_NAMES requires simple script basenames"))
+
+# Function: scripts-input
+# Reject direct requests outside the selected inventory.
+def scripts-input name = (if (in? name (sdk-list SCRIPTS_NAMES)) then (scripts-source name)
+  else (fail! (str "Script not selected in SCRIPTS_NAMES: " name)))
+
+# EOF

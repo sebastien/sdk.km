@@ -1,0 +1,131 @@
+# Reconcile only links this SDK recorded as created in the current project.
+# Included by opencode/config.km; calls use std's output and ancestry guards. Loading
+# defines behavior only. Consumer contract: docs/ref-integrations.md, "OpenCode".
+
+# Function: opencode-install!
+# Keep an existing CLI; otherwise verify the bootstrap script before running it.
+def opencode-install! ()
+	let executable = tool "opencode" ?? nil
+	if executable
+		echo $executable
+	else
+		let template = joinpath PATH_RUN "tmp/opencode-install.XXXXXX"
+		(std-prepare-output! template)
+		let installer = line $(mktemp -- $template)
+		defer rm -f -- $installer
+		(sdk-download! "https://raw.githubusercontent.com/anomalyco/opencode/${OPENCODE_INSTALLER_COMMIT}/install" installer OPENCODE_INSTALLER_SHA256)
+		bash $installer
+		x/opencode --version
+
+# Function: opencode-guard!
+# root is the physical project directory; destination is a managed relative name.
+# Check the namespace and refuse linked parents without creating any paths.
+def opencode-guard! root destination
+	if (not (opencode-managed-destination? destination))
+		(fail! "SDK link reconciliation: invalid managed destination")
+	(std-refuse-link! root (abspath destination) "SDK link reconciliation: preserving symlinked parent")
+
+# Function: opencode-cleanup!
+# Before receipt publication, remove only newly created links whose exact targets
+# still match the temporary creation log. Removed old links/directories are not restored.
+def opencode-cleanup! temporary created
+	# Publication removes temporary; before that, roll back only unchanged new links.
+	if $?(test -e $temporary).ok
+		for entry from created :lines
+			let fields = split "\t" entry
+			let destination = first fields
+			let source = nth 1 fields
+			if $?(test -L $destination).ok
+				if (eq? (line $(readlink -- $destination)) source)
+					unlink -- $destination
+
+# Function: opencode-reconcile!
+# manifest is the private project-local receipt (OPENCODE_LINKS_FILE); links is a
+# list of {destination: relative-name, source: path} records. Empty selection removes
+# only unchanged owned links. Existing matching unmanaged links are never adopted.
+# Conflicting selections/content fail. Ordinary failure rolls back unchanged new
+# links before receipt publication, not old-link removals or created directories;
+# this is not a whole-operation transaction or a concurrent-editor guarantee.
+def opencode-reconcile! manifest links
+	let root = line $(pwd -P)
+	if ((not (starts? "/" root)) or (includes? "\t" root) or (includes? "\n" root) or (includes? "\r" root))
+		(fail! "SDK link reconciliation: project path contains unsupported framing characters")
+	for link in links
+		(opencode-guard! root link.destination)
+		if ((includes? "\t" link.source) or (includes? "\n" link.source) or (includes? "\r" link.source))
+			(fail! "SDK link reconciliation: source path contains unsupported framing characters")
+	let sources = map (link => link.source) links
+	let resolved = if (sources == []) then [] else (split "\n" (line $(realpath -e -- $sources)))
+	if (not (eq? (count sources) (count resolved)))
+		(fail! "SDK link reconciliation: source path contains unsupported framing characters")
+	for source in resolved
+		if ((includes? "\t" source) or (includes? "\r" source))
+			(fail! "SDK link reconciliation: source path contains unsupported framing characters")
+	# Preserve source order while attaching canonical identities to selections.
+	# Equal destination/source pairs coalesce; different sources for one path fail.
+	let folded = reduce (state link => {pairs: (concat state.pairs [{destination: link.destination, source: (first state.remaining)}]), remaining: (slice 1 state.remaining)}) {pairs: [], remaining: resolved} links
+	let selected = folded.pairs
+	let wanted = reduce (state link => (if (has-key? link.destination state) then (if (eq? (get link.destination state) link.source) then state else (fail! "SDK link reconciliation: conflicting selections: ${link.destination}")) else (put link.destination link.source state))) (merge ()) selected
+	let destinations = unique (map (link => link.destination) selected)
+	(std-prepare-output! manifest)
+	let present = success? (run! :accept-exit [1] "test" "-e" manifest)
+	# Receipt framing is a version marker, physical project root, then LF-terminated
+	# destination<TAB>absolute-source rows. Reject framing characters and foreign
+	# headers rather than inferring ownership from arbitrary existing content.
+	let marker = "# sdk.km owned links v1"
+	let prefix = "${marker}\n${root}\n"
+	# This task republishes its own receipt; a tracked read would mark its input unstable.
+	let data = if present then $(cat -- $manifest) else ""
+	if (present and (not (starts? prefix data)))
+		(fail! "SDK link reconciliation: preserving an unmanaged manifest file")
+	let body = slice (count prefix) data
+	if ((not (empty? body)) and (not (ends? "\n" body)))
+		(fail! "SDK link reconciliation: invalid ownership manifest")
+	let previous = map opencode-owned-row (slice 0 -1 (split "\n" body))
+	let owned = reduce (state link => (if (has-key? link.destination state) then (fail! "SDK link reconciliation: duplicate ownership record") else (put link.destination link.source state))) (merge ()) previous
+	for link in previous
+		(opencode-guard! root link.destination)
+	# Validate the entire selection before creating any links. Canonical-target
+	# equality accepts an existing link, but does not by itself establish ownership.
+	for destination in destinations
+		let source = get destination wanted
+		if $?(test -L $destination).ok
+			if (not (eq? (line $(realpath -m -- $destination)) source))
+				(fail! "SDK link reconciliation: preserving conflicting link: ${destination}")
+		elif $?(test -e $destination).ok
+			(fail! "SDK link reconciliation: preserving consumer-owned path: ${destination}")
+	let temporary = line $(mktemp -- "${manifest}.XXXXXX")
+	defer rm -f -- $temporary
+	let created = line $(mktemp -- "${manifest}.XXXXXX")
+	defer rm -f -- $created
+	defer (opencode-cleanup! temporary created)
+	printf "%s\n%s\n" $marker $root > $temporary
+	for destination in destinations
+		(opencode-guard! root destination)
+		let source = get destination wanted
+		if $?(test ! -e $destination && test ! -L $destination).ok
+			let parent = dirname destination
+			let top = dirname parent
+			if $?(test ! -d $top).ok
+				mkdir -m 700 -- $top
+			if $?(test ! -d $parent).ok
+				mkdir -m 700 -- $parent
+			ln -sT -- $source $destination
+			printf "%s\t%s\n" $destination $source >> $created
+			printf "%s\t%s\n" $destination $source >> $temporary
+		elif $?(test -L $destination).ok
+			# Retain ownership only when readlink still matches the exact recorded
+			# target. A matching but pre-existing unmanaged link stays unmanaged.
+			if (has-key? destination owned)
+				if (eq? (line $(readlink -- $destination)) (get destination owned))
+					printf "%s\t%s\n" $destination (get destination owned) >> $temporary
+	# Deselection removes only unchanged recorded links, preserving replacements.
+	for link in previous
+		if (not (has-key? link.destination wanted))
+			let destination = link.destination
+			(opencode-guard! root destination)
+			if $?(test -L $destination).ok
+				if (eq? (line $(readlink -- $destination)) link.source)
+					unlink -- $destination
+	# Removing the temporary receipt by publication also disarms new-link rollback.
+	mv -fT -- $temporary $manifest

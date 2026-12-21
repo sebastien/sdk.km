@@ -1,0 +1,26 @@
+# Explicit package setup is separate from compiler fingerprinting.
+
+# Task: bun-install
+# Add one package without installing the full project selection.
+task bun-install {name} : ${std-wrapper-setup ()}
+	$...CMD ${x/bun} add $name
+
+# Task: bun-setup
+# Only bootstrap a managed wrapper when there is work to run through it.
+task bun-setup : ${if (empty? (sdk-list USE_BUN)) then [] else (std-wrapper-setup ())}
+	if (not (empty? (sdk-list USE_BUN)))
+		$...CMD ${x/bun} add (sdk-list USE_BUN)
+
+# Artifact: current compiler configuration
+rule ${PATH_RUN}/.sdk/bun-config.json : ${BUN_INPUTS} ${std-sdk-file "src/km/sdk/bun/lib.kash"}
+	(std-prepare-output! (first outputs))
+	return json (map bun-config-digest! BUN_CONFIGS)
+
+# Probe even when the installed executable's path hasn't changed.
+task bun-version-check
+
+# Artifact: selected Bun version
+rule ${PATH_RUN}/.sdk/bun-version.txt : bun-version-check ${STD_VERSION_INPUTS}
+	(std-tool-version! (first outputs) (concat CMD [x/bun, "--version"]))
+
+# EOF

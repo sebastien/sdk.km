@@ -1,1 +1,0 @@
-Legacy SDK interface compatibility mappings and retired settings

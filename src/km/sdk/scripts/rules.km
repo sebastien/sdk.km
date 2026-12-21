@@ -4,20 +4,6 @@
 
 # -----------------------------------------------------------------------------
 #
-# FUNCTIONS
-#
-# -----------------------------------------------------------------------------
-
-# Function: scripts-source
-# Selections are basenames, not paths outside the shell source directory.
-def scripts-source name = (if (match? (pattern "{name:~[A-Za-z0-9_][A-Za-z0-9_.-]*}") name) then (joinpath PATH_SRC "sh" (str name ".sh"))
-  else (fail! "SCRIPTS_NAMES requires simple script basenames"))
-
-def scripts-input name = (if (in? name (sdk-list SCRIPTS_NAMES)) then (scripts-source name)
-  else (fail! (str "Script not selected in SCRIPTS_NAMES: " name)))
-
-# -----------------------------------------------------------------------------
-#
 # RULES
 #
 # -----------------------------------------------------------------------------
@@ -34,7 +20,7 @@ task scripts-dist : ${SCRIPTS_DIST_FILES}
 
 # Artifact: published shell script
 # Copies one shell script. DIST_FILES lists the selected existing scripts.
-rule ${PATH_DIST}/{name:*}.sh : ${scripts-input name}, ${std-mode-inputs (scripts-input name)} ${STD_OUTPUT_INPUTS}
+rule ${PATH_DIST}/{name:*}.sh : ${scripts-input name}, ${std-mode-inputs (scripts-input name)} ${STD_OUTPUT_INPUTS} ${std-sdk-file "src/km/sdk/scripts/lib.km"}
 	(std-prepare-output! (first outputs))
 	cp -L --preserve=mode -- (first inputs) (first outputs)
 

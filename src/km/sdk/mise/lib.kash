@@ -1,0 +1,18 @@
+# Included by mise/config.km; defines installation using the shared downloader.
+
+# Function: mise-install!
+# Only publish a regular executable after the pinned installer succeeds.
+def mise-install! output
+	(std-prepare-output! output)
+	let directory = line $(mktemp -d -- (str output ".XXXXXX"))
+	defer rm -rf -- $directory
+	let candidate = str (abspath directory) "/mise"
+	let installer-env = {MISE_VERSION: MISE_VERSION, MISE_INSTALL_PATH: candidate}
+	let installer = joinpath directory "install.sh"
+	(sdk-download! "https://mise.jdx.dev/${MISE_VERSION}/install.sh" installer MISE_INSTALLER_SHA256)
+	env: $installer-env sh $installer
+	if $?(test -L $candidate || test ! -f $candidate || test ! -s $candidate || test ! -x $candidate).ok
+		printf "SDK mise installer did not produce a nonempty regular executable\n" >&err
+		exit 1
+	(std-prepare-output! output)
+	mv -fT -- $candidate $output

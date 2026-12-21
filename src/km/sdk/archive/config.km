@@ -21,13 +21,15 @@ ARCHIVE_BZ2_LEVEL ?= "9"
 # xz level as text, 0-9.
 ARCHIVE_XZ_LEVEL ?= "9"
 
-ARCHIVE_INPUTS = concat STD_OUTPUT_INPUTS DIST_MANIFEST_INPUTS [(std-sdk-file "src/km/sdk/archive/compress.kash")]
+ARCHIVE_INPUTS = concat STD_OUTPUT_INPUTS DIST_MANIFEST_INPUTS [(std-sdk-file "src/km/sdk/archive/lib.kash")]
 ARCHIVE_BASE = (if ((blank? ARCHIVE_NAME) or (includes? "/" ARCHIVE_NAME)) then (fail! "ARCHIVE_NAME must be a nonempty basename")
   else (str PATH_DIST_ARCHIVE "/" ARCHIVE_NAME ".tar"))
 ARCHIVE_OUTPUTS = map archive-output (sdk-list ARCHIVE_FORMATS)
 
 HELP += [{name: "package", kind: "task", summary: "Compress declared distribution files"}]
 
+include ./lib.km
+include ./lib.kash
 include ./rules.km
 
 # EOF

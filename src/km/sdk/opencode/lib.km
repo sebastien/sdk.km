@@ -1,0 +1,38 @@
+# Included by opencode/config.km; defines link selection and receipt validation.
+
+# Function: opencode-name
+# Selections are names, not paths that can escape the managed destinations.
+def opencode-name name = if (match? (pattern "{name:~[A-Za-z0-9][A-Za-z0-9_.-]*}") name) then name else (fail! "OpenCode selections must be simple names, not paths")
+
+# Function: opencode-skill-links
+# One selected source, two destinations; preparation owns only links it creates.
+def opencode-skill-links selection
+	let name = opencode-name selection
+	let candidates = filter (path => (exists? (joinpath path "SKILL.md"))) (map (root => (joinpath root name)) OPENCODE_SKILL_ROOTS)
+	let src = if ((count candidates) == 1) then (first candidates) else (fail! (str "expected exactly one skill source for " name))
+	return [{destination: (str ".opencode/skills/" name), source: src},
+    {destination: (str ".agents/skills/" name), source: src}]
+
+# Function: opencode-agent-links
+def opencode-agent-links selection
+	let name = opencode-name selection
+	return [{destination: (str ".opencode/agents/" name ".md"), source: (joinpath OPENCODE_ASSETS_PATH "agents" (str name ".md"))}]
+
+def opencode-rule-links selection
+	let name = opencode-name selection
+	return [{destination: (str ".opencode/rules/" name ".md"), source: (joinpath OPENCODE_ASSETS_PATH "rules" (str name ".md"))}]
+
+# Function: opencode-managed-destination?
+# Restrict receipt authority to simple skill, agent and rule names in known roots.
+def opencode-managed-destination? path = (match? (pattern ".opencode/skills/{name:~[A-Za-z0-9][A-Za-z0-9_.-]*}") path) or (match? (pattern ".agents/skills/{name:~[A-Za-z0-9][A-Za-z0-9_.-]*}") path) or (match? (pattern ".opencode/agents/{name:~[A-Za-z0-9][A-Za-z0-9_.-]*}.md") path) or (match? (pattern ".opencode/rules/{name:~[A-Za-z0-9][A-Za-z0-9_.-]*}.md") path)
+
+# An ownership row must identify a managed destination and an absolute source.
+def opencode-owned-row row
+	let fields = split "\t" row
+	if ((count fields) != 2)
+		(fail! "SDK link reconciliation: invalid ownership record")
+	let destination = fields.0
+	let source = fields.1
+	if (not ((opencode-managed-destination? destination) and (starts? "/" source) and (not (includes? "\r" source))))
+		(fail! "SDK link reconciliation: invalid ownership record")
+	return {destination, source}

@@ -1,0 +1,76 @@
+# Missing-only GitHub provisioning. Existing checkouts are validated, never switched.
+# Included by github/config.km; calls use Git and std's ancestry/config-link helpers.
+# Loading this library does not clone or inspect repositories.
+# Consumer contract: docs/ref-runtime.md, "Dependency provisioning".
+
+# Function: github-checkout!
+# spec is owner/repo[@revision]; base is the remote prefix. deps and run-root are
+# project-relative roots for checkouts and runtime links, respectively.
+# Existing repository roots (including development symlinks) must match origin and
+# any requested commit; validation never fetches, switches HEAD or changes files.
+# Missing checkouts are cloned privately, then published without replacing a path
+# that appeared meanwhile. A later runtime-link failure does not undo that clone.
+def github-checkout! deps run-root base spec
+	let selection = split "@" spec
+	let names = split "/" (first selection)
+	if ((not (eq? (count names) 2)) or (not (match? (pattern "{~[A-Za-z0-9][A-Za-z0-9_.-]*}") (first names))) or (not (match? (pattern "{~[A-Za-z0-9][A-Za-z0-9_.-]*}") (first (slice 1 names)))))
+		printf "Expected owner/repo[@revision]\n" >&err
+		exit 1
+	let owner = first names
+	let repo = first (slice 1 names)
+	let revision = join "@" (slice 1 selection)
+	if ((gt? (count selection) 1) and (eq? revision ""))
+		printf "Expected owner/repo[@revision]\n" >&err
+		exit 1
+	if ((starts? "-" revision) or (includes? "\n" revision))
+		printf "Invalid repository revision\n" >&err
+		exit 1
+	# Keep dependency roots flat for SDK discovery; ~ cannot occur in owner or repo.
+	let destination = "${deps}/${owner}~${repo}"
+	let remote-base = if (ends? "/" base) then (slice 0 -1 base) else base
+	let remote = "${remote-base}/${owner}/${repo}.git"
+	let project = line $(pwd -P)
+	let lexical = line $(realpath -ms -- $destination)
+	if (not (starts? "${project}/" lexical))
+		printf "Dependency destination must be inside project\n" >&err
+		exit 1
+	# A development link at the final destination is allowed, but linked ancestors
+	# could redirect a new clone outside the dependency root and must be refused.
+	(std-refuse-link! project lexical "Refusing symlinked dependency parent")
+	if $?(test -e $destination || test -L $destination).ok
+		if $?(test ! -d $destination).ok
+			printf "Dependency destination is not a directory\n" >&err
+			exit 1
+		let checkout = line $(git -C $destination rev-parse --show-toplevel)
+		if (not (eq? (line $(realpath -e -- $checkout)) (line $(realpath -e -- $destination))))
+			printf "Dependency destination is not a repository root: %s\n" $destination >&err
+			exit 1
+		let actual = line $(git -C $destination remote get-url origin)
+		if ((not (eq? actual remote)) and (not ((eq? base "https://github.com") and (in? actual ["git@github.com:${owner}/${repo}.git", "https://github.com/${owner}/${repo}", "ssh://git@github.com:${owner}/${repo}.git"]))))
+			printf "Conflicting repository at %s\n" $destination >&err
+			exit 1
+		if (not (eq? revision ""))
+			let expected = line $(git -C $destination rev-parse --verify --end-of-options "${revision}^{commit}")
+			let current = line $(git -C $destination rev-parse HEAD)
+			if (not (eq? expected current))
+				printf "Preserving checkout at %s; select revision %s manually\n" $destination $revision >&err
+				exit 1
+	else
+		mkdir -p -- $deps
+		let temporary = line $(mktemp -d -- "${deps}/.sdk-clone.XXXXXX")
+		defer rm -rf -- $temporary
+		git clone --no-checkout -- $remote $temporary
+		git -C $temporary checkout --detach (if (eq? revision "") then "HEAD" else revision)
+		# mv -n leaves a concurrently created destination alone; a surviving staging
+		# directory signals that publication did not happen and is cleaned by defer.
+		mv -T -n -- $temporary $destination
+		if $?(test -d $temporary).ok
+			printf "Dependency destination appeared during clone; preserving it\n" >&err
+			exit 1
+	# Link only conventional bin/repo and src/py/repo entries. Owner-qualified
+	# runtime names keep repositories with the same basename distinct.
+	let executable = "${destination}/bin/${repo}"
+	if $?(test -f $executable && test -x $executable).ok
+		(std-link-config! executable "${run-root}/bin/${owner}~${repo}")
+	if $?(test -d "${destination}/src/py/${repo}").ok
+		(std-link-config! "${destination}/src/py/${repo}" "${run-root}/lib/py/${owner}~${repo}/${repo}")

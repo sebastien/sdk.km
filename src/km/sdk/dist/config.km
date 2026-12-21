@@ -17,11 +17,13 @@ DIST_FILES ?= []
 # Extra distribution actions; these names never enter the file manifest.
 DIST_TASKS ?= []
 
-DIST_MANIFEST_INPUTS = [(std-sdk-file "src/km/sdk/dist/manifest.kash")]
+DIST_MANIFEST_INPUTS = [(std-sdk-file "src/km/sdk/dist/lib.kash")]
 
 HELP += [{name: "dist", kind: "task", summary: "Produce distribution files"}]
 HELP += [{name: "dist-info", kind: "task", summary: "Show distribution files and sizes"}]
 
+include ./lib.km
+include ./lib.kash
 include ./rules.km
 
 # EOF

@@ -1,0 +1,13 @@
+# Included by mise/config.km to define project configuration discovery.
+# Conservative inventory, not mise's active-config selection.
+# Environment variants are included without reading MISE_ENV; mise owns precedence.
+def mise-config-files root name =
+	concat (filter exists? [(joinpath root (str name ".toml"))]) (std-glob ${root}/${name}.*.toml)
+# Guard each directory level: an executable named ./mise is not a config tree.
+# Directory symlinks are not traversed by default; inventory them explicitly if needed.
+def mise-existing-dir path =
+	if ((exists? path) and (lstat path).dir) then [path] else []
+
+def mise-config-dirs () =
+	(concat (mise-existing-dir "./mise") (mise-existing-dir "./.mise")
+		(flatmap (root => mise-existing-dir (joinpath root "mise")) (mise-existing-dir "./.config")))

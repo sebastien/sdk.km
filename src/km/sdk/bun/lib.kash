@@ -1,0 +1,6 @@
+# Compiler configuration snapshot helper, shared by js, cljs and www.
+# Record paths and digests, never config contents. NUL framing keeps the
+# digest prefix stable even for names that would otherwise be escaped.
+def bun-config-digest! path
+	let result = capture! {stdout: true} "sha256sum" "--zero" "--" path
+	return {path: str path, digest: slice 0 64 (text result.stdout)}

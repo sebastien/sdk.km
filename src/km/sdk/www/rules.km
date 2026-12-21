@@ -1,9 +1,8 @@
 # Module: www
-# Included by config.km to declare aggregate tasks, runtime copies and www-serve.
+# Included by config.km to declare web tasks, service and artifact producers.
 # See docs/ref-artifacts.md for the web output layout.
 
-include ./pages.km
-include ./assets.km
+# Tasks and service
 
 # Task: www-build
 # Builds tidied HTML, transformed XML and CSS-as-JS outputs.
@@ -13,21 +12,82 @@ task www-build : ${WWW_BUILD_HTML} ${WWW_BUILD_XML} ${WWW_BUILD_CSS}
 # Copies web assets into WWW_DIST_PATH.
 task www-dist : ${WWW_DIST_FILES}
 
+# Task: www-css
+# Builds the selected CSS-as-JS modules.
+task www-css : ${WWW_BUILD_CSS}
+
+# Task: www-bundle
+# Builds the standalone page and the JS bundle it references.
+task www-bundle : ${if WWW_BUNDLE then [(joinpath WWW_DIST_PATH "index.html")] else (fail! "enable bundle mode with --set WWW_BUNDLE=true")}
+
+# Task: www-bundle-debug
+# Builds the debug page and its unminified bundle group.
+task www-bundle-debug : ${if WWW_BUNDLE_DEBUG then [(joinpath WWW_DIST_PATH "index.debug.html")] else (fail! "enable debug bundle mode with --set WWW_BUNDLE_DEBUG=true")}
+
 # Service: www-serve
 # Serves WWW_SERVE_PATH, or the project root. Uses deps/extra when that package exists.
-service www-serve : run, ${std-sdk-file "src/km/sdk/www/serve.sh"} ${std-sdk-file "src/km/sdk/std/env.sh"}
-	if $?(test -d (joinpath PATH_DEPS "extra")).ok
-		PORT: $WWW_PORT bash (std-sdk-file "src/km/sdk/www/serve.sh") $PATH_SRC $PATH_DEPS $PATH_RUN $WWW_SERVE_PATH ${x/python3} extra $WWW_PORT
-	else
-		bash (std-sdk-file "src/km/sdk/www/serve.sh") $PATH_SRC $PATH_DEPS $PATH_RUN $WWW_SERVE_PATH ${x/python3} http.server $WWW_PORT
+service www-serve : run, ${std-sdk-file "src/km/sdk/www/serve.sh"} ${std-sdk-file "src/km/sdk/std/env.sh"} ${WWW_ACTION_INPUTS}
+	(www-serve! ())
 
-# Only selected runtime paths may be copied. TypeScript uses compiled JS.
-def www-runtime-source path = (if (not (in? (str PATH_RUN "/www/" path) WWW_RUNTIME)) then (fail! "runtime output is not selected in WWW_RUNTIME")
-  elif ((sdk-module? "js") and (starts? "ts/" path)) then (str JS_BUILD_PATH "/ts/" (slice 3 path))
-  else (str PATH_SRC "/" path))
+# Internal tasks: probe the installed versions on each build.
+task www-tidy-version-check
 
-rule ${PATH_RUN}/www/{path:**} : ${www-runtime-source path}, ${std-mode-inputs (www-runtime-source path)} ${STD_OUTPUT_INPUTS}
-	(std-prepare-output! (first outputs))
-	cp -L --preserve=mode -- (first inputs) (first outputs)
+task www-xsltproc-version-check
+
+# Artifact: selected HTML Tidy version
+rule ${PATH_RUN}/.sdk/tidy-version.txt : www-tidy-version-check ${STD_VERSION_INPUTS}
+	(std-tool-version! (first outputs) (concat CMD [x/tidy, "-version"]))
+
+# Artifact: selected xsltproc version
+rule ${PATH_RUN}/.sdk/xsltproc-version.txt : www-xsltproc-version-check ${STD_VERSION_INPUTS}
+	(std-tool-version! (first outputs) (concat CMD [x/xsltproc, "--version"]))
+
+# Build transformations
+
+# Artifact: tidied HTML
+rule ${PATH_BUILD}/html/{path:**}.html : ${str PATH_SRC "/html/" path ".html"} ${PATH_RUN}/.sdk/tidy-version.txt ${WWW_OUTPUT_INPUTS} ${std-command-configs ()}
+	(www-tidy! (first inputs) (first outputs))
+
+# Artifact: transformed XML
+# Any selected stylesheet may be referenced by the document.
+rule ${PATH_BUILD}/xml/{path:**}.html : ${str PATH_SRC "/xml/" path ".xml"} ${PATH_RUN}/.sdk/xsltproc-version.txt ${SOURCES_XSLT} ${WWW_OUTPUT_INPUTS} ${std-command-configs ()}
+	(www-transform-xml! (first inputs) (first outputs))
+
+# Artifact: CSS compiled from JS
+rule ${PATH_BUILD}/css/{path:**}.css : ${str PATH_SRC "/css/" path ".js"} ${BUN_STATE}, ${BUN_INPUTS} ${WWW_ACTION_INPUTS}
+	(www-compile-css! (first inputs) (first outputs))
+
+# Distribution
+
+# Artifact: distributed HTML
+# One producer selects a bundle page, tidied HTML or transformed XML.
+rule ${WWW_DIST_PATH}/{path:**}.html : ${www-html-source path}, ${std-mode-inputs (www-html-source path)} ${WWW_PUBLICATION_INPUTS}
+	(www-publish-html! path (first inputs) (first outputs))
+
+# Artifact: distributed CSS
+# Copies authored or compiled CSS.
+rule ${WWW_DIST_PATH}/lib/css/{path:**}.css : ${www-css-source path}, ${std-mode-inputs (www-css-source path)} ${WWW_PUBLICATION_INPUTS}
+	(www-copy! (first inputs) (first outputs))
+
+rule ${WWW_DIST_PATH}/lib/json/{path:**}.json : ${str PATH_SRC "/json/" path ".json"}, ${std-mode-inputs (str PATH_SRC "/json/" path ".json")} ${WWW_OUTPUT_INPUTS}
+	(www-copy! (first inputs) (first outputs))
+
+rule ${WWW_DIST_PATH}/data/{path:**} : ${str PATH_SRC "/data/" path}, ${std-mode-inputs (str PATH_SRC "/data/" path)} ${WWW_OUTPUT_INPUTS}
+	(www-copy! (first inputs) (first outputs))
+
+rule ${WWW_DIST_PATH}/static/{path:**} : ${str PATH_SRC "/static/" path}, ${std-mode-inputs (str PATH_SRC "/static/" path)} ${WWW_OUTPUT_INPUTS}
+	(www-copy! (first inputs) (first outputs))
+
+rule ${WWW_DIST_PATH}/lib/js/{path:**}.js : ${str PATH_SRC "/js/" path ".js"}, ${std-mode-inputs (str PATH_SRC "/js/" path ".js")} ${WWW_OUTPUT_INPUTS}
+	(www-copy! (first inputs) (first outputs))
+
+# Registered only with js: JS_BUILD_PATH is owned there.
+if (sdk-module? "js")
+	rule ${WWW_DIST_PATH}/lib/ts/{path:**}.js : ${str JS_BUILD_PATH "/ts/" path ".js"}, ${std-mode-inputs (str JS_BUILD_PATH "/ts/" path ".js")} ${WWW_OUTPUT_INPUTS}
+		(www-copy! (first inputs) (first outputs))
+
+# Artifact: selected runtime files
+rule ${PATH_RUN}/www/{path:**} : ${www-runtime-source path}, ${std-mode-inputs (www-runtime-source path)} ${WWW_PUBLICATION_INPUTS}
+	(www-copy! (first inputs) (first outputs))
 
 # EOF

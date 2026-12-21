@@ -10,6 +10,9 @@
 # Symbol: MISE_VERSION
 # Release tag passed to the upstream installer.
 MISE_VERSION ?= "v2026.1.5"
+# Symbol: MISE_INSTALLER_SHA256
+# SHA-256 of the install.sh release asset for MISE_VERSION.
+MISE_INSTALLER_SHA256 ?= "9f89f0b980644766ce279dd5afa947b8ca4f18c16eceeebc0369eb5eee6aefb3"
 
 # Symbol: MISE_BIN
 # Installed binary.
@@ -29,6 +32,8 @@ SETUP_TASKS += (if ((sdk-enabled? "mise" USE_TOOLS) or (not (MISE_CONFIGS == [])
 HELP += [{name: "mise-setup", kind: "task", summary: "Install managed mise and configured tools"}]
 HELP += [{name: "mise-trust", kind: "task", summary: "Explicitly approve reviewed mise configuration"}]
 
+include ./lib.km
+include ./lib.kash
 include ./rules.km
 
 # EOF

@@ -1,33 +1,5 @@
 # Module: cloudflare
-# Functions, tasks and artifact rules. Included by config.km; loading defines work and does not run it.
-
-# -----------------------------------------------------------------------------
-#
-# FUNCTIONS
-#
-# -----------------------------------------------------------------------------
-
-# Function: cloudflare-command
-# Validate complete command argv without changing its wrapper policy.
-def cloudflare-command () = (if ((list? CLOUDFLARE_COMMAND) and (not (CLOUDFLARE_COMMAND == [])) and ((filter-out string? CLOUDFLARE_COMMAND) == []) and (not (blank? (first CLOUDFLARE_COMMAND)))) then CLOUDFLARE_COMMAND
-  else (fail! "CLOUDFLARE_COMMAND requires a nonempty string argv list, including any command prefix"))
-# Function: cloudflare-validate-pages!
-# Validate the selected publication tree, including runtime file checks.
-def cloudflare-validate-pages! ()
-	let declared = filter (path => (std-within? CLOUDFLARE_PAGES_PATH path)) (dist-files ())
-	let actual = std-glob :+files ${CLOUDFLARE_PAGES_PATH}/**
-	let linked = if (sdk-module? "www") then (www-page-assets declared) else []
-	if (not (empty? (filter-out (path => in? (str path) declared) linked)))
-		(fail! "generated Pages assets must be declared files inside CLOUDFLARE_PAGES_PATH")
-	(if ((declared == []) or (not ((sorted (map abspath declared)) == (sorted (map abspath actual)))) or (not ((std-glob :+symlinks ${CLOUDFLARE_PAGES_PATH}/**) == []))) then (fail! "Pages directory must contain exactly its declared DIST_FILES members, without symlinks")
-  else nil)
-	return dist-require-files! declared
-
-# -----------------------------------------------------------------------------
-#
-# RULES
-#
-# -----------------------------------------------------------------------------
+# Explicit service, authentication and deployment entry points.
 
 # Service: cloudflare-dev
 # Runs wrangler dev until stopped; never part of an aggregate phase.
@@ -49,7 +21,7 @@ task cloudflare-login : cloudflare-preflight
 
 # Task: cloudflare-deploy-pages
 # Deploys the pages directory.
-task cloudflare-deploy-pages : cloudflare-preflight, dist, ${DIST_MANIFEST_INPUTS}
+task cloudflare-deploy-pages : cloudflare-preflight, dist, ${DIST_MANIFEST_INPUTS} ${std-sdk-file "src/km/sdk/cloudflare/lib.kash"}
 	(cloudflare-validate-pages! ())
 	let wrangler = cloudflare-command ()
 	$...wrangler pages deploy $CLOUDFLARE_PAGES_PATH

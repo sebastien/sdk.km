@@ -1,35 +1,5 @@
 # Module: opencode
-# Functions, tasks and artifact rules. Included by config.km; loading defines work and does not run it.
-
-# -----------------------------------------------------------------------------
-#
-# FUNCTIONS
-#
-# -----------------------------------------------------------------------------
-
-# Function: opencode-name
-# Selections are names, not paths that can escape the managed destinations.
-def opencode-name name = if (match? (pattern "{name:~[A-Za-z0-9][A-Za-z0-9_.-]*}") name) then name else (fail! "OpenCode selections must be simple names, not paths")
-
-# Function: opencode-skill-links
-# One selected source, two destinations; preparation owns only links it creates.
-def opencode-skill-links selection
-	let name = opencode-name selection
-	let candidates = filter (path => (exists? (joinpath path "SKILL.md"))) (map (root => (joinpath root name)) OPENCODE_SKILL_ROOTS)
-	let src = if ((count candidates) == 1) then (first candidates) else (fail! (str "expected exactly one skill source for " name))
-	return [{destination: (str ".opencode/skills/" name), source: src},
-    {destination: (str ".agents/skills/" name), source: src}]
-
-# Function: opencode-agent-links
-def opencode-agent-links selection
-	let name = opencode-name selection
-	return [{destination: (str ".opencode/agents/" name ".md"), source: (joinpath OPENCODE_ASSETS_PATH "agents" (str name ".md"))}]
-
-def opencode-rule-links selection
-	let name = opencode-name selection
-	return [{destination: (str ".opencode/rules/" name ".md"), source: (joinpath OPENCODE_ASSETS_PATH "rules" (str name ".md"))}]
-
-include ./reconcile.kash
+# Included by config.km; declares link management and CLI tasks.
 
 # -----------------------------------------------------------------------------
 #
@@ -39,7 +9,7 @@ include ./reconcile.kash
 
 # Task: opencode-setup
 # Reconcile against the current checkout. Run deps first for dependency skills.
-task opencode-setup : ${STD_OUTPUT_INPUTS} ${std-sdk-file "src/km/sdk/opencode/reconcile.kash"} ${std-sdk-file "src/km/sdk/std/process.kash"} ${if OPENCODE_REQUIRE_CLI then ["opencode-check"] else []}
+task opencode-setup : ${STD_OUTPUT_INPUTS} ${std-sdk-file "src/km/sdk/opencode/lib.km"} ${std-sdk-file "src/km/sdk/opencode/lib.kash"} ${if OPENCODE_REQUIRE_CLI then ["opencode-check"] else []}
 	let links = concat (flatmap opencode-skill-links (sdk-list OPENCODE_SKILLS)) (flatmap opencode-agent-links (sdk-list OPENCODE_AGENTS)) (flatmap opencode-rule-links (sdk-list OPENCODE_RULES))
 	(opencode-reconcile! OPENCODE_LINKS_FILE links)
 
@@ -58,13 +28,8 @@ task opencode-list
 
 # Task: opencode-install
 # Installs the CLI only when the configured tool is unavailable.
-task opencode-install
-	let executable = tool "opencode" ?? nil
-	if executable
-		echo $executable
-	else
-		curl -fsSL https://opencode.ai/install | bash
-		x/opencode --version
+task opencode-install : ${std-sdk-file "src/km/sdk/download.kash"} ${std-sdk-file "src/km/sdk/opencode/lib.kash"} ${STD_OUTPUT_INPUTS}
+	(opencode-install! ())
 
 # EOF
 

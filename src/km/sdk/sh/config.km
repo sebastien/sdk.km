@@ -35,6 +35,7 @@ HELP += [{name: "sh-audit", kind: "task", summary: "Run shellcheck"}]
 HELP += [{name: "sh-fmt", kind: "task", summary: "Format shell with shfmt"}]
 HELP += [{name: "sh-test", kind: "task", summary: "Run selected Bash tests"}]
 
+include ./lib.kash
 include ./rules.km
 
 # EOF

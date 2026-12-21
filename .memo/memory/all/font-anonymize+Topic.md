@@ -1,1 +1,0 @@
-Standalone font anonymizer behavior, safety boundaries, and verified acceptance

@@ -28,6 +28,7 @@ HELP += [
       kind: "task",
       summary: "Copy selected shell scripts into dist"}]
 
+include ./lib.km
 include ./rules.km
 
 # EOF

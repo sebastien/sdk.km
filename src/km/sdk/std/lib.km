@@ -1,0 +1,55 @@
+# Core graph helpers: paths, inventories, project metadata and help text.
+# Included by std/config.km. No command execution or filesystem mutation.
+
+# Discovery and substitution return paths. Expose text for comparison with
+# authored settings and JSON data.
+def std-glob specs... = map str (wildcard ...specs)
+def std-map-paths from-pattern to-pattern sources = map str (subst from-pattern to-pattern sources)
+def std-sdk-file rel = joinpath SDK_PATH rel
+
+# Validate lexical boundaries before registering outputs. lib.kash checks
+# the physical destination separately at publication time.
+def std-within? root path = starts? (str (abspath root) "/") (str (abspath path))
+def std-output-root? path = std-output-root-text? (str path)
+def std-output-root-text? path = (starts? "./" path) and (std-normalized-root? path) and (std-unprotected-root? path)
+
+def std-normalized-root? path =
+	(not (ends? "/" path)) and (not (includes? "//" path)) and
+	(empty? (filter (part => in? part [".", ".."]) (slice 1 (split "/" path))))
+
+def std-unprotected-root? path =
+	(empty? (filter (root => ((eq? (str (abspath root)) (str (abspath path))) or (std-within? root path)))
+		[PATH_SRC, PATH_DEPS, PATH_TESTS, "./.git", "./.jj", "./.kame"]))
+
+def std-validate-roots () = (if ((std-output-root? PATH_BUILD) and (std-output-root? PATH_RUN)) then true
+  else (fail! "build and run roots must be explicit project-local paths outside source/dependency/test/VCS/engine trees"))
+
+# Only explicit package installers need to bootstrap the configured CMD wrapper.
+def std-wrapper-setup () = if (empty? (std-command-configs ())) then [] else ["mise-setup"]
+def std-command-configs () = if (sdk-module? "mise") then MISE_CONFIGS else []
+
+# Observe available metadata after prerequisites; dry-run does not materialize files.
+# Return every original file prerequisite so real missing-input failures stay intact.
+def std-mode-inputs value = nop (map stat (filter exists? (if (list? value) then value else [value]))) value
+
+# PROJECT_VERSION, or the VERSION file when that symbol is blank.
+def std-version-text () = (if (blank? PROJECT_VERSION) then (if (exists? ./VERSION) then (strip (text (read ./VERSION))) else "")
+  else PROJECT_VERSION)
+
+# Display and help. Enumerate only SDK declarations, never consumer settings.
+def std-color-disabled? () = (NO_COLOR == true) or (eq? NO_COLOR "1") or (eq? NO_COLOR "true")
+def std-paint fn text = if (std-color-disabled? ()) then text else (fn text)
+def std-fmt-action text = str (std-paint bold "[sdk]") " → " text
+def std-fmt-error text = str (std-paint red "[sdk]") " " text
+def std-help-line item = str "  " (std-paint bold item.name) "  " item.summary
+def std-help-text () = HELP |> map std-help-line |> join "\n"
+def std-help-page () = (str
+    (std-paint bold "[sdk]")
+    (if (blank? SDK_TITLE) then "" else (str " — " SDK_TITLE))
+    "\n\nCommands:\n"
+    (std-help-text ())
+    "\n")
+
+def std-settings-files ()
+	let modules = concat SDK_CORE_MODULES SDK_MODULE_CONFIGS
+	return concat [(std-sdk-file "src/km/sdk.km")] (map (name => (std-sdk-file (str "src/km/sdk/" name "/config.km"))) modules)

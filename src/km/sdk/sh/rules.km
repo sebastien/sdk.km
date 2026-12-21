@@ -22,8 +22,8 @@ task sh-fmt : ${SH_SOURCES}
 
 # Task: sh-test
 # Preserve the project/dependency environment independently of CMD overrides.
-task sh-test : ${TESTS_SH} ${std-sdk-file "src/km/sdk/std/env.sh"}
-	(map (path => (run! "bash" (std-sdk-file "src/km/sdk/std/env.sh") PATH_SRC PATH_DEPS PATH_RUN "bash" path)) TESTS_SH)
+task sh-test : ${TESTS_SH} ${std-sdk-file "src/km/sdk/std/env.sh"} ${std-sdk-file "src/km/sdk/sh/lib.kash"}
+	(sh-run-tests! TESTS_SH)
 
 # EOF
 

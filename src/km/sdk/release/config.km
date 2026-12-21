@@ -28,6 +28,7 @@ RELEASE_REMOTE ?= "origin"
 # Symbol: RELEASE_VERSION_TASKS
 # Extra tasks run after version files are rewritten.
 RELEASE_VERSION_TASKS ?= []
+RELEASE_INPUTS = map std-sdk-file ["src/km/sdk/release/metadata.py", "src/km/sdk/release/lib.kash"]
 
 HELP += [{name: "release-preflight", kind: "task", summary: "Validate release metadata, Git revision and deployment settings"}]
 HELP += [
@@ -46,6 +47,8 @@ HELP += [
       kind: "task",
       summary: "Validate, check/test/dist, then deploy the selected files"}]
 
+include ./lib.km
+include ./lib.kash
 include ./rules.km
 
 # EOF

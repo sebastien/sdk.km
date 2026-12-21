@@ -28,6 +28,8 @@ HELP += [{name: "cloudflare-dev", kind: "service", summary: "Run wrangler dev"}]
 HELP += [{name: "cloudflare-login", kind: "task", summary: "Log in to wrangler"}]
 HELP += [{name: "cloudflare-deploy-pages", kind: "task", summary: "Deploy CLOUDFLARE_PAGES_PATH"}]
 
+include ./lib.km
+include ./lib.kash
 include ./rules.km
 
 # EOF
