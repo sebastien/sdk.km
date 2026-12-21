@@ -7,6 +7,13 @@
 #
 # -----------------------------------------------------------------------------
 
+# Symbol: SOURCES_PY
+# Project Python sources, following linked development packages.
+SOURCES_PY ?= py-project-sources ()
+# Symbol: TESTS_PY
+# Python test files under the project test root.
+TESTS_PY ?= std-glob ${PATH_TESTS}/**/*.test.py
+
 # Symbol: PY_VERSION
 # Interpreter requested from uv for environment creation, checks and tests.
 PY_VERSION ?= "3.14"
@@ -41,7 +48,7 @@ PY_DEPS_SOURCES ?= flatmap py-source-files (py-dependency-roots ())
 # Explicit dependency artifacts; conflicting destinations fail before copying.
 PY_DEPS_DIST = std-map-paths ${PATH_DEPS}/{dep:*}/src/py/{path:**} ${PATH_DIST}/lib/py/{path} PY_DEPS_SOURCES
 
-PREP_ALL += if ((sdk-list USE_PYTHON) == []) then [] else ["py-prep"]
+SETUP_TASKS += if ((sdk-list USE_PYTHON) == []) then [] else ["py-prep"]
 
 CHECK_ALL += ["py-check", "py-typecheck"]
 FMT_ALL += ["py-fmt"]

@@ -20,7 +20,7 @@ def appdeploy-source name = (if (match? (pattern "{name:~[A-Za-z0-9_][A-Za-z0-9_
 
 # Task: appdeploy-dist
 # Builds the declared script copies.
-task appdeploy-dist : ${PREP_ALL}, ${APPDEPLOY_DIST}
+task appdeploy-dist : ${APPDEPLOY_DIST}
 
 # -----------------------------------------------------------------------------
 #

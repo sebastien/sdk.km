@@ -18,7 +18,9 @@ guarantee. Preflight checks metadata without creating directories or rewriting f
 Automatic commits and `RELEASE_COMMIT_FILES` are not used; review and commit
 release changes manually.
 
-Run `release` with a full `RELEASE_REVISION` matching a clean `HEAD`, configured
+Complete any needed `deps` and `setup` work before release. The gates use the
+existing checkout and tools without provisioning them. Run `release` with a
+full `RELEASE_REVISION` matching a clean `HEAD`, configured
 `RELEASE_REMOTE` and `RELEASE_DEPLOY_URI`. Preflight, `check`, `test` and `dist`
 run in order; final validation precedes tag, push and deploy.
 `RELEASE_DEPLOY_FILES` defaults to `DIST_ALL`, not a recursive directory. Direct

@@ -1,5 +1,6 @@
 # Module: sh
-# Functions, tasks and artifact rules. Included by config.km; loading defines work and does not run it.
+# Included by config.km. Lint and format the combined inventory, but execute
+# only TESTS_SH and only when sh-test or test is requested.
 
 # -----------------------------------------------------------------------------
 #
@@ -9,15 +10,20 @@
 
 # Task: sh-audit
 # Runs shellcheck when there are shell sources or tests.
-task sh-audit : ${PREP_ALL}, ${SH_SOURCES}
+task sh-audit : ${SH_SOURCES}
 	if (gt? (count SH_SOURCES) 0)
 		$...CMD ${x/shellcheck} $SH_CHECK_OPTS $SH_SOURCES
 
 # Task: sh-fmt
 # Rewrites selected shell sources and tests with shfmt.
-task sh-fmt : ${PREP_ALL}, ${SH_SOURCES}
+task sh-fmt : ${SH_SOURCES}
 	if (gt? (count SH_SOURCES) 0)
 		$...CMD ${x/shfmt} $SH_FMT_OPTS $SH_SOURCES
+
+# Task: sh-test
+# Preserve the project/dependency environment independently of CMD overrides.
+task sh-test : ${TESTS_SH} ${std-sdk-file "src/km/sdk/std/env.sh"}
+	(map (path => (run! "bash" (std-sdk-file "src/km/sdk/std/env.sh") PATH_SRC PATH_DEPS PATH_RUN "bash" path)) TESTS_SH)
 
 # EOF
 

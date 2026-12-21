@@ -7,6 +7,16 @@
 #
 # -----------------------------------------------------------------------------
 
+# Symbol: SOURCES_HTML
+# Authored pages, including the optional bundle template.
+SOURCES_HTML ?= std-glob ${PATH_SRC}/html/**/*.html
+# Symbol: SOURCES_XML
+# XML documents transformed into pages.
+SOURCES_XML ?= std-glob ${PATH_SRC}/xml/**/*.xml
+# Symbol: SOURCES_XSLT
+# Stylesheets tracked by XML transforms.
+SOURCES_XSLT ?= std-glob ${PATH_SRC}/xslt/**/*.xslt
+
 # Symbol: WWW_PORT
 # Local server port.
 WWW_PORT ?= "8000"

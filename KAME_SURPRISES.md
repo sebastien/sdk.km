@@ -3,6 +3,10 @@
 Open issues and still-relevant constraints/workarounds. Remove findings when
 confirmed resolved; older version-specific observations are not current retests.
 
+- Go 0.7.6 (`5e862db4e435`): a batch `include ...(concat ...)` split across
+  lines fails with `PARSE_ERR` (unclosed group, unexpected indentation).
+  Bind the multiline expression to a list and spread it on one include line.
+
 - The documented `(tool "name" | ?)` and `(? (tool "name"))` forms fail to
   parse inside a Kash `let` in the installed Kame. `tool "name" ?? nil` works
   there, including for an unavailable `--tool` override.

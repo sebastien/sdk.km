@@ -17,7 +17,7 @@ compiler output beside the destination; a failed compile keeps the prior file.
 `tsconfig.json` exists. `js-typecheck` runs only that conditional typecheck. Both
 invoke `bun x --package typescript tsc --noEmit`: `tsc` is the executable from
 the `typescript` package, not an unqualified package guess. They honor `CMD` and
-`--tool bun=PATH`, wait for selected preparation, and fail when the compiler fails. With no
+`--tool bun=PATH` and fail when the compiler fails. With no
 config they skip TypeScript. Unlike standalone `sdk-typecheck`, module tasks retain
 Bun's normal package-resolution/install policy; they are not an offline or
 `--no-install` interface. Real compiler/package resolution remains unverified.

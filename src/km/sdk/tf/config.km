@@ -8,6 +8,13 @@
 #
 # -----------------------------------------------------------------------------
 
+# Symbol: TF_SOURCE_PATH
+# Terraform source root.
+TF_SOURCE_PATH ?= joinpath PATH_SRC "tf"
+# Symbol: SOURCES_TF
+# Terraform sources.
+SOURCES_TF ?= std-glob :+files ${TF_SOURCE_PATH}/**/*.tf
+
 # Symbol: TF_WORKSPACE
 # Default workspace. Computed, so it cannot be an argument default.
 TF_WORKSPACE ?= join "-" [PROJECT, COMPONENT, ENVIRONMENT, DEPLOYMENT]
@@ -42,7 +49,10 @@ TF_SHELL ?= ["bash", "--noprofile"]
 # Symbol: TF_LOG_OPERATIONS
 # Append a private operation log. Typed boolean.
 TF_LOG_OPERATIONS ?= false
-TF_SCRIPT_INPUTS = [(std-sdk-file "src/km/sdk/tf/run.kash"), (std-sdk-file "src/km/sdk/tf/capture.sh"), (std-sdk-file "src/km/sdk/tf/shell.sh"), (std-sdk-file "src/km/sdk/tf/log.py")]
+
+# Only existing-workspace selection uses capture.sh.
+TF_INIT_SCRIPT_INPUTS = [(std-sdk-file "src/km/sdk/tf/run.kash"), (std-sdk-file "src/km/sdk/tf/log.py")]
+TF_SCRIPT_INPUTS = concat TF_INIT_SCRIPT_INPUTS [(std-sdk-file "src/km/sdk/tf/capture.sh")]
 
 HELP += [
     {

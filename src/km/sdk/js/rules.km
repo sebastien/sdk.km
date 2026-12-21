@@ -51,7 +51,7 @@ def js-compile-module! source output flags
 
 # Task: js-check
 # Lints sources and typechecks when tsconfig.json exists.
-task js-check : ${PREP_ALL}, ${SOURCES_JS} ${SOURCES_TS}
+task js-check : ${SOURCES_JS} ${SOURCES_TS}
 	if (gt? (count SOURCES_JS) 0)
 		$...CMD ${x/bun} x "@biomejs/biome" lint --config-path=(js-biome-config ()) $SOURCES_JS
 	if (gt? (count SOURCES_TS) 0)
@@ -61,33 +61,33 @@ task js-check : ${PREP_ALL}, ${SOURCES_JS} ${SOURCES_TS}
 
 # Task: js-typecheck
 # Typechecks TypeScript when tsconfig.json exists.
-task js-typecheck : ${PREP_ALL}, ${SOURCES_TS}
+task js-typecheck : ${SOURCES_TS}
 	if $?(test -f ./tsconfig.json).ok
 		$...CMD ${x/bun} x --package typescript tsc --noEmit
 
 # Task: js-fmt
 # Applies biome fixes.
-task js-fmt : ${PREP_ALL}, ${SOURCES_JS} ${SOURCES_TS}
+task js-fmt : ${SOURCES_JS} ${SOURCES_TS}
 	if (gt? (count (concat SOURCES_JS SOURCES_TS)) 0)
 		$...CMD ${x/bun} x "@biomejs/biome" check --write --config-path=(js-biome-config ()) $SOURCES_JS $SOURCES_TS
 
 # Task: js-test
 # Runs bun's test runner.
-task js-test : ${PREP_ALL}, ${TESTS_JS} ${TESTS_TS}
+task js-test : ${TESTS_JS} ${TESTS_TS}
 	if (gt? (count (concat TESTS_JS TESTS_TS)) 0)
 		$...CMD ${x/bun} test $TESTS_JS $TESTS_TS
 
 # Task: js-bundle
 # Builds the minified bundle.
-task js-bundle : ${PREP_ALL}, ${JS_BUNDLE_FILES}
+task js-bundle : ${JS_BUNDLE_FILES}
 
 # Task: js-bundle-debug
 # Builds the debug bundle.
-task js-bundle-debug : ${PREP_ALL}, ${JS_BUNDLE_DEBUG_FILES}
+task js-bundle-debug : ${JS_BUNDLE_DEBUG_FILES}
 
 # Task: js-server
 # Builds the server executable.
-task js-server : ${PREP_ALL}, ${JS_SERVER_FILES}
+task js-server : ${JS_SERVER_FILES}
 
 # Task: js-info
 # Prints the Bun executable, entries and source counts.
@@ -96,12 +96,12 @@ task js-info
 
 # Task: js-install
 # Installs one Bun package selected with name=PACKAGE.
-task js-install {name} : ${std-tool-prep ()}
+task js-install {name} : ${std-wrapper-setup ()}
 	$...CMD ${x/bun} add $name
 
 # Task: js-prep
 # Installs USE_BUN packages; an empty selection is a no-op.
-task js-prep : ${if ((sdk-list USE_BUN) == []) then [] else (std-tool-prep ())}
+task js-prep : ${if ((sdk-list USE_BUN) == []) then [] else (std-wrapper-setup ())}
 	if (not ((sdk-list USE_BUN) == []))
 		$...CMD ${x/bun} add (sdk-list USE_BUN)
 
@@ -111,11 +111,11 @@ task js-prep : ${if ((sdk-list USE_BUN) == []) then [] else (std-tool-prep ())}
 #
 # -----------------------------------------------------------------------------
 
-# Artifact: post-preparation compiler configuration
-# Intentional package tasks may rerun; identical digests keep consumers reusable.
+# Artifact: compiler configuration in the current checkout
+# Record paths and digests, not the possibly sensitive file contents.
 # Hash the declared inputs with sha256sum: the SDK may be outside the project's
 # expression read root. NUL framing keeps the digest prefix stable for any path.
-rule ${PATH_RUN}/.sdk/js-config.json : ${js-bun-prep ()}, ${JS_BUILD_INPUTS}
+rule ${PATH_RUN}/.sdk/js-config.json : ${JS_BUILD_INPUTS}
 	(std-prepare-output! (first outputs))
 	return json (map js-config-digest JS_BUILD_CONFIGS)
 

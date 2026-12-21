@@ -1,5 +1,6 @@
 # Module: tf
-# Functions, tasks and artifact rules. Included by config.km; loading defines work and does not run it.
+# Included by tf/config.km. Tasks use the existing toolchain; run.kash owns
+# workspace synchronization, selection and Terraform invocation.
 
 # -----------------------------------------------------------------------------
 #
@@ -65,36 +66,36 @@ include ./run.kash
 # Task: tf-init
 # Synchronizes src/tf into run/terraform/WORKSPACE and runs init.
 # Make retried init from inside plan. This port does not. Re-run tf-init.
-task tf-init {workspace=auto} : ${std-tool-prep ()}, ${SOURCES_TF} ${TF_BACKEND_FILES} ${TF_SCRIPT_INPUTS}
+task tf-init {workspace=auto} : ${SOURCES_TF} ${TF_BACKEND_FILES} ${TF_INIT_SCRIPT_INPUTS}
 	(tf-initialize! workspace [])
 
-task tf-reinit {workspace=auto} : ${std-tool-prep ()}, ${SOURCES_TF} ${TF_BACKEND_FILES} ${TF_SCRIPT_INPUTS}
+task tf-reinit {workspace=auto} : ${SOURCES_TF} ${TF_BACKEND_FILES} ${TF_INIT_SCRIPT_INPUTS}
 	(tf-initialize! workspace ["-reconfigure"])
 
 # Task: tf-plan
 # Plans the workspace. Does not init on failure.
-task tf-plan {workspace=auto} : ${std-tool-prep ()}, ${SOURCES_TF} ${TF_VAR_FILES} ${TF_SCRIPT_INPUTS}
+task tf-plan {workspace=auto} : ${SOURCES_TF} ${TF_VAR_FILES} ${TF_SCRIPT_INPUTS}
 	(tf-run! workspace (concat ["plan"] (tf-input-flags ()) (tf-var-flags ()) TF_FLAGS))
 
-task tf-destroy-plan {workspace=auto} : ${std-tool-prep ()}, ${SOURCES_TF} ${TF_VAR_FILES} ${TF_SCRIPT_INPUTS}
+task tf-destroy-plan {workspace=auto} : ${SOURCES_TF} ${TF_VAR_FILES} ${TF_SCRIPT_INPUTS}
 	(tf-run! workspace (concat ["plan", "-destroy"] (tf-input-flags ()) (tf-var-flags ()) TF_FLAGS))
 
 # Task: tf-apply
 # Applies the workspace.
-task tf-apply {workspace=auto} : ${std-tool-prep ()}, ${SOURCES_TF} ${TF_VAR_FILES} ${TF_SCRIPT_INPUTS}
+task tf-apply {workspace=auto} : ${SOURCES_TF} ${TF_VAR_FILES} ${TF_SCRIPT_INPUTS}
 	(tf-run! workspace (concat ["apply"] (tf-input-flags ()) (tf-var-flags ()) TF_FLAGS))
 
 # Task: tf-destroy
 # Destroys the workspace.
-task tf-destroy {workspace=auto} : ${std-tool-prep ()}, ${SOURCES_TF} ${TF_VAR_FILES} ${TF_SCRIPT_INPUTS}
+task tf-destroy {workspace=auto} : ${SOURCES_TF} ${TF_VAR_FILES} ${TF_SCRIPT_INPUTS}
 	(tf-run! workspace (concat ["destroy"] (tf-input-flags ()) (tf-var-flags ()) TF_FLAGS))
 
-task tf-import {workspace=auto} {address=auto} {id=auto} : ${std-tool-prep ()}, ${SOURCES_TF} ${TF_VAR_FILES} ${TF_SCRIPT_INPUTS}
+task tf-import {workspace=auto} {address=auto} {id=auto} : ${SOURCES_TF} ${TF_VAR_FILES} ${TF_SCRIPT_INPUTS}
 	let target = tf-operand (if (eq? address "auto") then (get "address" TF_IMPORT) else address) "Terraform import address"
 	let resource = tf-operand (if (eq? id "auto") then (get "id" TF_IMPORT) else id) "Terraform import id"
 	(tf-run! workspace (concat ["import"] (tf-input-flags ()) (tf-var-flags ()) TF_FLAGS [target, resource]))
 
-task tf-unlock {workspace=auto} {lock} {force=no} : ${std-tool-prep ()}, ${SOURCES_TF} ${TF_SCRIPT_INPUTS}
+task tf-unlock {workspace=auto} {lock} {force=no} : ${SOURCES_TF} ${TF_SCRIPT_INPUTS}
 	let identifier = tf-operand lock "Terraform lock id"
 	let flags = if (eq? force "yes") then ["-force"] elif (eq? force "no") then [] else (fail! "force must be yes or no")
 	if ((tf-noninteractive? ()) and (eq? force "no"))
@@ -103,38 +104,38 @@ task tf-unlock {workspace=auto} {lock} {force=no} : ${std-tool-prep ()}, ${SOURC
 
 # Task: tf-fmt
 # Formats sources in the project tree, not a copy.
-task tf-fmt : ${std-tool-prep ()}, ${SOURCES_TF}
+task tf-fmt : ${SOURCES_TF}
 	env: $TF_ENV $...CMD env -u TF_WORKSPACE ${x/terraform} $TF_GLOBAL_FLAGS fmt -recursive $TF_FLAGS $TF_SOURCE_PATH
 
 # Task: tf-lint
 # Fails when formatting is stale.
-task tf-lint : ${std-tool-prep ()}, ${SOURCES_TF}
+task tf-lint : ${SOURCES_TF}
 	env: $TF_ENV $...CMD env -u TF_WORKSPACE ${x/terraform} $TF_GLOBAL_FLAGS fmt -check -recursive $TF_FLAGS $TF_SOURCE_PATH
 
 # Task: tf-refresh
 # Refreshes state.
-task tf-refresh {workspace=auto} : ${std-tool-prep ()}, ${SOURCES_TF} ${TF_VAR_FILES} ${TF_SCRIPT_INPUTS}
+task tf-refresh {workspace=auto} : ${SOURCES_TF} ${TF_VAR_FILES} ${TF_SCRIPT_INPUTS}
 	(tf-run! workspace (concat ["apply", "-refresh-only"] (tf-input-flags ()) (tf-var-flags ()) TF_FLAGS))
 
 # Task: tf-list
 # Lists state addresses.
-task tf-list {workspace=auto} : ${std-tool-prep ()}, ${SOURCES_TF} ${TF_SCRIPT_INPUTS}
+task tf-list {workspace=auto} : ${SOURCES_TF} ${TF_SCRIPT_INPUTS}
 	(tf-run! workspace (concat ["state", "list"] TF_FLAGS))
 
 # Task: tf-output
 # Prints outputs.
-task tf-output {workspace=auto} {format=text} : ${std-tool-prep ()}, ${SOURCES_TF} ${TF_SCRIPT_INPUTS}
+task tf-output {workspace=auto} {format=text} : ${SOURCES_TF} ${TF_SCRIPT_INPUTS}
 	let flags = if (eq? format "text") then [] elif (eq? format "json") then ["-json"] else (fail! "format must be text or json")
 	(tf-run! workspace (concat ["output"] flags TF_FLAGS))
 
-task tf-schema {workspace=auto} : ${std-tool-prep ()}, ${SOURCES_TF} ${TF_SCRIPT_INPUTS}
+task tf-schema {workspace=auto} : ${SOURCES_TF} ${TF_SCRIPT_INPUTS}
 	(tf-run! workspace (concat ["providers", "schema", "-json"] TF_FLAGS))
 
-task tf-info : ${std-tool-prep ()}
+task tf-info
 	env: $TF_ENV $...CMD env -u TF_WORKSPACE ${x/terraform} $TF_GLOBAL_FLAGS version $TF_FLAGS
 
 # Live-state exports are explicit tasks, never cached from source timestamps.
-task tf-export {workspace=auto} {kind=outputs} : ${std-tool-prep ()}, ${SOURCES_TF} ${TF_SCRIPT_INPUTS} ${std-sdk-file "src/km/sdk/tf/export.py"}
+task tf-export {workspace=auto} {kind=outputs} : ${SOURCES_TF} ${TF_SCRIPT_INPUTS} ${std-sdk-file "src/km/sdk/tf/export.py"}
 	let ws = tf-ws workspace
 	let operation = if (eq? kind "outputs") then ["output", "-json"] elif (eq? kind "schema") then ["providers", "schema", "-json"] else (fail! "kind must be outputs or schema")
 	(tf-sync! ws)
@@ -150,7 +151,7 @@ task tf-export {workspace=auto} {kind=outputs} : ${std-tool-prep ()}, ${SOURCES_
 
 # Task: tf-shell
 # Opens a shell in the workspace directory.
-task tf-shell {workspace=auto} : ${std-tool-prep ()}, ${SOURCES_TF} ${TF_SCRIPT_INPUTS}
+task tf-shell {workspace=auto} : ${SOURCES_TF} ${TF_SCRIPT_INPUTS} ${std-sdk-file "src/km/sdk/tf/shell.sh"}
 	let ws = tf-ws workspace
 	(tf-sync! ws)
 	let root = abspath (joinpath TF_RUN_PATH ws)

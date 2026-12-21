@@ -200,27 +200,30 @@ Adapt the cleanup path if `SECRETS_FILE` is overridden.
 
 ## OpenCode
 
-OpenCode prep checks `x/opencode` but does not install it automatically. Run
+With `opencode` selected, `setup` runs `opencode-prep`. This checks
+`x/opencode` but does not install it automatically. Run
 `opencode-install` explicitly, or set typed `OPENCODE_REQUIRE_CLI=false` for
 assets-only setup. Use `--tool opencode=PATH` to select a CLI. The explicit
 installer runs the upstream installer when the selected tool is unavailable;
-it does not modify the override path. Prep honors
-`GITDEPS_FILE`, including an empty value disabling dependency provisioning.
+it does not modify the override path. Reconciliation uses the current dependency
+tree; run `kame deps` first if you use dependency skills. Missing checkouts
+can otherwise cause formerly selected managed links to be removed.
 Dependency `docs/skills/*/SKILL.md` skills are selected by
 default; duplicate skill names fail. Existing unmanaged content is preserved.
-`OPENCODE_LINKS_FILE` records only links created by prep in this project.
+`OPENCODE_LINKS_FILE` records only links created by `opencode-prep` in this project.
 Deselection removes an owned link only if its exact target is unchanged;
 pre-existing or user-replaced paths are not adopted or deleted. Source relocation
 conflicts need manual review.
 
-The SDK's default config already includes `.opencode/rules/*` as instructions.
+The optional `opencode` link in `SDK_CONFIGS` provides a template that already
+includes `.opencode/rules/*` as instructions.
 A consumer-owned config must opt in itself, for example:
 
 ```json
 {"instructions": [".opencode/rules/YOUR_RULE.md"]}
 ```
 
-Prep never rewrites consumer configuration.
+Setup never rewrites consumer configuration.
 
 ## Managed config links
 

@@ -29,7 +29,8 @@ so an empty module list provides the core commands. `SDK_MODULES` selects the re
 `py`, `js`, `cljs`, `sh`, `www`, `tools`, `mise`, `github`, `opencode`, `release`,
 `secrets`, `appdeploy`, `aws`, `tf`, `cloudflare`.
 
-By default the SDK discovers optional modules as `src/km/sdk/*/config.km`, in directory order.
+`SDK_MODULES` defaults to `[]`. Discovery of `src/km/sdk/*/config.km`
+defines available names, not which modules run.
 `SDK_MODULES` accepts a typed list or space-separated text; explicit selections
 load in the given order. Loading requires a native Kame with batch includes and
 read access to the SDK's `src/km/sdk/` directory. For an SDK outside the project
@@ -53,12 +54,13 @@ With no target, `kame` runs `help`.
 | --- | --- |
 | `help` / `help-vars` | List contributed commands / SDK defaults and derived expressions with source locations, without evaluating secrets. |
 | `info` | Show project identity; revision is printed, not baked into paths. |
-| `prep` | Link SDK config and install requested tools. |
+| `deps` | Provision configured GitHub and manifest checkouts. |
+| `setup` | Install selected tools and packages, link requested configs and reconcile selected integrations. |
 | `build` | Build contributed outputs. |
 | `check`, `fmt`, `audit` | Check, format and audit. |
 | `test` | Run contributed tests. |
 | `run` | Prepare runtime files; does not start a server. |
-| `shell` | Start `PROJECT_SHELL` through `CMD` with project identity; does not run prep. |
+| `shell` | Start `PROJECT_SHELL` through `CMD` with project identity; no setup. |
 | `dist-info` | Observe declared distribution members on disk without building them. |
 | `dist` / `dist-archive` | Prepare distribution files / archive declared `DIST_ALL` files under `PATH_DIST_ARCHIVE`. |
 | `do clean` | Conservatively clean unchanged, historically owned outputs on supported hosts. |
@@ -66,7 +68,7 @@ With no target, `kame` runs `help`.
 
 The lifecycle is expressed through these lists:
 
-`PREP_ALL`, `BUILD_ALL`, `CHECK_ALL`, `FMT_ALL`, `AUDIT_ALL`, `TEST_ALL`,
+`DEPS_TASKS`, `SETUP_TASKS`, `BUILD_ALL`, `CHECK_ALL`, `FMT_ALL`, `AUDIT_ALL`, `TEST_ALL`,
 `RUN_ALL`, `DIST_ALL`, and `DIST_TASKS`. Modules append with `+=`; projects can
 append after the include. `CLEAN_ALL` is retired: cleanup does not recursively
 delete arbitrary project directories. `DIST_ALL` is the publication manifest;
@@ -80,9 +82,31 @@ diagnostics.
 
 `dist-info` deduplicates/sorts the declared manifest and reports byte sizes for
 present regular files, `missing`, `symlink` (including dangling links), or
-`not-file`. It does not run prep, demand missing producers, or make a fresh
+`not-file`. It does not run setup, demand missing producers, or make a fresh
 distribution; it reports the current disk state. It uses Bash/GNU `stat`, not
 file-content reads. Publication performs its own stricter validation.
+
+## Moving from prep
+
+`prep` and `PREP_ALL` are retired. There are no compatibility aliases.
+
+1. Set `SDK_MODULES` explicitly. Include `sh` to run Bash tests, `tools`
+   for manifest checkout or vendored tools, and `github` for `USE_GITHUB`.
+   Language-specific source and test defaults now live with their modules.
+2. Move checkout contributions to `DEPS_TASKS` and installation or configuration
+   contributions to `SETUP_TASKS`. Replace project prerequisites on `prep`
+   with the specific files or tasks needed by each producer.
+3. Select any desired links in `SDK_CONFIGS` (`editorconfig`, `prettierrc`,
+   `biome`, `opencode`, `ruff`) and requested packages in `USE_TOOLS`.
+   Both default to `[]`; `multiplex` is no longer implicitly installed.
+4. Run `kame deps` before `kame setup`, then run build, verification or release
+   commands. Use separate invocations so checkout and package changes are
+   visible to source discovery. Skip either step if it has no contributions.
+
+Ordinary SDK phases do not depend on either bootstrap task. This is not an
+offline guarantee: project rules, tool wrappers and package runners have their
+own effects. Explicit `py-dist-prune` still requires `deps` to avoid treating
+absent checkouts as deleted sources.
 
 ## Rule arguments
 
@@ -181,6 +205,6 @@ Retired aggregates have no replacement because the phase lists are the interface
 `SHORTCODES`, `SYSTEM_PACKAGE_MANAGER`, and the colour variables.
 
 Task aliases are not retained: use `check` rather than `lint`, `tf-init` rather
-than `tf-workspace`, `cljs-build` rather than `cljs-check`, and `test` for the
-std-owned shell tests rather than `sh-test`. Python dependency copies are part
+than `tf-workspace` and `cljs-build` rather than `cljs-check`. With `sh`
+enabled, `test` includes `sh-test`. Python dependency copies are part
 of `dist`, without a separate `py-dist-deps` aggregate.

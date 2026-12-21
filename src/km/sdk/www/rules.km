@@ -96,13 +96,13 @@ def www-runtime-source path = (if (not (in? (str PATH_RUN "/www/" path) WWW_RUNT
 
 # Task: www-build
 # Builds tidied HTML, transformed XML and CSS-as-JS outputs.
-task www-build : ${PREP_ALL}, ${WWW_BUILD_HTML} ${WWW_BUILD_XML} ${WWW_BUILD_CSS}
+task www-build : ${WWW_BUILD_HTML} ${WWW_BUILD_XML} ${WWW_BUILD_CSS}
 
-task www-css : ${PREP_ALL}, ${WWW_BUILD_CSS}
+task www-css : ${WWW_BUILD_CSS}
 
 # Task: www-dist
 # Copies web assets into WWW_DIST_PATH.
-task www-dist : ${PREP_ALL}, ${WWW_ALL}
+task www-dist : ${WWW_ALL}
 
 # Service: www-run
 # Serves WWW_SERVE_PATH, or the project root. Uses deps/extra when that package exists.
@@ -114,14 +114,14 @@ service www-run : run, ${std-sdk-file "src/km/sdk/www/serve.sh"} ${std-sdk-file 
 
 # Task: www-bundle
 # Builds the standalone page and the JS bundle it references.
-task www-bundle : ${PREP_ALL}, ${if WWW_BUNDLE then [(joinpath WWW_DIST_PATH "index.html")] else (fail! "enable bundle mode with --set WWW_BUNDLE=true")}
+task www-bundle : ${if WWW_BUNDLE then [(joinpath WWW_DIST_PATH "index.html")] else (fail! "enable bundle mode with --set WWW_BUNDLE=true")}
 
-task www-bundle-debug : ${PREP_ALL}, ${if WWW_BUNDLE_DEBUG then [(joinpath WWW_DIST_PATH "index.debug.html")] else (fail! "enable debug bundle mode with --set WWW_BUNDLE_DEBUG=true")}
+task www-bundle-debug : ${if WWW_BUNDLE_DEBUG then [(joinpath WWW_DIST_PATH "index.debug.html")] else (fail! "enable debug bundle mode with --set WWW_BUNDLE_DEBUG=true")}
 
-# Internal tasks: refresh tool versions after selected preparation.
-task www-tidy-version-check : ${std-tool-prep ()}
+# Internal tasks: probe the installed versions on each build.
+task www-tidy-version-check
 
-task www-xsltproc-version-check : ${std-tool-prep ()}
+task www-xsltproc-version-check
 
 # -----------------------------------------------------------------------------
 #
@@ -131,7 +131,7 @@ task www-xsltproc-version-check : ${std-tool-prep ()}
 
 # Artifact: tidied HTML
 # tidy exit 1 is a warning and is kept.
-rule ${PATH_BUILD}/html/{path:**}.html : ${str PATH_SRC "/html/" path ".html"} ${PATH_RUN}/.sdk/tidy-version.txt ${std-sdk-file "src/km/sdk/std/output.kash"} ${std-command-configs ()} | ${std-tool-prep ()}
+rule ${PATH_BUILD}/html/{path:**}.html : ${str PATH_SRC "/html/" path ".html"} ${PATH_RUN}/.sdk/tidy-version.txt ${STD_OUTPUT_INPUTS} ${std-command-configs ()}
 	(std-prepare-output! (first outputs))
 	let temporary = line $(mktemp -- (str (first outputs) ".XXXXXX"))
 	defer rm -f -- $temporary
@@ -144,7 +144,7 @@ rule ${PATH_BUILD}/html/{path:**}.html : ${str PATH_SRC "/html/" path ".html"} $
 
 # Artifact: transformed XML
 # Uses the stylesheet processing instruction in the document.
-rule ${PATH_BUILD}/xml/{path:**}.html : ${str PATH_SRC "/xml/" path ".xml"} ${PATH_RUN}/.sdk/xsltproc-version.txt ${SOURCES_XSLT} ${std-sdk-file "src/km/sdk/std/output.kash"} ${std-command-configs ()} | ${std-tool-prep ()}
+rule ${PATH_BUILD}/xml/{path:**}.html : ${str PATH_SRC "/xml/" path ".xml"} ${PATH_RUN}/.sdk/xsltproc-version.txt ${SOURCES_XSLT} ${STD_OUTPUT_INPUTS} ${std-command-configs ()}
 	(std-prepare-output! (first outputs))
 	let temporary = line $(mktemp -- (str (first outputs) ".XXXXXX"))
 	defer rm -f -- $temporary
@@ -161,7 +161,7 @@ rule ${PATH_RUN}/.sdk/xsltproc-version.txt : www-xsltproc-version-check ${STD_VE
 
 # Artifact: CSS compiled from JS
 # Evaluates a CSS-as-JS module. Requires @uicss.js on the bun path.
-rule ${PATH_BUILD}/css/{path:**}.css : ${str PATH_SRC "/css/" path ".js"} ${js-bun-config-state ()} ${js-bun-version-state ()}, ${js-bun-project-configs ()} ${std-sdk-file "src/km/sdk/std/output.kash"} ${std-command-configs ()} | ${js-bun-prep ()}
+rule ${PATH_BUILD}/css/{path:**}.css : ${str PATH_SRC "/css/" path ".js"} ${js-bun-config-state ()} ${js-bun-version-state ()}, ${js-bun-project-configs ()} ${STD_OUTPUT_INPUTS} ${std-command-configs ()}
 	(std-prepare-output! (first outputs))
 	let temporary = line $(mktemp -- (str (first outputs) ".XXXXXX"))
 	defer rm -f -- $temporary

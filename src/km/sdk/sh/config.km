@@ -1,13 +1,18 @@
 # Module: sh
-# Format and audit shell sources.
-# No prep, test, info, or dist task: shell has no build product. Tests run
-# through std's test task, not a sh-test alias.
+# Format, audit and test shell scripts. No tool installation or build product.
 
 # -----------------------------------------------------------------------------
 #
 # SYMBOLS
 #
 # -----------------------------------------------------------------------------
+
+# Symbol: SOURCES_SH
+# Authored shell sources, excluding the test inventory.
+SOURCES_SH ?= std-glob ${PATH_SRC}/sh/**/*.sh
+# Symbol: TESTS_SH
+# Run each selected test as a separate Bash process.
+TESTS_SH ?= std-glob ${PATH_TESTS}/**/*.test.sh
 
 # Symbol: SH_FMT_OPTS
 # shfmt flags. -w writes the formatted source.
@@ -24,9 +29,11 @@ SH_SOURCES ?= concat SOURCES_SH TESTS_SH
 CHECK_ALL += ["sh-audit"]
 FMT_ALL += ["sh-fmt"]
 AUDIT_ALL += ["sh-audit"]
+TEST_ALL += ["sh-test"]
 
 HELP += [{name: "sh-audit", kind: "task", summary: "Run shellcheck"}]
 HELP += [{name: "sh-fmt", kind: "task", summary: "Format shell with shfmt"}]
+HELP += [{name: "sh-test", kind: "task", summary: "Run selected Bash tests"}]
 
 include ./rules.km
 

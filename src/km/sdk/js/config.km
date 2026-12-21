@@ -1,7 +1,7 @@
 # Module: js
 # Check, format, test, bundle, and copy JavaScript and TypeScript.
 # Rules declare module copies and bundle output groups; js/bundle.kash owns
-# bundle staging and publication. Bun preparation is js/bun.km.
+# bundle staging and publication. js/bun.km tracks compiler inputs.
 # Browser bundles default to WWW_DIST_PATH when www is enabled. Intermediate
 # modules stay beneath JS_BUILD_PATH regardless of web distribution settings.
 # Consumer contracts: docs/ref-artifacts.md and docs/ref-runtime.md.
@@ -11,6 +11,13 @@
 # SYMBOLS
 #
 # -----------------------------------------------------------------------------
+
+# Symbol: TESTS_JS
+# JavaScript tests passed to Bun.
+TESTS_JS ?= std-glob ${PATH_TESTS}/**/*.test.js
+# Symbol: TESTS_TS
+# TypeScript tests passed to Bun.
+TESTS_TS ?= std-glob ${PATH_TESTS}/**/*.test.ts
 
 # Symbol: JS_BUNDLE_EXTERNAL
 # Module names passed to bun as --external. Empty adds no flags.
@@ -110,7 +117,7 @@ BUILD_ALL += JS_MODULE_OUTPUTS
 DIST_ALL += JS_MODULE_DIST
 DIST_ALL += if (gt? (count JS_BUNDLE_ENTRY) 0) then JS_BUNDLE_FILES else []
 DIST_ALL += if (gt? (count JS_SERVER_ENTRY) 0) then JS_SERVER_FILES else []
-PREP_ALL += if ((sdk-list USE_BUN) == []) then [] else ["js-prep"]
+SETUP_TASKS += if ((sdk-list USE_BUN) == []) then [] else ["js-prep"]
 
 HELP += [
     {

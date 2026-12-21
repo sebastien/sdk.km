@@ -1,5 +1,6 @@
 # Module: std
-# Functions, tasks and artifact rules. Included by config.km; loading defines work and does not run it.
+# Included by std/config.km. Exposes the core phases, project commands and
+# distribution rules. Checkout and setup have separate, explicit entry points.
 
 # -----------------------------------------------------------------------------
 #
@@ -11,10 +12,6 @@
 # SDK inventories so they remain comparable to authored settings and JSON data.
 def std-glob specs... = map str (wildcard ...specs)
 def std-map-paths from-pattern to-pattern sources = map str (subst from-pattern to-pattern sources)
-
-# Function: std-show-dist!
-# Prints the size of one distribution path, or missing.
-def std-show-dist! path = std-dist-info! [path]
 
 # Validate lexical boundaries without filesystem effects during loading.
 def std-within? root path = starts? (str (abspath root) "/") (str (abspath path))
@@ -53,13 +50,8 @@ def std-fmt-error text = str (std-paint red "[sdk]") " " text
 # Joins REL onto SDK_PATH while preserving explicit file identity.
 def std-sdk-file rel = joinpath SDK_PATH rel
 
-# Direct command/artifact entry points need selected tool preparation too.
-# Never depend on PREP_ALL here: it includes package tasks using these tools.
-# Tool-only entry points use order-only prep; Bun package config has a file barrier.
-def std-tool-prep () = (concat
-  (if (sdk-module? "tools") then ["tools-prep"] else [])
-  (if ((sdk-module? "mise") and ((sdk-enabled? "mise" USE_TOOLS) or (not (MISE_CONFIGS == [])))) then ["mise-prep"] else []))
-
+# Only explicit package installers need to bootstrap the configured CMD wrapper.
+def std-wrapper-setup () = if (empty? (std-command-configs ())) then [] else ["mise-prep"]
 def std-command-configs () = if (sdk-module? "mise") then MISE_CONFIGS else []
 
 include ./process.kash
@@ -86,11 +78,11 @@ def std-help-line item = str "  " (std-paint bold item.name) "  " item.summary
 def std-help-text () = HELP |> map std-help-line |> join "\n"
 
 # Function: std-help-page
-# Banner plus command list. Printed with out!, not a shell quote.
+# Render the registered commands once, including the selected modules.
 def std-help-page () = (str
     (std-paint bold "[sdk]")
     (if (blank? SDK_TITLE) then "" else (str " — " SDK_TITLE))
-    "\nprep   prepare tools and config\nbuild  produce outputs\nrun    prepare runtime files\ndist   assemble a distribution\ncheck  lint and typecheck\ntest   run tests\n\nCommands:\n"
+    "\n\nCommands:\n"
     (std-help-text ())
     "\n")
 
@@ -139,50 +131,46 @@ task std-archive-version-check
 # Runs DEFAULT_RULE. Kame does not pick the first rule.
 task default : ${DEFAULT_RULE}
 
-# Task: prep
-# Links SDK config and builds PREP_ALL.
-task prep : ${PREP_ALL}
+# Task: deps
+# Checkout is separate from setup. Run it first when setup reads dependencies.
+task deps : ${DEPS_TASKS}
 
-# Task: std-prep-config
+# Task: setup
+# Only requested configuration, tool and package changes; no source checkout.
+task setup : ${SETUP_TASKS}
+
+# Task: std-setup-config
 # Preserve consumer files without registering them as SDK-owned artifacts.
-task std-prep-config : ${std-sdk-file "src/km/sdk/std/process.kash"}
+task std-setup-config : ${std-sdk-file "src/km/sdk/std/process.kash"}
 	(map std-config! (sdk-list SDK_CONFIGS))
 
-# Shell tests are a std capability, independent of source linting selection.
-task std-test-shell : ${PREP_ALL}, ${TESTS_SH} ${std-sdk-file "src/km/sdk/std/env.sh"}
-	(map (path => (run! "bash" (std-sdk-file "src/km/sdk/std/env.sh") PATH_SRC PATH_DEPS PATH_RUN "bash" path)) TESTS_SH)
-
+# Ordinary phases consume the current checkout and environment. No setup edge.
 # Task: check
-# Runs CHECK_ALL after prep.
-task check : ${PREP_ALL}, ${CHECK_ALL}
+task check : ${CHECK_ALL}
 
 # Task: fmt
-# Runs FMT_ALL after prep.
-task fmt : ${PREP_ALL}, ${FMT_ALL}
+task fmt : ${FMT_ALL}
 
 # Task: audit
-# Runs AUDIT_ALL after prep.
-task audit : ${PREP_ALL}, ${AUDIT_ALL}
+task audit : ${AUDIT_ALL}
 
 # Task: build
-# Builds BUILD_ALL after prep.
-task build : ${PREP_ALL}, ${BUILD_ALL}
+task build : ${BUILD_ALL}
 
 # Task: run
-# Builds RUN_ALL after prep. Does not start a long-running service.
-task run : ${PREP_ALL}, ${RUN_ALL}
+# Prepare runtime files without starting a long-running service.
+task run : ${RUN_ALL}
 
 # Task: test
-# Runs TEST_ALL after prep.
-task test : ${PREP_ALL}, ${TEST_ALL}
+task test : ${TEST_ALL}
 
 # Task: dist
-# Builds DIST_ALL after prep.
-task dist : ${PREP_ALL}, ${DIST_TASKS} ${std-dist-files ()}
+# Build the explicit publication manifest and project distribution actions.
+task dist : ${DIST_TASKS} ${std-dist-files ()}
 
 # Task: dist-archive
 # Packs PATH_DIST into the formats listed in DIST_FORMATS.
-task dist-archive : ${PREP_ALL}, ${DIST_TASKS}, ${map (format => (str PATH_DIST_ARCHIVE "/" DIST_NAME ".tar." format)) (sdk-list DIST_FORMATS)}
+task dist-archive : ${DIST_TASKS}, ${map (format => (str PATH_DIST_ARCHIVE "/" DIST_NAME ".tar." format)) (sdk-list DIST_FORMATS)}
 
 # Task: help
 # Prints the phase summary and contributed commands.
@@ -211,7 +199,7 @@ task todo
 		grep -R -n -E "FIXME:|TODO:" $PATH_SRC ?
 
 # Task: shell
-# Opens PROJECT_SHELL through CMD with project identity exported. Does not prep.
+# Opens PROJECT_SHELL through CMD with project identity exported. No setup.
 task shell : ${std-sdk-file "src/km/sdk/std/shell.py"} ${std-sdk-file "src/km/sdk/std/env.sh"}
 	let command = sdk-list PROJECT_SHELL
 	if (command == [])

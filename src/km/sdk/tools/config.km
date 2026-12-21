@@ -38,7 +38,8 @@ GITDEPS_BIN ?= joinpath PATH_RUN "bin/git-deps"
 # Manifest path. Empty disables checkout.
 GITDEPS_FILE ?= if (exists? ./.gitdeps) then "./.gitdeps" elif (exists? ./.jjdeps) then "./.jjdeps" else ""
 
-PREP_ALL += ["tools-prep"]
+DEPS_TASKS += if (blank? GITDEPS_FILE) then [] else ["tools-gitdeps"]
+SETUP_TASKS += if (empty? (sdk-list USE_TOOLS)) then [] else ["tools-prep"]
 
 HELP += [{name: "tool-install", kind: "task", summary: "Install a whitelist or vendored tool: kame tool-install name=psql"}]
 

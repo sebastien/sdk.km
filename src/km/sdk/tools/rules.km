@@ -25,7 +25,8 @@ task tool-install {name} {manager=default} : ${TOOLS_WHITELIST} ${if (in? name [
 	if (not (in? name ["littlesecrets", "multiplex", "git-deps"]))
 		(tools-install! TOOLS_WHITELIST PATH_RUN (if (eq? manager "default") then TOOLS_MANAGER else manager) name)
 
-task tools-prep : ${map (name => (if (eq? name "git-deps") then GITDEPS_BIN else (joinpath PATH_RUN "bin" name))) (filter (name => (in? name ["littlesecrets", "multiplex", "git-deps"])) (sdk-list USE_TOOLS))}, tools-prep-packages, ${if (blank? GITDEPS_FILE) then [] else ["tools-gitdeps"]}
+# Setup installs requested executables only. Manifest checkout belongs to deps.
+task tools-prep : ${map (name => (if (eq? name "git-deps") then GITDEPS_BIN else (joinpath PATH_RUN "bin" name))) (filter (name => (in? name ["littlesecrets", "multiplex", "git-deps"])) (sdk-list USE_TOOLS))}, tools-prep-packages
 
 task tools-prep-packages : ${TOOLS_WHITELIST}
 	(map (name => (tools-install! TOOLS_WHITELIST PATH_RUN TOOLS_MANAGER name)) (filter-out (name => (in? name ["littlesecrets", "multiplex", "git-deps", "mise"])) (sdk-list USE_TOOLS)))

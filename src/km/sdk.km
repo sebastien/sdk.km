@@ -11,8 +11,9 @@ SDK_MODULES_AVAILABLE = filter-out "std" (map (file => (basename (dirname file))
 
 
 # Symbol: SDK_MODULES
-# Enabled modules. A typed list or space-separated text.
-SDK_MODULES ?= SDK_MODULES_AVAILABLE
+# Opt in with a typed list or space-separated text. Discovery never enables a
+# module; a new directory in the SDK must not change an existing project's graph.
+SDK_MODULES ?= []
 
 # Function: sdk-list
 # Typed lists retain spaces inside elements; legacy text splits on ASCII spaces.
@@ -38,12 +39,13 @@ def sdk-module? name = in? name SDK_MODULES_SELECTED
 
 include ./sdk/std/config.km
 
-# Owned by js. Loaded here so cljs and www can use it when js is off.
-include ./sdk/js/bun.km
+# Compose shared Bun definitions once, even with multiple web consumers.
+SDK_MODULE_FILES = (concat
+  (if ((sdk-module? "js") or (sdk-module? "cljs") or (sdk-module? "www")) then [./sdk/js/bun.km] else [])
+  (map (name => ./sdk/${name}/config.km) SDK_MODULES_SELECTED))
 
 # Validate once during loading, before any optional module registers outputs.
 if (std-validate-roots ())
-	# Compose the files together so modules can reference each other's definitions.
-	include ...(map (name => ./sdk/${name}/config.km) SDK_MODULES_SELECTED)
+	include ...SDK_MODULE_FILES
 
 # EOF

@@ -1,13 +1,19 @@
 # Module: cljs
 # Compiles ClojureScript with Squint.
-# No fmt, test, prep, or info task: Squint is a compiler only. Source inventory
-# stays in std.
+# No fmt, test, setup, or info task: Squint is a compiler only.
 
 # -----------------------------------------------------------------------------
 #
 # SYMBOLS
 #
 # -----------------------------------------------------------------------------
+
+# Symbol: CLJS_SOURCE_PATH
+# ClojureScript source root, also used for compiler-relative output names.
+CLJS_SOURCE_PATH ?= joinpath PATH_SRC "cljs"
+# Symbol: SOURCES_CLJS
+# Selected ClojureScript files beneath CLJS_SOURCE_PATH.
+SOURCES_CLJS ?= std-glob ${CLJS_SOURCE_PATH}/**/*.cljs
 
 # Symbol: CLJS_PACKAGE
 # Squint package specification; its executable is named squint.
@@ -23,7 +29,6 @@ CLJS_DIST_PATH ?= joinpath PATH_DIST "lib/cljs"
 # Tracking-only input that invalidates compiled outputs, not a compiler option.
 # Squint reads project-root squint.edn; this does not select its configuration.
 CLJS_CONFIG_INPUT ?= "./squint.edn"
-# CLJS_SOURCE_PATH and SOURCES_CLJS defaults live in std. Set SOURCES_CLJS to select files.
 # Symbol: CLJS_EXTENSION
 # Output suffix. Accepts a leading dot or a bare extension.
 CLJS_EXTENSION ?= "mjs"

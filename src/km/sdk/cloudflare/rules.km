@@ -45,7 +45,7 @@ task cloudflare-prep : ${CLOUDFLARE_PREP}
 	$...wrangler --version
 
 # Task: cloudflare-login
-# Interactive login. Not part of prep.
+# Interactive login. Not part of setup.
 task cloudflare-login : cloudflare-prep
 	let wrangler = cloudflare-command ()
 	$...wrangler login

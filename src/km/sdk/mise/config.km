@@ -23,7 +23,7 @@ MISE_CONFIGS ?= (sorted (unique (concat
     (flatmap (directory => std-glob ${directory}/*.toml)
       (mise-existing-dir (joinpath root "conf.d"))))) (mise-config-dirs ())))))
 
-PREP_ALL += (if ((sdk-enabled? "mise" USE_TOOLS) or (not (MISE_CONFIGS == []))) then ["mise-prep"]
+SETUP_TASKS += (if ((sdk-enabled? "mise" USE_TOOLS) or (not (MISE_CONFIGS == []))) then ["mise-prep"]
   else [])
 
 HELP += [{name: "mise-prep", kind: "task", summary: "Prepare managed mise and configured tools"}]

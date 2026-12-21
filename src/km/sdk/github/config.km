@@ -8,14 +8,14 @@
 # -----------------------------------------------------------------------------
 
 # Symbol: USE_GITHUB
-# Specs prepared by github-prep. Empty skips prep.
+# Repository specs provisioned by deps; an empty selection skips checkout.
 USE_GITHUB ?= []
 # Symbol: GITHUB_BASE_URL
 # HTTPS base used to recognize an existing origin.
 GITHUB_BASE_URL ?= "https://github.com"
 
 HELP += [{name: "github-install", kind: "task", summary: "Clone user/repo or user/repo@version into deps"}]
-PREP_ALL += if ((sdk-list USE_GITHUB) == []) then [] else ["github-prep"]
+DEPS_TASKS += if ((sdk-list USE_GITHUB) == []) then [] else ["github-prep"]
 
 include ./rules.km
 

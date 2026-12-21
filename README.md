@@ -42,30 +42,27 @@ Create `Kamefile` and select the modules the project needs:
 
 ```kame
 SDK_PATH = "./deps/sdk"
-SDK_MODULES = []
-SDK_CONFIGS = []
+SDK_MODULES = ["sh"]
 
 include ./deps/sdk/src/km/sdk.km
 
-PREP_ALL += ["project-prep"]
+SETUP_TASKS += ["project-setup"]
 
-task project-prep
+task project-setup
 	echo "Prepare project-specific tools here"
 ```
 
-Then run `kame help` and `kame project-prep`. The empty module list selects only
-the always-loaded core; use `["py", "js", "sh"]`, for example, to enable language
-modules. Inclusion does not clone dependencies or install tools. Commands
-such as `check`, `test`, `build` and `dist` run preparation too. The empty
-`SDK_CONFIGS` list skips the default editor and tool configuration links.
+Run `kame help` to see the core and shell commands. `kame setup` runs the
+project task above. `kame check` checks selected shell files without running
+setup. Omit `SDK_MODULES` for just the core.
 
 ## Goals and design
 
-- **Compose, don't prescribe.** `std` is always loaded; other modules are
-  selected through `SDK_MODULES`. The compatibility default still loads all
-  modules.
-- **Share a lifecycle.** Modules contribute to `prep`, `build`, `check`, `fmt`,
-  `audit`, `test`, `run`, `dist` and `release` through typed phase lists.
+- **Compose, don't prescribe.** Only `std` loads by default. Select modules
+  through `SDK_MODULES`, config links through `SDK_CONFIGS` and tools through
+  `USE_TOOLS`. All three lists default to empty.
+- **Share a lifecycle.** Modules contribute to `deps`, `setup`, `build`,
+  `check`, `fmt`, `audit`, `test`, `run` and `dist` through typed phase lists.
 - **Keep project choices explicit.** Configuration uses Kame values, output roots
   are configurable, and modules do not silently run vendor operations during
   inclusion.
@@ -76,14 +73,17 @@ such as `check`, `test`, `build` and `dist` run preparation too. The empty
 ## Example workflow
 
 ```sh
-kame prep       # prepare selected tools and project inputs
+kame deps       # provision configured repository checkouts, if any
+kame setup      # install selected tools and configure the project
 kame check      # run contributed checks
 kame test       # run contributed tests
 kame dist       # prepare declared distribution files
 ```
 
-`run` prepares runtime files; it does not start a server. Start service targets
-explicitly when needed.
+Run these as separate commands so discovery sees newly installed files.
+Build and verification do not invoke SDK setup, but third-party tools can
+still resolve packages. `run` prepares runtime files without starting a server.
+See [migration notes](docs/ref-sdk-interface.md#moving-from-prep) for existing projects.
 
 ## References
 

@@ -33,8 +33,9 @@ Copying refuses unmanaged or changed existing destinations. Legacy copies
 without receipts are not adopted, even when their bytes match. Use a new
 `PATH_DIST` or review/remove conflicting generated copies yourself.
 
-`kame py-dist-prune` runs prep to discover current sources but does not rebuild
-current Python outputs. It protects every current manifest member and removes
+`kame py-dist-prune` runs `deps` before inspecting sources, so a missing
+configured checkout does not silently shrink the inventory. It does not run
+setup or rebuild current Python outputs. It protects every current Python member and removes
 only stale, unchanged recorded files under `PATH_DIST/lib/py`. Modified or
 replaced files, links, linked parents and unmanaged files are preserved. A
 conflict makes the command fail, though other eligible files may already have

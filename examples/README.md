@@ -7,8 +7,8 @@ project, clone the SDK into `deps/sdk`, set `SDK_PATH = "./deps/sdk"`, and inclu
 For these examples, grant Kame read access to the SDK outside the example
 directory (`--allow-read=../../src/km`) alongside project reads. See the
 [SDK interface](../docs/ref-sdk-interface.md#include-and-module-selection).
-The examples set `SDK_CONFIGS = []` to skip linking the SDK's default editor and
-tool configuration into the example directories; remove that override to use those links.
+Each example opts into just the modules it uses. No configuration links,
+tool installations or checkouts are selected by default.
 
 | Example | Commands | Tools / effects |
 | --- | --- | --- |

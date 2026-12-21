@@ -1,7 +1,9 @@
 # Execution and toolchain
 
 SDK commands use typed configuration to prepare tools and run project commands.
-The include itself does not install tools or perform dependency checkouts.
+Inclusion, verification and artifact production do not schedule SDK setup
+or checkout. Run `kame deps` and `kame setup` separately as needed. These
+boundaries do not suppress third-party package resolution or project tasks.
 
 ## Command environment
 
@@ -15,19 +17,19 @@ Ordinary executable references use Kame's `x/` namespace. Override one with,
 for example, `kame --tool bun=/path/to/bun js-info`. Resolution uses Kame's
 startup `PATH`, not paths added later by `CMD` or mise; make the executable
 available there or pass `--tool`. SDK-managed executable artifacts retain their
-explicit path settings so preparation can install them first.
+explicit path settings so installation can produce them.
 
 With `mise` selected and a detected config, commands run through `MISE_BIN x --`;
-prep installs configured tools. `MISE_BIN` is an executable path. Review config
+`setup` installs configured tools. `MISE_BIN` is an executable path. Review config
 and run `kame mise-trust` explicitly when appropriate. The SDK does not call
-`trust` during prep; mise prompting or implicit trust depends on mise version and
+`trust` during setup; mise prompting or implicit trust depends on mise version and
 inherited security settings, so this is not an SDK-enforced trust policy.
 
 `shell` additionally exports `PROJECT`, `COMPONENT`, `TENANCY`, `ENVIRONMENT`,
 `DEPLOYMENT` and `SDK_PATH`. Ordinary commands inherit caller identity unless
 supplied explicitly. The shell uses `CMD`, including selected mise wrapping;
 overriding `CMD` also replaces its default project/dependency path setup. Shell
-startup does not run prep or install tools: prepare any managed wrapper first.
+startup does not run setup or install tools: prepare any managed wrapper first.
 
 `PROJECT_SHELL` is typed command argv, distinct from Kame's recipe-interpreter
 `SHELL`. Its default invokes an authored Python terminal boundary which starts
@@ -55,12 +57,13 @@ and `x/uv` selects uv; `PY_BANDIT_OPTS` adds arguments to `py-audit`. Review an 
 environment before changing its interpreter version. `USE_BUN` accepts Bun
 package specifications. JavaScript commands
 support Bun only; `--tool bun=PATH` and `CMD` override invocation, not compiler/runtime
-semantics. `js/bun.km` owns compiler preparation and is loaded with the core,
-including when `js` itself is disabled, so `cljs` and `www` can use it. There is no runtime
+semantics. `js/bun.km` tracks compiler inputs and is loaded once when any of
+`js`, `cljs` or `www` is enabled. There is no runtime
 selector. The SDK does not install or pin Bun: provide it
 through the startup `PATH` or `--tool bun=PATH`. Package
-preparation is an intentional task on prep, not an
-installation-success stamp; empty `py-prep` and `js-prep` selections do nothing.
+installation is explicit through `setup`, `py-prep` or `js-prep`. Empty package
+selections do nothing. When mise wraps commands, these installers wait for
+`mise-prep` rather than for unrelated checkout or setup tasks.
 
 Whitelist package preparation uses `TOOLS_MANAGER` (`auto`, `brew`, `deb` or
 `rpm`). Direct `tool-install name=...` uses the same configured default when
@@ -86,8 +89,8 @@ release; it does not pin or verify the installer script or guarantee integrity.
 
 ## Dependency provisioning
 
-With `tools` selected, prep discovers `.gitdeps`, otherwise `.jjdeps`, and runs
-`git-deps checkout --missing` before phase source discovery. If both manifests
+With `tools` selected, `deps` discovers `.gitdeps`, otherwise `.jjdeps`, and runs
+`git-deps checkout --missing` (installing the managed binary if needed). If both manifests
 exist, `.gitdeps` wins; set `GITDEPS_FILE=./.jjdeps` or another explicit path to
 choose a manifest. An empty `GITDEPS_FILE` disables automatic provisioning.
 Manifest destinations are project-relative vendor inputs and are not rewritten
@@ -101,7 +104,8 @@ environment, so inherited `GIT_DEPS_FILE` and `GIT_DEPS_SOURCE` cannot redirect
 it. Existing paths follow the vendor's missing-only preservation policy;
 removing a manifest entry does not delete a checkout or change source discovery.
 
-GitHub prep clones only missing `owner/repo[@revision]` dependencies. Checkouts
+With `github` selected, `deps` clones only missing `owner/repo[@revision]`
+dependencies listed in `USE_GITHUB`. Checkouts
 live under `PATH_DEPS/owner~repo`, preserving owner identity and flat
 dependency discovery. Old `PATH_DEPS/repo` checkouts are not migrated
 automatically.
@@ -115,14 +119,12 @@ an existing development revision alone, or use a tag/full commit for a stable pi
 
 ## Direct artifact requests and shell tools
 
-Direct compiler/transform artifact requests prepare selected `tools`/`mise`
-prerequisites without running unrelated `PREP_ALL` contributions. Bun artifacts
-also wait for `USE_BUN` preparation when `js` is selected. Python/JS package
-preparation waits for selected runtime/tool setup.
+Direct compiler and transform requests use the installed toolchain, just like
+`build` and `dist`. They do not schedule `tools-prep`, `mise-prep` or `js-prep`.
 
 Content-producing tools are fingerprinted by their reported version text. Bun
-outputs use the private `PATH_RUN/.sdk/bun-version.txt` snapshot refreshed after
-selected prep with `CMD` and `x/bun --version`; HTML and XML transforms use separate Tidy
+outputs use the private `PATH_RUN/.sdk/bun-version.txt` snapshot refreshed
+with `CMD` and `x/bun --version`; HTML and XML transforms use separate Tidy
 (`-version`) and `xsltproc` (`--version`) snapshots. Archives track GNU tar and the
 selected compressor (gzip, bzip2 or xz). Compare-before-replace preserves each
 snapshot when its reported text is unchanged, so unrelated outputs remain reusable.
@@ -132,10 +134,9 @@ These snapshots do not fingerprint executable bytes: replacing a binary without
 changing its version report is not detected.
 
 With `js` selected, compiler artifacts share the private
-`PATH_RUN/.sdk/js-config.json` file. Its producer runs selected prep first, then
-records only paths/SHA-256 digests from `JS_BUILD_CONFIGS`. Compiler configuration
-discovery follows this file barrier, so manifests, lockfiles and compiler configs
-created, edited or removed by `bun add` are observed in the same invocation.
+`PATH_RUN/.sdk/js-config.json` file. Its producer records only paths/SHA-256
+digests from `JS_BUILD_CONFIGS` in the current checkout. Run package setup
+before starting the build so the inventory includes newly created files.
 The default inventory also tracks project `bunfig.toml` and `.npmrc`, whose build
 and package-resolution settings can change Bun output, plus root
 `tsconfig*.json`/`jsconfig*.json` files so conventional inherited configs stay
@@ -143,16 +144,14 @@ fresh. Global user config is not scanned. Add non-root or nonconventional
 extended-config paths to `JS_BUILD_CONFIGS` explicitly.
 When `js` is selected, Squint and CSS-as-JS also cross the barrier before reading
 their own configs.
-An unchanged digest file permits reuse even though intentional package prep reruns;
-it is not an installation-success stamp. The snapshot contains no config contents,
+The snapshot is not an installation-success stamp. It contains no config contents,
 is not published, and can be regenerated without recompiling unchanged artifacts.
 Overriding `JS_BUILD_CONFIGS` replaces only the project configuration inventory.
 The command configuration and SDK output guard remain mandatory inputs.
 Bundle and server producers also track `js/bundle.kash` directly.
 
 Without `js`, standalone Squint and CSS-as-JS transforms still track project Bun
-package/compiler settings directly; only tool installation order remains
-order-only.
+package/compiler settings directly.
 
 Producer dependencies:
 
@@ -174,9 +173,7 @@ while an identical repeat still reuses the result.
 
 Manifests, lockfiles, configuration and scripts are tracked file inputs; source
 membership is recomputed from the typed inventories on every invocation, so
-additions and removals need no stamp. Order-only edges only install tools before
-the recipe that invokes them; prep-created configuration is observed afterwards
-through file-level barriers instead of assuming the installer changed it.
+additions and removals need no stamp.
 
 No recursive tree copy or success stamp remains: copies are per-file declared
 artifacts, version snapshots record probe output rather than success, and the
@@ -184,5 +181,6 @@ private `opencode-links.tsv` / `py-dist` records are bookkeeping, not artifacts.
 
 Shell audit/format selection uses typed `SOURCES_SH` and `SH_SOURCES`
 lists, with `--tool shellcheck=PATH` / `--tool shfmt=PATH` overrides and typed `*_OPTS` lists.
-Direct tasks wait for `PREP_ALL`; install tools explicitly or contribute their
-preparation through that list. Empty selections invoke no linter or formatter.
+Install tools explicitly before invoking these tasks. Empty selections invoke
+no linter or formatter. With `sh` selected, `sh-test` runs `TESTS_SH` through
+the project environment and contributes to `test`, independently of linting.

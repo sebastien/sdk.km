@@ -56,9 +56,8 @@ CMD ?= (concat
 PROJECT_SHELL ?= ["python3", (std-sdk-file "src/km/sdk/std/shell.py")]
 
 # Symbol: USE_TOOLS
-# Space-separated tools prep should install. Defined here so a module can
-# contribute before the tools file is loaded. "mise" requests the mise binary.
-USE_TOOLS ?= "multiplex"
+# Tools to install during setup. Shared by tools and mise; none by default.
+USE_TOOLS ?= []
 
 # Roots must be explicit project-local paths. Publication validates them again.
 # Symbol: PATH_SRC
@@ -115,10 +114,7 @@ COMPRESS_XZ_LEVEL ?= "9"
 # MAJOR.MINOR.PATCH. Empty means "read ./VERSION in the recipe".
 PROJECT_VERSION ?= ""
 
-# Symbol: SOURCES_PY
-# Python sources.
-SOURCES_PY ?= if (sdk-module? "py") then (py-project-sources ()) else (std-glob ${PATH_SRC}/py/**/*.py)
-
+# Shared inputs: js bundles and www asset trees both consume these inventories.
 # Symbol: SOURCES_JS
 # JavaScript sources.
 SOURCES_JS ?= std-glob ${PATH_SRC}/js/**/*.js
@@ -127,21 +123,6 @@ SOURCES_JS ?= std-glob ${PATH_SRC}/js/**/*.js
 # TypeScript sources.
 SOURCES_TS ?= std-glob ${PATH_SRC}/ts/**/*.ts
 
-# Symbol: CLJS_SOURCE_PATH
-# ClojureScript source root.
-CLJS_SOURCE_PATH ?= joinpath PATH_SRC "cljs"
-# Symbol: SOURCES_CLJS
-# ClojureScript sources.
-SOURCES_CLJS ?= std-glob ${CLJS_SOURCE_PATH}/**/*.cljs
-
-# Symbol: SOURCES_SH
-# Shell sources.
-SOURCES_SH ?= std-glob ${PATH_SRC}/sh/**/*.sh
-
-# Symbol: SOURCES_HTML
-# HTML sources.
-SOURCES_HTML ?= std-glob ${PATH_SRC}/html/**/*.html
-
 # Symbol: SOURCES_CSS
 # CSS sources.
 SOURCES_CSS ?= std-glob ${PATH_SRC}/css/**/*.css
@@ -149,14 +130,6 @@ SOURCES_CSS ?= std-glob ${PATH_SRC}/css/**/*.css
 # Symbol: SOURCES_CSS_JS
 # CSS written as JavaScript modules.
 SOURCES_CSS_JS ?= std-glob ${PATH_SRC}/css/**/*.js
-
-# Symbol: SOURCES_XML
-# XML sources.
-SOURCES_XML ?= std-glob ${PATH_SRC}/xml/**/*.xml
-
-# Symbol: SOURCES_XSLT
-# XSLT stylesheets.
-SOURCES_XSLT ?= std-glob ${PATH_SRC}/xslt/**/*.xslt
 
 # Symbol: SOURCES_JSON
 # JSON sources.
@@ -168,32 +141,13 @@ SOURCES_DATA ?= std-glob :+files ${PATH_SRC}/data/**
 # Files under the static tree.
 SOURCES_STATIC ?= std-glob :+files ${PATH_SRC}/static/**
 
-# Symbol: TF_SOURCE_PATH
-# Terraform source root.
-TF_SOURCE_PATH ?= joinpath PATH_SRC "tf"
-# Symbol: SOURCES_TF
-# Terraform sources.
-SOURCES_TF ?= std-glob :+files ${TF_SOURCE_PATH}/**/*.tf
+# Symbol: DEPS_TASKS
+# Explicit checkout tasks. Run deps before discovering newly provisioned sources.
+DEPS_TASKS ?= []
 
-# Symbol: TESTS_PY
-# Python tests.
-TESTS_PY ?= std-glob ${PATH_TESTS}/**/*.test.py
-
-# Symbol: TESTS_JS
-# JavaScript tests.
-TESTS_JS ?= std-glob ${PATH_TESTS}/**/*.test.js
-
-# Symbol: TESTS_TS
-# TypeScript tests.
-TESTS_TS ?= std-glob ${PATH_TESTS}/**/*.test.ts
-
-# Symbol: TESTS_SH
-# Shell tests.
-TESTS_SH ?= std-glob ${PATH_TESTS}/**/*.test.sh
-
-# Symbol: PREP_ALL
-# Targets and files `prep` builds.
-PREP_ALL ?= []
+# Symbol: SETUP_TASKS
+# Explicit environment changes, never prerequisites of ordinary phases.
+SETUP_TASKS ?= []
 
 # Symbol: BUILD_ALL
 # Files `build` produces.
@@ -228,19 +182,18 @@ DIST_ALL ?= []
 DIST_TASKS ?= []
 
 # Symbol: SDK_CONFIGS
-# Selected config links. Existing regular files/directories are preserved.
-SDK_CONFIGS ?= (concat
-    ["editorconfig", "prettierrc", "biome", "opencode"]
-    (if (gt? (count SOURCES_PY) 0) then ["ruff"] else []))
+# Optional setup links: editorconfig, prettierrc, biome, opencode, ruff.
+# Existing regular files/directories are preserved.
+SDK_CONFIGS ?= []
 
 # Symbol: HELP
 # Command records contributed by modules: name, kind, summary.
 HELP ?= []
 
-PREP_ALL += ["std-prep-config"]
-TEST_ALL += ["std-test-shell"]
+SETUP_TASKS += if (empty? (sdk-list SDK_CONFIGS)) then [] else ["std-setup-config"]
 
-HELP += [{name: "prep", kind: "task", summary: "Link SDK config and prepare tools"}]
+HELP += [{name: "deps", kind: "task", summary: "Provision selected dependency checkouts"}]
+HELP += [{name: "setup", kind: "task", summary: "Install selected tools and configure the project"}]
 HELP += [{name: "build", kind: "task", summary: "Build project outputs"}]
 HELP += [{name: "check", kind: "task", summary: "Run contributed checks"}]
 HELP += [{name: "fmt", kind: "task", summary: "Format sources"}]
