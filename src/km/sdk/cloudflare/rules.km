@@ -14,19 +14,14 @@ def cloudflare-command () = (if ((list? CLOUDFLARE_COMMAND) and (not (CLOUDFLARE
 # Function: cloudflare-validate-pages!
 # Validate the selected publication tree, including runtime file checks.
 def cloudflare-validate-pages! ()
-	let declared = filter (path => (std-within? CLOUDFLARE_PAGES_PATH path)) (std-dist-files ())
+	let declared = filter (path => (std-within? CLOUDFLARE_PAGES_PATH path)) (dist-files ())
 	let actual = std-glob :+files ${CLOUDFLARE_PAGES_PATH}/**
-	(if ((sdk-module? "www") and WWW_BUNDLE and (in? (joinpath WWW_DIST_PATH "index.html") declared) and (not (std-within? CLOUDFLARE_PAGES_PATH JS_BUNDLE_OUTPUT))) then (fail! "the generated Pages index requires JS_BUNDLE_OUTPUT inside CLOUDFLARE_PAGES_PATH")
+	let linked = if (sdk-module? "www") then (www-page-assets declared) else []
+	if (not (empty? (filter-out (path => in? (str path) declared) linked)))
+		(fail! "generated Pages assets must be declared files inside CLOUDFLARE_PAGES_PATH")
+	(if ((declared == []) or (not ((sorted (map abspath declared)) == (sorted (map abspath actual)))) or (not ((std-glob :+symlinks ${CLOUDFLARE_PAGES_PATH}/**) == []))) then (fail! "Pages directory must contain exactly its declared DIST_FILES members, without symlinks")
   else nil)
-	(if ((sdk-module? "www") and WWW_BUNDLE and (in? (joinpath WWW_DIST_PATH "index.html") declared) and (not ((filter-out (path => (std-within? CLOUDFLARE_PAGES_PATH path)) (www-bundle-styles false)) == []))) then (fail! "the generated Pages index requires WWW_BUNDLE_STYLES inside CLOUDFLARE_PAGES_PATH")
-  else nil)
-	(if ((sdk-module? "www") and WWW_BUNDLE_DEBUG and (in? (joinpath WWW_DIST_PATH "index.debug.html") declared) and (not (std-within? CLOUDFLARE_PAGES_PATH JS_BUNDLE_DEBUG_OUTPUT))) then (fail! "the generated Pages debug index requires JS_BUNDLE_DEBUG_OUTPUT inside CLOUDFLARE_PAGES_PATH")
-  else nil)
-	(if ((sdk-module? "www") and WWW_BUNDLE_DEBUG and (in? (joinpath WWW_DIST_PATH "index.debug.html") declared) and (not ((filter-out (path => (std-within? CLOUDFLARE_PAGES_PATH path)) (www-bundle-styles true)) == []))) then (fail! "the generated Pages debug index requires WWW_BUNDLE_DEBUG_STYLES inside CLOUDFLARE_PAGES_PATH")
-  else nil)
-	(if ((declared == []) or (not ((sorted (map abspath declared)) == (sorted (map abspath actual)))) or (not ((std-glob :+symlinks ${CLOUDFLARE_PAGES_PATH}/**) == []))) then (fail! "Pages directory must contain exactly its declared DIST_ALL files, without symlinks")
-  else nil)
-	return std-require-dist-files! declared
+	return dist-require-files! declared
 
 # -----------------------------------------------------------------------------
 #
@@ -52,7 +47,7 @@ task cloudflare-login : cloudflare-prep
 
 # Task: cloudflare-deploy-pages
 # Deploys the pages directory.
-task cloudflare-deploy-pages : cloudflare-prep, dist
+task cloudflare-deploy-pages : cloudflare-prep, dist, ${DIST_MANIFEST_INPUTS}
 	(cloudflare-validate-pages! ())
 	let wrangler = cloudflare-command ()
 	$...wrangler pages deploy $CLOUDFLARE_PAGES_PATH

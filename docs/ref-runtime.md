@@ -111,7 +111,7 @@ dependency discovery. Old `PATH_DEPS/repo` checkouts are not migrated
 automatically.
 Managed links use `PATH_RUN/bin/owner~repo` for an executable and
 `PATH_RUN/lib/py/owner~repo/repo` for a Python package; identical Python package
-names can still collide when published to `DIST_ALL`.
+names can still collide when published to `DIST_FILES`.
 Existing repository roots, including symlinked development checkouts, must match
 the configured remote and requested commit; a mismatch fails without checkout or
 fetch. Dirty files and detached HEAD are preserved. Omit the revision to leave

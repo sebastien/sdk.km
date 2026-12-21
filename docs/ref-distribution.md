@@ -1,6 +1,7 @@
 # Distribution
 
-`DIST_ALL` is a typed manifest of explicit regular-file paths beneath `PATH_DIST`,
+The built-in `dist` module owns `DIST_FILES`, a typed manifest of explicit
+regular-file paths beneath `PATH_DIST`,
 not a directory sync. It excludes `PATH_DIST_ARCHIVE`; additional
 distribution actions belong in `DIST_TASKS`, not the manifest. Archives include
 only declared files, including Python dependency package files. Stale files

@@ -38,7 +38,7 @@ tracking-only dependency (default `./squint.edn`); Squint itself reads the
 project-root file, so arbitrary config-file selection is not exposed.
 `cljs-build` requests those artifacts for both build and check phases.
 Distribution copies them under `CLJS_DIST_PATH` (default `PATH_DIST/lib/cljs`)
-and includes those copies in `DIST_ALL`; `CLJS_BUILD_PATH` remains the compiler
+and includes those copies in `DIST_FILES`; `CLJS_BUILD_PATH` remains the compiler
 output root.
 Raw JSX output is unsupported.
 
@@ -92,7 +92,7 @@ page. Without this typed flag, authored HTML (including `index.html` and
 `bundle.html`) remains ordinary tidied HTML. Bundle mode needs a complete JS
 build. Its page links declared bundle CSS by default. `WWW_BUNDLE_STYLES` selects
 published stylesheets, including project styles; every selection must be in
-`DIST_ALL`. URLs follow the configured output layout, and Pages deployment needs
+`DIST_FILES`. URLs follow the configured output layout, and Pages deployment needs
 the bundle and selected styles inside its root.
 Both bundle modes require the `js` module. In `src/html/index.html`, surround
 the development scripts and import map to replace with exactly one pair of

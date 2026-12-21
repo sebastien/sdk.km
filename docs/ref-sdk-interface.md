@@ -23,11 +23,11 @@ In project declarations, use `task`/`rule`, comma-separated lists, `{key: value}
 records, `true`/`false` booleans, and `${EXPR}` expansions. **Foreign-shell
 recipes** still use `@{EXPR}` for Kame interpolation.
 
-Install Kame separately; no Make bootstrap is shipped. `std` is always loaded,
-so an empty module list provides the core commands. `SDK_MODULES` selects the rest:
+Install Kame separately; no Make bootstrap is shipped. `std` and `dist` always
+load. Do not list them in `SDK_MODULES`, which selects optional modules:
 
 `py`, `js`, `cljs`, `sh`, `www`, `tools`, `mise`, `github`, `opencode`, `release`,
-`secrets`, `appdeploy`, `aws`, `tf`, `cloudflare`.
+`secrets`, `appdeploy`, `aws`, `tf`, `cloudflare`, `archive`.
 
 `SDK_MODULES` defaults to `[]`. Discovery of `src/km/sdk/*/config.km`
 defines available names, not which modules run.
@@ -62,19 +62,21 @@ With no target, `kame` runs `help`.
 | `run` | Prepare runtime files; does not start a server. |
 | `shell` | Start `PROJECT_SHELL` through `CMD` with project identity; no setup. |
 | `dist-info` | Observe declared distribution members on disk without building them. |
-| `dist` / `dist-archive` | Prepare distribution files / archive declared `DIST_ALL` files under `PATH_DIST_ARCHIVE`. |
+| `dist` | Build declared files and run distribution actions. |
+| `package` | With `archive` enabled, compress declared files under `PATH_DIST_ARCHIVE`. |
 | `do clean` | Conservatively clean unchanged, historically owned outputs on supported hosts. |
 | `py-dist-prune` | Explicitly remove recorded, unchanged stale Python copies; conflicts are preserved and reported. |
 
 The lifecycle is expressed through these lists:
 
-`DEPS_TASKS`, `SETUP_TASKS`, `BUILD_ALL`, `CHECK_ALL`, `FMT_ALL`, `AUDIT_ALL`, `TEST_ALL`,
-`RUN_ALL`, `DIST_ALL`, and `DIST_TASKS`. Modules append with `+=`; projects can
+`DEPS_TASKS`, `SETUP_TASKS`, `BUILD_OUTPUTS`, `CHECK_TASKS`, `FMT_TASKS`,
+`AUDIT_TASKS`, `TEST_TASKS`, `RUN_OUTPUTS`, `DIST_FILES`, and `DIST_TASKS`.
+Modules append with `+=`; projects can
 append after the include. `CLEAN_ALL` is retired: cleanup does not recursively
-delete arbitrary project directories. `DIST_ALL` is the publication manifest;
+delete arbitrary project directories. `DIST_FILES` is the publication manifest;
 see [Distribution](ref-distribution.md).
 
-`help-vars` lists source expressions and locations from std and selected SDK
+`help-vars` lists source expressions and locations from both core and selected SDK
 modules, not evaluated project/CLI values. It does not inspect consumer source
 files or fetch secret-bearing definitions. Native value inspection such as
 `kame do cat NAME` evaluates the value and is not a safe substitute for secret
@@ -85,6 +87,22 @@ present regular files, `missing`, `symlink` (including dangling links), or
 `not-file`. It does not run setup, demand missing producers, or make a fresh
 distribution; it reports the current disk state. It uses Bash/GNU `stat`, not
 file-content reads. Publication performs its own stricter validation.
+
+## Migrating phase lists and archives
+
+Rename project contributions and overrides before building. Old names no
+longer contribute to the graph.
+
+| Previous | Current |
+| --- | --- |
+| `BUILD_ALL`, `RUN_ALL` | `BUILD_OUTPUTS`, `RUN_OUTPUTS` |
+| `CHECK_ALL`, `FMT_ALL`, `AUDIT_ALL`, `TEST_ALL` | `CHECK_TASKS`, `FMT_TASKS`, `AUDIT_TASKS`, `TEST_TASKS` |
+| `DIST_ALL`, `std-dist-files ()` | `DIST_FILES`, `dist-files ()` |
+| `WWW_ALL`, `CLJS_DIST_OUTPUTS` | `WWW_DIST_FILES`, `CLJS_DIST_FILES` |
+| `PY_DIST`, `JS_MODULE_DIST`, `APPDEPLOY_DIST` | `PY_DIST_FILES`, `JS_MODULE_DIST_FILES`, `APPDEPLOY_DIST_FILES` |
+| `dist-archive` | Enable `archive` and run `kame package` |
+| `DIST_NAME`, `REVISION`, `DIST_FORMATS` | `ARCHIVE_NAME`, `ARCHIVE_REVISION`, `ARCHIVE_FORMATS` |
+| `COMPRESS_*_LEVEL` | `ARCHIVE_*_LEVEL` |
 
 ## Moving from prep
 
@@ -191,10 +209,10 @@ has no effect. The convention is one name per setting
 | `WWW_BUNDLE_UICSS`, `WWW_BUNDLE_CSS` | `WWW_BUNDLE_STYLES` |
 | `CLOUDFLARE_WRANGLER`, `CLOUDFLARE_BIN` | `CLOUDFLARE_COMMAND` (a complete typed argv list, including wrappers) |
 | `CLOUDFLARE_WRANGLER_PORT` | `CLOUDFLARE_PORT` |
-| `CLOUDFLARE_PAGES_ALL` | Retired. Deployment membership is `DIST_ALL` beneath `CLOUDFLARE_PAGES_PATH`. |
+| `CLOUDFLARE_PAGES_ALL` | Retired. Deployment membership is `DIST_FILES` beneath `CLOUDFLARE_PAGES_PATH`. |
 | `PROJECT_VERSION_FILE` | Retired. `VERSION` is the source; project tasks synchronize other files. See [Release](ref-release.md). |
 | `PATH_RUN_TASK`, `PATH_RUN_DEPS` | Retired. Logical tasks and declared file artifacts replace Make stamps and cache files. |
-| `PATH_DIST_PACKAGE` | Retired. Declare package outputs beneath `PATH_DIST` with `DIST_TASKS`. |
+| `PATH_DIST_PACKAGE` | Retired. Declare publishable outputs beneath `PATH_DIST` with `DIST_FILES`. |
 | `BASE_PATH`, `BASE_PYTHONPATH`, `BASE_LDLIBRARYPATH` | Retired. Set the environment launching Kame, or provide a typed `CMD` wrapper. |
 | `GIT`, `TERM` | Retired. Git and terminal settings come from the invoking environment. |
 | `MISE_DEBUG`, `MISE_QUIET` | Retired. Configure mise itself; the SDK passes no debug flags. |

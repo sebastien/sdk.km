@@ -13,8 +13,8 @@
 RELEASE_DEPLOY_URI ?= ""
 
 # Symbol: RELEASE_DEPLOY_FILES
-# Paths to publish. An empty list refuses to deploy.
-RELEASE_DEPLOY_FILES ?= DIST_ALL
+# Explicit subset of DIST_FILES. An empty list refuses to deploy.
+RELEASE_DEPLOY_FILES ?= dist-files ()
 
 # Symbol: RELEASE_REVISION
 # Required full Git commit ID. No automatic commit or implicit HEAD selection.

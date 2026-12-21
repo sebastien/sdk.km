@@ -16,11 +16,11 @@ def release-version ()
 
 # Function: release-path?
 # Publish an explicit nonempty subset of the declared distribution, not a tree.
-def release-path? path = in? (str path) (std-dist-files ())
+def release-path? path = in? (str path) (dist-files ())
 
 # Function: release-rsync-path
 # Preserve the distribution-relative tree instead of flattening file basenames.
-def release-rsync-path path = str (abspath PATH_DIST) "/./" (std-dist-relative path)
+def release-rsync-path path = str (abspath PATH_DIST) "/./" (dist-relative path)
 
 # Function: release-validate!
 # Run both before gates and immediately before irreversible operations.
@@ -46,9 +46,9 @@ def release-validate! ()
 	if ((not (string? RELEASE_REMOTE)) or (blank? RELEASE_REMOTE) or (starts? "-" RELEASE_REMOTE) or (includes? "\n" RELEASE_REMOTE))
 		(fail! "set RELEASE_REMOTE before release")
 	if ((not (list? RELEASE_DEPLOY_FILES)) or (empty? RELEASE_DEPLOY_FILES))
-		(fail! "RELEASE_DEPLOY_FILES must be a nonempty typed list of DIST_ALL files")
+		(fail! "RELEASE_DEPLOY_FILES must be a nonempty typed list of DIST_FILES members")
 	if (not (empty? (filter-out release-path? RELEASE_DEPLOY_FILES)))
-		(fail! (str "release files must be explicit file members of DIST_ALL beneath " PATH_DIST))
+		(fail! (str "release files must be explicit members of DIST_FILES beneath " PATH_DIST))
 	(nop $(git remote get-url --push -- $RELEASE_REMOTE))
 	(nop $(bash -c "command -v rsync"))
 	return version
@@ -79,9 +79,9 @@ task release-sync-version : release-write-version, ${RELEASE_VERSION_TASKS}
 # Task: release
 # Tags exactly the revision validated by ordered check/test/dist gates.
 # No nested Kame invocation: configuration and environment stay in this graph.
-task release : release-preflight, check, test, dist, ${std-sdk-file "src/km/sdk/std/process.kash"}
+task release : release-preflight, check, test, dist, ${DIST_MANIFEST_INPUTS}
 	let version = release-validate! ()
-	(std-require-dist-files! RELEASE_DEPLOY_FILES)
+	(dist-require-files! RELEASE_DEPLOY_FILES)
 	let tag = str "v" version
 	git tag -- $tag $RELEASE_REVISION
 	git push -- $RELEASE_REMOTE (str "refs/tags/" tag ":refs/tags/" tag)
@@ -90,9 +90,9 @@ task release : release-preflight, check, test, dist, ${std-sdk-file "src/km/sdk/
 
 # Task: release-deploy
 # Direct deployment uses the same gates, without creating or pushing a tag.
-task release-deploy : release-preflight, check, test, dist, ${std-sdk-file "src/km/sdk/std/process.kash"}
+task release-deploy : release-preflight, check, test, dist, ${DIST_MANIFEST_INPUTS}
 	(release-validate! ())
-	(std-require-dist-files! RELEASE_DEPLOY_FILES)
+	(dist-require-files! RELEASE_DEPLOY_FILES)
 	let files = map release-rsync-path RELEASE_DEPLOY_FILES
 	rsync -a --relative --mkpath --protect-args -- $files $RELEASE_DEPLOY_URI
 

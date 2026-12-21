@@ -68,7 +68,7 @@ def py-ownership-dir () = (if (std-output-root? PY_DIST_OWNERSHIP) then PY_DIST_
 # Resolve configured checkouts before pruning: an absent dependency must not
 # make its copies look stale. Current members are protected, not rebuilt.
 task py-dist-prune : deps, ${std-sdk-file "src/km/sdk/py/dist.py"}
-	x/python3 (std-sdk-file "src/km/sdk/py/dist.py") prune $PATH_DIST (py-ownership-dir ()) $PY_DIST
+	x/python3 (std-sdk-file "src/km/sdk/py/dist.py") prune $PATH_DIST (py-ownership-dir ()) $PY_DIST_FILES
 
 # Task: py-check
 # Lints Python sources with ruff. No-op when there are none.

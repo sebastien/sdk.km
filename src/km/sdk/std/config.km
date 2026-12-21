@@ -72,43 +72,12 @@ PATH_BUILD ?= "./build"
 # Symbol: PATH_RUN
 # Runtime and managed-tool root.
 PATH_RUN ?= "./run"
-# Symbol: PATH_DIST
-# Distribution root.
-PATH_DIST ?= "./dist"
 # Symbol: PATH_TESTS
 # Test root.
 PATH_TESTS ?= "./tests"
-# Symbol: PATH_DIST_ARCHIVE
-# Archive directory. Must stay under PATH_DIST.
-PATH_DIST_ARCHIVE ?= joinpath PATH_DIST "archive"
 # Shared Kash output guard, used by recipes and external installer processes.
 STD_OUTPUT_INPUTS = [(std-sdk-file "src/km/sdk/std/output.kash")]
 STD_VERSION_INPUTS = concat STD_OUTPUT_INPUTS [(std-sdk-file "src/km/sdk/std/process.kash")]
-STD_ARCHIVE_INPUTS = concat STD_OUTPUT_INPUTS [(std-sdk-file "src/km/sdk/std/process.kash")]
-
-# Optional pure suffix; never invoke Git/date while registering outputs.
-# Symbol: REVISION
-# Optional archive-name suffix. Not computed from Git.
-REVISION ?= ""
-# Symbol: DIST_NAME
-# Archive basename.
-DIST_NAME ?= str PROJECT (if (blank? REVISION) then "" else (str "-" REVISION))
-
-# Symbol: DIST_FORMATS
-# Space-separated archive formats: gz, bz2, xz.
-DIST_FORMATS ?= "gz bz2 xz"
-
-# Symbol: COMPRESS_GZ_LEVEL
-# gzip level, 1-9.
-COMPRESS_GZ_LEVEL ?= "9"
-
-# Symbol: COMPRESS_BZ2_LEVEL
-# bzip2 level, 1-9.
-COMPRESS_BZ2_LEVEL ?= "9"
-
-# Symbol: COMPRESS_XZ_LEVEL
-# xz level, 0-9.
-COMPRESS_XZ_LEVEL ?= "9"
 
 # Symbol: PROJECT_VERSION
 # MAJOR.MINOR.PATCH. Empty means "read ./VERSION in the recipe".
@@ -149,37 +118,29 @@ DEPS_TASKS ?= []
 # Explicit environment changes, never prerequisites of ordinary phases.
 SETUP_TASKS ?= []
 
-# Symbol: BUILD_ALL
+# Symbol: BUILD_OUTPUTS
 # Files `build` produces.
-BUILD_ALL ?= []
+BUILD_OUTPUTS ?= []
 
-# Symbol: CHECK_ALL
+# Symbol: CHECK_TASKS
 # Targets `check` runs.
-CHECK_ALL ?= []
+CHECK_TASKS ?= []
 
-# Symbol: FMT_ALL
+# Symbol: FMT_TASKS
 # Targets `fmt` runs.
-FMT_ALL ?= []
+FMT_TASKS ?= []
 
-# Symbol: AUDIT_ALL
+# Symbol: AUDIT_TASKS
 # Targets `audit` runs.
-AUDIT_ALL ?= []
+AUDIT_TASKS ?= []
 
-# Symbol: TEST_ALL
+# Symbol: TEST_TASKS
 # Targets `test` runs.
-TEST_ALL ?= []
+TEST_TASKS ?= []
 
-# Symbol: RUN_ALL
-# Targets `run` builds. This does not start a server.
-RUN_ALL ?= []
-
-# Symbol: DIST_ALL
-# Explicit files `dist` produces and archives/releases may publish.
-DIST_ALL ?= []
-
-# Symbol: DIST_TASKS
-# Additional distribution actions, separate from the publishable file manifest.
-DIST_TASKS ?= []
+# Symbol: RUN_OUTPUTS
+# Runtime files `run` builds. This does not start a server.
+RUN_OUTPUTS ?= []
 
 # Symbol: SDK_CONFIGS
 # Optional setup links: editorconfig, prettierrc, biome, opencode, ruff.
@@ -200,17 +161,6 @@ HELP += [{name: "fmt", kind: "task", summary: "Format sources"}]
 HELP += [{name: "audit", kind: "task", summary: "Run contributed audits"}]
 HELP += [{name: "test", kind: "task", summary: "Run contributed tests"}]
 HELP += [{name: "run", kind: "task", summary: "Prepare runtime files"}]
-HELP += [{name: "dist", kind: "task", summary: "Produce distribution files"}]
-HELP += [
-    {
-      name: "dist-archive",
-      kind: "task",
-      summary: "Pack dist into compressed archives"}]
-HELP += [
-    {
-      name: "dist-info",
-      kind: "task",
-      summary: "Show distribution files and sizes"}]
 HELP += [{name: "info", kind: "task", summary: "Show project identity"}]
 HELP += [{name: "todo", kind: "task", summary: "List TODO and FIXME comments"}]
 HELP += [

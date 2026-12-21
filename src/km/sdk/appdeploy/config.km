@@ -15,11 +15,11 @@ APPDEPLOY_SCRIPTS ?= ["env", "run", "check"]
 # Existing selected scripts; missing candidates are skipped.
 APPDEPLOY_SOURCES = filter exists? (map appdeploy-source (sdk-list APPDEPLOY_SCRIPTS))
 
-# Symbol: APPDEPLOY_DIST
+# Symbol: APPDEPLOY_DIST_FILES
 # Distribution paths for those scripts.
-APPDEPLOY_DIST = std-map-paths ${PATH_SRC}/sh/{name:*}.sh ${PATH_DIST}/{name}.sh APPDEPLOY_SOURCES
+APPDEPLOY_DIST_FILES = std-map-paths ${PATH_SRC}/sh/{name:*}.sh ${PATH_DIST}/{name}.sh APPDEPLOY_SOURCES
 
-DIST_ALL += APPDEPLOY_DIST
+DIST_FILES += APPDEPLOY_DIST_FILES
 
 HELP += [
     {

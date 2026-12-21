@@ -33,9 +33,9 @@ PY_DIST_OWNERSHIP ?= "./.sdk/py-dist"
 # Extra bandit arguments. An empty list adds none.
 PY_BANDIT_OPTS ?= []
 
-# Symbol: PY_DIST
+# Symbol: PY_DIST_FILES
 # Distribution copies of project Python sources and dependency package files.
-PY_DIST = (unique
+PY_DIST_FILES = (unique
     (concat
       (std-map-paths ${PATH_SRC}/py/{path:**}.py ${PATH_DIST}/lib/py/{path}.py SOURCES_PY)
       PY_DEPS_DIST))
@@ -50,11 +50,11 @@ PY_DEPS_DIST = std-map-paths ${PATH_DEPS}/{dep:*}/src/py/{path:**} ${PATH_DIST}/
 
 SETUP_TASKS += if ((sdk-list USE_PYTHON) == []) then [] else ["py-prep"]
 
-CHECK_ALL += ["py-check", "py-typecheck"]
-FMT_ALL += ["py-fmt"]
-AUDIT_ALL += ["py-audit"]
-TEST_ALL += ["py-test"]
-DIST_ALL += PY_DIST
+CHECK_TASKS += ["py-check", "py-typecheck"]
+FMT_TASKS += ["py-fmt"]
+AUDIT_TASKS += ["py-audit"]
+TEST_TASKS += ["py-test"]
+DIST_FILES += PY_DIST_FILES
 
 HELP += [{name: "py-check", kind: "task", summary: "Lint Python with ruff"}]
 HELP += [{name: "py-typecheck", kind: "task", summary: "Typecheck Python with ty"}]

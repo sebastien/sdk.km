@@ -1,6 +1,6 @@
 # Module: std
-# Included by std/config.km. Exposes the core phases, project commands and
-# distribution rules. Checkout and setup have separate, explicit entry points.
+# Included by std/config.km. Exposes project commands and common build phases.
+# Checkout and setup have separate, explicit entry points.
 
 # -----------------------------------------------------------------------------
 #
@@ -27,8 +27,8 @@ def std-unprotected-root? path =
 	(empty? (filter (root => ((eq? (str (abspath root)) (str (abspath path))) or (std-within? root path)))
 		[PATH_SRC, PATH_DEPS, PATH_TESTS, "./.git", "./.jj", "./.kame"]))
 
-def std-validate-roots () = (if ((std-output-root? PATH_BUILD) and (std-output-root? PATH_RUN) and (std-output-root? PATH_DIST) and (std-within? PATH_DIST PATH_DIST_ARCHIVE)) then true
-  else (fail! "output roots must be explicit project-local paths outside source/dependency/test/VCS/engine trees; archives must be inside PATH_DIST"))
+def std-validate-roots () = (if ((std-output-root? PATH_BUILD) and (std-output-root? PATH_RUN)) then true
+  else (fail! "build and run roots must be explicit project-local paths outside source/dependency/test/VCS/engine trees"))
 
 # Function: std-color-disabled?
 # True when NO_COLOR is 1 or true.
@@ -91,41 +91,11 @@ def std-help-page () = (str
 def std-version-text () = (if (blank? PROJECT_VERSION) then (if (exists? ./VERSION) then (strip (text (read ./VERSION))) else "")
   else PROJECT_VERSION)
 
-# Function: std-dist-file?
-# Publication members are explicit paths beneath PATH_DIST, excluding archives.
-def std-dist-file? path =
-	((starts? "./" path) or (starts? "../" path) or (starts? "/" path)) and
-	(std-within? PATH_DIST path) and (not (eq? (str (abspath path)) (str (abspath PATH_DIST_ARCHIVE)))) and
-	(not (std-within? PATH_DIST_ARCHIVE path))
-
-# Function: std-dist-files
-# Validate and stabilize the file manifest, including additions and removals.
-def std-dist-files () = std-dist-manifest (if (list? DIST_ALL) then (map str DIST_ALL) else nil)
-
-def std-dist-manifest paths = (if ((list? paths) and (empty? (filter-out std-dist-file? paths))) then (sorted (unique paths))
-  else (fail! (str
-      "DIST_ALL requires explicit file paths beneath " PATH_DIST ", outside " PATH_DIST_ARCHIVE "; put actions in DIST_TASKS")))
-
-def std-dist-relative path = relpath (str PATH_DIST) (str path)
-
-# Function: std-require-dist-files!
-# Explicit filesystem boundary: parent metadata reads must not demand producers.
-def std-require-dist-files! paths = std-check-dist-members! (str PATH_DIST) (map std-dist-relative paths)
-
-# Function: std-archive-files!
-# Verify file members at execution time; never recursively scan PATH_DIST.
-def std-archive-files! ()
-	let paths = std-dist-files ()
-	(std-require-dist-files! paths)
-	return map std-dist-relative paths
-
 # -----------------------------------------------------------------------------
 #
 # RULES
 #
 # -----------------------------------------------------------------------------
-
-task std-archive-version-check
 
 # Target: default
 # Runs DEFAULT_RULE. Kame does not pick the first rule.
@@ -146,31 +116,23 @@ task std-setup-config : ${std-sdk-file "src/km/sdk/std/process.kash"}
 
 # Ordinary phases consume the current checkout and environment. No setup edge.
 # Task: check
-task check : ${CHECK_ALL}
+task check : ${CHECK_TASKS}
 
 # Task: fmt
-task fmt : ${FMT_ALL}
+task fmt : ${FMT_TASKS}
 
 # Task: audit
-task audit : ${AUDIT_ALL}
+task audit : ${AUDIT_TASKS}
 
 # Task: build
-task build : ${BUILD_ALL}
+task build : ${BUILD_OUTPUTS}
 
 # Task: run
 # Prepare runtime files without starting a long-running service.
-task run : ${RUN_ALL}
+task run : ${RUN_OUTPUTS}
 
 # Task: test
-task test : ${TEST_ALL}
-
-# Task: dist
-# Build the explicit publication manifest and project distribution actions.
-task dist : ${DIST_TASKS} ${std-dist-files ()}
-
-# Task: dist-archive
-# Packs PATH_DIST into the formats listed in DIST_FORMATS.
-task dist-archive : ${DIST_TASKS}, ${map (format => (str PATH_DIST_ARCHIVE "/" DIST_NAME ".tar." format)) (sdk-list DIST_FORMATS)}
+task test : ${TEST_TASKS}
 
 # Task: help
 # Prints the phase summary and contributed commands.
@@ -180,7 +142,8 @@ task help
 # Task: help-vars
 # Prints authored configuration expressions without evaluating project values.
 task help-vars
-	let sources = concat (map std-sdk-file ["src/km/sdk.km", "src/km/sdk/std/config.km"]) (map (name => (std-sdk-file (str "src/km/sdk/" name "/config.km"))) (sdk-list SDK_MODULES))
+	let modules = concat SDK_CORE_MODULES SDK_MODULES_SELECTED
+	let sources = concat [(std-sdk-file "src/km/sdk.km")] (map (name => (std-sdk-file (str "src/km/sdk/" name "/config.km"))) modules)
 	let program = """/^[A-Z][A-Z0-9_]*[[:space:]]*(\?=|=)/ { definition=1; printf "%s:%d: %s\n", FILENAME, FNR, $0; next }
 	definition && /^[[:space:]]+[^[:space:]]/ { printf "%s:%d: %s\n", FILENAME, FNR, $0; next }
 	{ definition=0 }"""
@@ -208,49 +171,6 @@ task shell : ${std-sdk-file "src/km/sdk/std/shell.py"} ${std-sdk-file "src/km/sd
 
 # No authored clean recipe: Kame's implicit clean uses historical ownership.
 # CLEAN_ALL is retired; arbitrary directories are not evidence of ownership.
-
-# Task: dist-info
-# Shows sizes for file members of DIST_ALL.
-task dist-info
-	echo (std-fmt-action "distribution")
-	(std-dist-info! (std-dist-files ()))
-
-# -----------------------------------------------------------------------------
-#
-# ARTIFACTS
-#
-# -----------------------------------------------------------------------------
-
-# Artifact: selected archive utility versions
-rule ${PATH_RUN}/.sdk/tar-version.txt : std-archive-version-check ${STD_VERSION_INPUTS}
-	(std-tool-version! (first outputs) ["env", "-u", "TAR_OPTIONS", "tar", "--version"])
-
-rule ${PATH_RUN}/.sdk/gzip-version.txt : std-archive-version-check ${STD_VERSION_INPUTS}
-	(std-tool-version! (first outputs) ["gzip", "--version"])
-
-rule ${PATH_RUN}/.sdk/bzip2-version.txt : std-archive-version-check ${STD_VERSION_INPUTS}
-	(std-tool-version! (first outputs) ["bash", "-c", "bzip2 --version 2>&1 >/dev/null"])
-
-rule ${PATH_RUN}/.sdk/xz-version.txt : std-archive-version-check ${STD_VERSION_INPUTS}
-	(std-tool-version! (first outputs) ["xz", "--version"])
-
-# Artifact: gzip archive
-# Packs only declared files. mtime is epoch; stale files never leak into archives.
-rule ${PATH_DIST_ARCHIVE}/${DIST_NAME}.tar.gz : ${PATH_RUN}/.sdk/tar-version.txt ${PATH_RUN}/.sdk/gzip-version.txt ${std-dist-files ()}, ${std-mode-inputs (std-dist-files ())} ${STD_ARCHIVE_INPUTS}
-	let files = std-archive-files! ()
-	(std-archive! PATH_DIST (first outputs) "gz" COMPRESS_GZ_LEVEL files)
-
-# Artifact: bzip2 archive
-# Packs PATH_DIST with bzip2.
-rule ${PATH_DIST_ARCHIVE}/${DIST_NAME}.tar.bz2 : ${PATH_RUN}/.sdk/tar-version.txt ${PATH_RUN}/.sdk/bzip2-version.txt ${std-dist-files ()}, ${std-mode-inputs (std-dist-files ())} ${STD_ARCHIVE_INPUTS}
-	let files = std-archive-files! ()
-	(std-archive! PATH_DIST (first outputs) "bz2" COMPRESS_BZ2_LEVEL files)
-
-# Artifact: xz archive
-# Packs PATH_DIST with xz.
-rule ${PATH_DIST_ARCHIVE}/${DIST_NAME}.tar.xz : ${PATH_RUN}/.sdk/tar-version.txt ${PATH_RUN}/.sdk/xz-version.txt ${std-dist-files ()}, ${std-mode-inputs (std-dist-files ())} ${STD_ARCHIVE_INPUTS}
-	let files = std-archive-files! ()
-	(std-archive! PATH_DIST (first outputs) "xz" COMPRESS_XZ_LEVEL files)
 
 # EOF
 

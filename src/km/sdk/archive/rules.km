@@ -1,0 +1,52 @@
+# Module: archive
+# Included by archive/config.km. Each archive depends on just its tools, the
+# explicit distribution files and their modes, and the publication helpers.
+include ./compress.kash
+
+# Function: archive-output
+# Validate selections before turning them into graph targets.
+def archive-output format = (if (in? format ["gz", "bz2", "xz"]) then (str ARCHIVE_BASE "." format)
+  else (fail! "ARCHIVE_FORMATS accepts only gz, bz2 and xz"))
+
+# Function: archive-publish!
+# Recheck members on disk after building them. Only relative names go to tar.
+def archive-publish! output format level
+	let paths = dist-files ()
+	(dist-require-files! paths)
+	(archive-compress! PATH_DIST output format level (map dist-relative paths))
+
+# Task: package
+# Finish project distribution actions before requesting the selected archives.
+task package : ${DIST_TASKS}, ${ARCHIVE_OUTPUTS}
+
+# Internal task: probe versions every invocation, retaining unchanged snapshots.
+task archive-version-check
+
+# Artifact: archive utility versions
+# Ignore inherited options for probes as well as compression. bzip2 reports its
+# version on stderr; discard its binary stdout.
+rule ${PATH_RUN}/.sdk/tar-version.txt : archive-version-check ${STD_VERSION_INPUTS}
+	(std-tool-version! (first outputs) ["env", "-u", "TAR_OPTIONS", "tar", "--version"])
+
+rule ${PATH_RUN}/.sdk/gzip-version.txt : archive-version-check ${STD_VERSION_INPUTS}
+	(std-tool-version! (first outputs) ["env", "-u", "GZIP", "gzip", "--version"])
+
+rule ${PATH_RUN}/.sdk/bzip2-version.txt : archive-version-check ${STD_VERSION_INPUTS}
+	(std-tool-version! (first outputs) ["env", "-u", "BZIP", "-u", "BZIP2", "bash", "-c", "bzip2 --version 2>&1 >/dev/null"])
+
+rule ${PATH_RUN}/.sdk/xz-version.txt : archive-version-check ${STD_VERSION_INPUTS}
+	(std-tool-version! (first outputs) ["env", "-u", "XZ_DEFAULTS", "-u", "XZ_OPT", "xz", "--version"])
+
+# Artifact: gzip archive
+rule ${ARCHIVE_BASE}.gz : ${PATH_RUN}/.sdk/tar-version.txt ${PATH_RUN}/.sdk/gzip-version.txt ${dist-files ()}, ${std-mode-inputs (dist-files ())} ${ARCHIVE_INPUTS}
+	(archive-publish! (first outputs) "gz" ARCHIVE_GZ_LEVEL)
+
+# Artifact: bzip2 archive
+rule ${ARCHIVE_BASE}.bz2 : ${PATH_RUN}/.sdk/tar-version.txt ${PATH_RUN}/.sdk/bzip2-version.txt ${dist-files ()}, ${std-mode-inputs (dist-files ())} ${ARCHIVE_INPUTS}
+	(archive-publish! (first outputs) "bz2" ARCHIVE_BZ2_LEVEL)
+
+# Artifact: xz archive
+rule ${ARCHIVE_BASE}.xz : ${PATH_RUN}/.sdk/tar-version.txt ${PATH_RUN}/.sdk/xz-version.txt ${dist-files ()}, ${std-mode-inputs (dist-files ())} ${ARCHIVE_INPUTS}
+	(archive-publish! (first outputs) "xz" ARCHIVE_XZ_LEVEL)
+
+# EOF

@@ -1,0 +1,43 @@
+# Module: dist
+# Included by dist/config.km. Membership is a pure graph operation; only
+# publication and explicit inspection probe the filesystem via manifest.kash.
+include ./manifest.kash
+
+# Function: dist-validate-roots
+# Called once by the SDK loader, before optional producers register outputs.
+def dist-validate-roots () = (if ((std-output-root? PATH_DIST) and (std-within? PATH_DIST PATH_DIST_ARCHIVE)) then true
+  else (fail! "PATH_DIST must be a project-local output root; PATH_DIST_ARCHIVE must be inside PATH_DIST"))
+
+# Function: dist-member?
+# Explicit paths only. Reject the archive directory itself and its descendants.
+def dist-member? path =
+	((starts? "./" path) or (starts? "../" path) or (starts? "/" path)) and
+	(std-within? PATH_DIST path) and (not (eq? (str (abspath path)) (str (abspath PATH_DIST_ARCHIVE)))) and
+	(not (std-within? PATH_DIST_ARCHIVE path))
+
+# Function: dist-files
+# Normalize typed paths to text and stabilize order without scanning PATH_DIST.
+def dist-files () = dist-manifest (if (list? DIST_FILES) then (map str DIST_FILES) else nil)
+
+def dist-manifest paths = (if ((list? paths) and (empty? (filter-out dist-member? paths))) then (sorted (unique paths))
+  else (fail! (str
+      "DIST_FILES requires explicit file paths beneath " PATH_DIST ", outside " PATH_DIST_ARCHIVE "; put actions in DIST_TASKS")))
+
+def dist-relative path = relpath (str PATH_DIST) (str path)
+
+# Function: dist-require-files!
+# Call at publication time on a selection from dist-files. Avoid tracked parent
+# metadata reads here: validation must not demand additional producers.
+def dist-require-files! paths = dist-check-members! (str PATH_DIST) (map dist-relative paths)
+
+# Task: dist
+# Build declared members and any extra actions without packaging or deploying.
+task dist : ${DIST_TASKS} ${dist-files ()}
+
+# Task: dist-info
+# Report current disk state without demanding the listed files as prerequisites.
+task dist-info : ${DIST_MANIFEST_INPUTS}
+	echo (std-fmt-action "distribution")
+	(dist-report! (dist-files ()))
+
+# EOF

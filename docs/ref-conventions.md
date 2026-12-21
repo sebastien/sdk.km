@@ -51,8 +51,9 @@ in `HELP`; prerequisite-only orchestration tasks are internal, not aliases.
 Resolve ordinary executables with `x/NAME` and override them with
 `--tool NAME=PATH`. SDK-managed executable artifacts retain explicit paths so
 their installation can be scheduled before execution.
-Do not keep a second name for the same setting or task. `std` is always loaded;
-other modules are not. Compatibility with the old Make SDK is not required.
+Do not keep a second name for the same setting or task. Only `std` and `dist`
+always load. Use `*_TASKS` for actions, `*_OUTPUTS` for build and runtime
+targets, and `*_DIST_FILES` for contributions to the `DIST_FILES` manifest.
 
 Keep source and test inventories with their owner. Shared JS/web inputs live
 in `std`. Register checkout work in `DEPS_TASKS` and explicit environment

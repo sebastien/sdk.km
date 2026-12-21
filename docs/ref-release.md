@@ -23,7 +23,8 @@ existing checkout and tools without provisioning them. Run `release` with a
 full `RELEASE_REVISION` matching a clean `HEAD`, configured
 `RELEASE_REMOTE` and `RELEASE_DEPLOY_URI`. Preflight, `check`, `test` and `dist`
 run in order; final validation precedes tag, push and deploy.
-`RELEASE_DEPLOY_FILES` defaults to `DIST_ALL`, not a recursive directory. Direct
+`RELEASE_DEPLOY_FILES` defaults to the sorted, deduplicated `DIST_FILES`
+manifest, not a recursive directory. Direct
 `release-deploy` uses the same gates without tagging. Existing tags fail; bump
 and review the version manually.
 
@@ -32,14 +33,17 @@ Release commands do not exempt user changes from validation.
 
 ## Archives
 
-`DIST_FORMATS` selects `gz`, `bz2` and/or `xz`; `COMPRESS_*_LEVEL` selects each
-compression level. Archives sort explicit members in byte order, ignore inherited
+Add `archive` to `SDK_MODULES` alongside your producers and run `kame package`.
+Neither `dist` nor `release` requests archives. `ARCHIVE_FORMATS` selects
+`gz`, `bz2` and/or `xz` (all by default); `ARCHIVE_GZ_LEVEL`,
+`ARCHIVE_BZ2_LEVEL` and `ARCHIVE_XZ_LEVEL` select compression levels as text.
+Archives sort explicit members in byte order, ignore inherited
 `TAR_OPTIONS`, normalize timestamp and ownership, preserve file modes, and
 disable variable gzip headers. Publication is
-atomic; empty distributions fail. Names default to `DIST_NAME=PROJECT`, with an
-optional pure `REVISION` suffix.
+atomic; empty distributions fail. `ARCHIVE_NAME` defaults to `PROJECT` with
+an optional `-ARCHIVE_REVISION` suffix. Outputs go under `PATH_DIST_ARCHIVE`.
 
-Archives contain only `DIST_ALL` members; stale unlisted files are excluded, not
+Archives contain only `DIST_FILES` members; stale unlisted files are excluded, not
 automatically deleted. Native `kame do clean` may preserve all outputs when the
 SDK's computed graph is `context-unverifiable`; it is not a way to guarantee a
 fresh directory. Publish declared archives, or build a directory distribution

@@ -1,0 +1,27 @@
+# Module: dist
+# Loaded after std in every project. Producers contribute explicit files; the
+# reserved archive subtree is excluded even when archive is not selected.
+# See docs/ref-distribution.md for membership and publication guarantees.
+
+# Symbol: PATH_DIST
+# Project-local distribution root.
+PATH_DIST ?= "./dist"
+# Symbol: PATH_DIST_ARCHIVE
+# Reserved directory strictly below PATH_DIST, never a distribution member.
+PATH_DIST_ARCHIVE ?= joinpath PATH_DIST "archive"
+
+# Symbol: DIST_FILES
+# Typed list of publishable file paths, not globs, directories or tasks.
+DIST_FILES ?= []
+# Symbol: DIST_TASKS
+# Extra distribution actions; these names never enter the file manifest.
+DIST_TASKS ?= []
+
+DIST_MANIFEST_INPUTS = [(std-sdk-file "src/km/sdk/dist/manifest.kash")]
+
+HELP += [{name: "dist", kind: "task", summary: "Produce distribution files"}]
+HELP += [{name: "dist-info", kind: "task", summary: "Show distribution files and sizes"}]
+
+include ./rules.km
+
+# EOF

@@ -2,5 +2,8 @@
 /.auto/
 /run/
 /dist/
+# Source module, not generated output (also override global dist ignores).
+!/src/km/sdk/dist/
+!/src/km/sdk/dist/*
 /.kame/
 /.sdk/py-dist/

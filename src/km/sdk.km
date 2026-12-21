@@ -1,14 +1,15 @@
 # Module: sdk
-# Front door. Loads std, then each enabled module.
+# Front door. Load the core (std and dist), then the selected optional modules.
 #
 # SDK_MODULES accepts a typed list or a space-separated string override.
 
 # Symbol: SDK_PATH
 # Explicit path to this SDK.
 SDK_PATH ?= "./"
-# Discover optional modules by directory; std loads separately.
-SDK_MODULES_AVAILABLE = filter-out "std" (map (file => (basename (dirname file))) (files ${module/dir}/sdk/*/config.km))
-
+# Built-ins are not valid optional selections. Keep this list in include order
+# so help-vars can report the same public settings as the loader.
+SDK_CORE_MODULES = ["std", "dist"]
+SDK_MODULES_AVAILABLE = filter-out (name => in? name SDK_CORE_MODULES) (map (file => (basename (dirname file))) (files ${module/dir}/sdk/*/config.km))
 
 # Symbol: SDK_MODULES
 # Opt in with a typed list or space-separated text. Discovery never enables a
@@ -38,6 +39,7 @@ SDK_MODULES_SELECTED = sdk-check-modules (sdk-list SDK_MODULES) (filter-out (ite
 def sdk-module? name = in? name SDK_MODULES_SELECTED
 
 include ./sdk/std/config.km
+include ./sdk/dist/config.km
 
 # Compose shared Bun definitions once, even with multiple web consumers.
 SDK_MODULE_FILES = (concat
@@ -45,7 +47,7 @@ SDK_MODULE_FILES = (concat
   (map (name => ./sdk/${name}/config.km) SDK_MODULES_SELECTED))
 
 # Validate once during loading, before any optional module registers outputs.
-if (std-validate-roots ())
+if ((std-validate-roots ()) and (dist-validate-roots ()))
 	include ...SDK_MODULE_FILES
 
 # EOF

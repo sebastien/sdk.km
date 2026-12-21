@@ -58,7 +58,7 @@ setup. Omit `SDK_MODULES` for just the core.
 
 ## Goals and design
 
-- **Compose, don't prescribe.** Only `std` loads by default. Select modules
+- **Compose, don't prescribe.** Only `std` and `dist` load by default. Select modules
   through `SDK_MODULES`, config links through `SDK_CONFIGS` and tools through
   `USE_TOOLS`. All three lists default to empty.
 - **Share a lifecycle.** Modules contribute to `deps`, `setup`, `build`,

@@ -26,10 +26,10 @@ SH_CHECK_OPTS ?= []
 # Shell sources and tests selected for both audit and formatting.
 SH_SOURCES ?= concat SOURCES_SH TESTS_SH
 
-CHECK_ALL += ["sh-audit"]
-FMT_ALL += ["sh-fmt"]
-AUDIT_ALL += ["sh-audit"]
-TEST_ALL += ["sh-test"]
+CHECK_TASKS += ["sh-audit"]
+FMT_TASKS += ["sh-fmt"]
+AUDIT_TASKS += ["sh-audit"]
+TEST_TASKS += ["sh-test"]
 
 HELP += [{name: "sh-audit", kind: "task", summary: "Run shellcheck"}]
 HELP += [{name: "sh-fmt", kind: "task", summary: "Format shell with shfmt"}]

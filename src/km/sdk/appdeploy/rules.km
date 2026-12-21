@@ -20,7 +20,7 @@ def appdeploy-source name = (if (match? (pattern "{name:~[A-Za-z0-9_][A-Za-z0-9_
 
 # Task: appdeploy-dist
 # Builds the declared script copies.
-task appdeploy-dist : ${APPDEPLOY_DIST}
+task appdeploy-dist : ${APPDEPLOY_DIST_FILES}
 
 # -----------------------------------------------------------------------------
 #
@@ -29,7 +29,7 @@ task appdeploy-dist : ${APPDEPLOY_DIST}
 # -----------------------------------------------------------------------------
 
 # Artifact: deploy script
-# Copies one shell script. DIST_ALL lists the selected existing scripts.
+# Copies one shell script. DIST_FILES lists the selected existing scripts.
 rule ${PATH_DIST}/{name:*}.sh : ${str PATH_SRC "/sh/" name ".sh"}, ${std-mode-inputs (str PATH_SRC "/sh/" name ".sh")} ${std-sdk-file "src/km/sdk/std/output.kash"}
 	(std-prepare-output! (first outputs))
 	cp -L --preserve=mode -- (first inputs) (first outputs)

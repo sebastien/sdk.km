@@ -19,14 +19,21 @@ def www-bundle-files debug = (if (sdk-module? "js") then (if debug then JS_BUNDL
 
 def www-bundle-page? path = (WWW_BUNDLE and (eq? path "index")) or (WWW_BUNDLE_DEBUG and (eq? path "index.debug"))
 
+# Function: www-page-assets
+# Return the script and stylesheet paths linked by generated pages in this
+# publication subset. Authored pages and unselected variants impose no checks.
+def www-page-assets members = (concat
+  (if (WWW_BUNDLE and (in? (joinpath WWW_DIST_PATH "index.html") members)) then (concat [JS_BUNDLE_OUTPUT] (www-bundle-styles false)) else [])
+  (if (WWW_BUNDLE_DEBUG and (in? (joinpath WWW_DIST_PATH "index.debug.html") members)) then (concat [JS_BUNDLE_DEBUG_OUTPUT] (www-bundle-styles true)) else []))
+
 def www-html-attribute value = str value |> subst "&" "&amp;" |> subst "\"" "&quot;" |> subst "<" "&lt;" |> subst ">" "&gt;"
 
 def www-bundle-styles debug =
 	www-check-bundle-styles debug (sdk-list (if debug then WWW_BUNDLE_DEBUG_STYLES else WWW_BUNDLE_STYLES))
 
 def www-check-bundle-styles debug styles =
-	(if (empty? (filter-out (path => in? path (std-dist-files ())) styles)) then styles
-	else (fail! (str (if debug then "WWW_BUNDLE_DEBUG_STYLES" else "WWW_BUNDLE_STYLES") " must be declared DIST_ALL files")))
+	(if (empty? (filter-out (path => in? path (dist-files ())) styles)) then styles
+	else (fail! (str (if debug then "WWW_BUNDLE_DEBUG_STYLES" else "WWW_BUNDLE_STYLES") " must be declared DIST_FILES files")))
 
 def www-bundle-tags debug = (join "" (concat
   (map (path => (str "<link rel=\"stylesheet\" href=\"" (www-html-attribute (relpath WWW_DIST_PATH path)) "\">")) (www-bundle-styles debug))
@@ -102,7 +109,7 @@ task www-css : ${WWW_BUILD_CSS}
 
 # Task: www-dist
 # Copies web assets into WWW_DIST_PATH.
-task www-dist : ${WWW_ALL}
+task www-dist : ${WWW_DIST_FILES}
 
 # Service: www-run
 # Serves WWW_SERVE_PATH, or the project root. Uses deps/extra when that package exists.

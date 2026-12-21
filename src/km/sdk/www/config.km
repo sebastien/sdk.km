@@ -76,16 +76,16 @@ WWW_RUNTIME = (concat
   (std-map-paths ${PATH_SRC}/json/{path:**} ${PATH_RUN}/www/json/{path} SOURCES_JSON)
   (std-map-paths ${PATH_SRC}/js/{path:**} ${PATH_RUN}/www/js/{path} SOURCES_JS)
   (if (sdk-module? "js") then (std-map-paths ${PATH_SRC}/ts/{path:**}.ts ${PATH_RUN}/www/ts/{path}.js SOURCES_TS) else []))
-WWW_ALL = (concat WWW_DIST_HTML WWW_DIST_CSS WWW_DIST_XML WWW_DIST_COMPILED_CSS WWW_DIST_ASSETS
+WWW_DIST_FILES = (concat WWW_DIST_HTML WWW_DIST_CSS WWW_DIST_XML WWW_DIST_COMPILED_CSS WWW_DIST_ASSETS
   (if WWW_BUNDLE then [(joinpath WWW_DIST_PATH "index.html")] else [])
   (if WWW_BUNDLE_DEBUG then [(joinpath WWW_DIST_PATH "index.debug.html")] else []))
 
-BUILD_ALL += WWW_BUILD_HTML
-BUILD_ALL += WWW_BUILD_XML
-BUILD_ALL += WWW_BUILD_CSS
-DIST_ALL += WWW_ALL
-DIST_ALL += if WWW_BUNDLE_DEBUG then (www-bundle-files true) else []
-RUN_ALL += WWW_RUNTIME
+BUILD_OUTPUTS += WWW_BUILD_HTML
+BUILD_OUTPUTS += WWW_BUILD_XML
+BUILD_OUTPUTS += WWW_BUILD_CSS
+DIST_FILES += WWW_DIST_FILES
+DIST_FILES += if WWW_BUNDLE_DEBUG then (www-bundle-files true) else []
+RUN_OUTPUTS += WWW_RUNTIME
 
 HELP += [{name: "www-build", kind: "task", summary: "Tidy HTML and transform XML"}]
 HELP += [{name: "www-dist", kind: "task", summary: "Copy web assets into WWW_DIST_PATH"}]

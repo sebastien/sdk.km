@@ -1,0 +1,33 @@
+# Module: archive
+# Opt-in compressed packages of the built-in dist manifest. These settings
+# register file producers, never execute tools at load time. See docs/ref-release.md.
+
+# Symbol: ARCHIVE_REVISION
+# Optional literal suffix. No Git or clock reads during rule registration.
+ARCHIVE_REVISION ?= ""
+# Symbol: ARCHIVE_NAME
+# Basename without .tar or compression suffix, inside PATH_DIST_ARCHIVE.
+ARCHIVE_NAME ?= str PROJECT (if (blank? ARCHIVE_REVISION) then "" else (str "-" ARCHIVE_REVISION))
+# Symbol: ARCHIVE_FORMATS
+# List or space-separated subset of gz, bz2 and xz requested by package.
+ARCHIVE_FORMATS ?= ["gz", "bz2", "xz"]
+# Symbol: ARCHIVE_GZ_LEVEL
+# gzip level as text, 1-9.
+ARCHIVE_GZ_LEVEL ?= "9"
+# Symbol: ARCHIVE_BZ2_LEVEL
+# bzip2 level as text, 1-9.
+ARCHIVE_BZ2_LEVEL ?= "9"
+# Symbol: ARCHIVE_XZ_LEVEL
+# xz level as text, 0-9.
+ARCHIVE_XZ_LEVEL ?= "9"
+
+ARCHIVE_INPUTS = concat STD_OUTPUT_INPUTS DIST_MANIFEST_INPUTS [(std-sdk-file "src/km/sdk/archive/compress.kash")]
+ARCHIVE_BASE = (if ((blank? ARCHIVE_NAME) or (includes? "/" ARCHIVE_NAME)) then (fail! "ARCHIVE_NAME must be a nonempty basename")
+  else (str PATH_DIST_ARCHIVE "/" ARCHIVE_NAME ".tar"))
+ARCHIVE_OUTPUTS = map archive-output (sdk-list ARCHIVE_FORMATS)
+
+HELP += [{name: "package", kind: "task", summary: "Compress declared distribution files"}]
+
+include ./rules.km
+
+# EOF

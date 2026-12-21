@@ -39,11 +39,11 @@ CLJS_FILE_EXTENSION = (if (not (string? CLJS_EXTENSION)) then (fail! "CLJS_EXTEN
 # Symbol: CLJS_OUTPUTS
 # Squint strips --paths from each input, preserving nested directories.
 CLJS_OUTPUTS = std-map-paths ${CLJS_SOURCE_PATH}/{path:**}.cljs ${CLJS_BUILD_PATH}/{path}.${CLJS_FILE_EXTENSION} (cljs-sources ())
-CLJS_DIST_OUTPUTS = std-map-paths ${CLJS_BUILD_PATH}/{path:**}.${CLJS_FILE_EXTENSION} ${CLJS_DIST_PATH}/{path}.${CLJS_FILE_EXTENSION} CLJS_OUTPUTS
+CLJS_DIST_FILES = std-map-paths ${CLJS_BUILD_PATH}/{path:**}.${CLJS_FILE_EXTENSION} ${CLJS_DIST_PATH}/{path}.${CLJS_FILE_EXTENSION} CLJS_OUTPUTS
 
-CHECK_ALL += ["cljs-build"]
-BUILD_ALL += CLJS_OUTPUTS
-DIST_ALL += CLJS_DIST_OUTPUTS
+CHECK_TASKS += ["cljs-build"]
+BUILD_OUTPUTS += CLJS_OUTPUTS
+DIST_FILES += CLJS_DIST_FILES
 
 HELP += [
     {
