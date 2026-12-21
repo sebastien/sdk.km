@@ -51,7 +51,7 @@ def std-fmt-error text = str (std-paint red "[sdk]") " " text
 def std-sdk-file rel = joinpath SDK_PATH rel
 
 # Only explicit package installers need to bootstrap the configured CMD wrapper.
-def std-wrapper-setup () = if (empty? (std-command-configs ())) then [] else ["mise-prep"]
+def std-wrapper-setup () = if (empty? (std-command-configs ())) then [] else ["mise-setup"]
 def std-command-configs () = if (sdk-module? "mise") then MISE_CONFIGS else []
 
 include ./process.kash
@@ -171,7 +171,7 @@ task shell : ${std-sdk-file "src/km/sdk/std/shell.py"} ${std-sdk-file "src/km/sd
 	PROJECT: $PROJECT COMPONENT: $COMPONENT TENANCY: $TENANCY ENVIRONMENT: $ENVIRONMENT DEPLOYMENT: $DEPLOYMENT SDK_PATH: (str SDK_PATH) $...CMD $command
 
 # No authored clean recipe: Kame's implicit clean uses historical ownership.
-# CLEAN_ALL is retired; arbitrary directories are not evidence of ownership.
+# Cleanup relies on Kame's historical ownership; arbitrary directories are not evidence of ownership.
 
 # EOF
 

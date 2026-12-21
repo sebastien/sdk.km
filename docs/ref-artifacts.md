@@ -92,7 +92,7 @@ These are source-mapping checks within one rule, not restrictions on more-specif
 Kame producers. HTML, XML and CSS transforms stage their output before replacement;
 a failed tool does not truncate the previous output.
 
-`www-run` serves the project root when `WWW_SERVE_PATH` is empty. An explicit
+`www-serve` serves the project root when `WWW_SERVE_PATH` is empty. An explicit
 directory must be accessible; startup stops rather than serving the project
 root if changing directory fails.
 
@@ -127,12 +127,8 @@ Both bundle modes can be enabled together. With debug mode disabled, an authored
 not published unless explicitly contributed. Old physical debug files are not
 deleted on deselection; Pages' exact-directory check will reject stale members.
 
-The legacy `WWW_DIST_MODE` (`js:module` / `js:bundle`) is retired: JS modules are
-always distributed. The flags select generated pages; a configured normal JS
-bundle is distributed even without a generated page.
-`WWW_BUNDLE_UICSS` and `WWW_BUNDLE_CSS` become `WWW_BUNDLE_STYLES`;
-`WWW_BUNDLE_INDEX` / `WWW_BUNDLE_DEBUG_INDEX` become the flags plus
-`JS_BUNDLE_OUTPUT` / `JS_BUNDLE_DEBUG_OUTPUT`.
+JS modules are always distributed. The flags select generated pages; a
+configured normal JS bundle is distributed even without a generated page.
 
 Example for `PROJECT=demo` with `js` and `www`, where a bundle imports CSS and
 emits an external source map:

@@ -1,19 +1,31 @@
 ---
 identity: "project:learnings"
 created: 2026-12-21T07:21:55.364489+00:00
-updated: 2026-12-21T07:21:55.364489+00:00
+updated: 2026-12-21T07:46:18.263590+00:00
+agent_nodes: {documentation-current-only: {role: guidance, core: true, topic: documentation}}
 ---
 {
   "version": 1,
   "memory": {
     "root": "root",
     "nodes": {
+      "documentation-current-only": {
+        "title": "Document current behavior only",
+        "text": "When writing or maintaining project documentation, describe only current SDK behavior; omit legacy and migration-reference sections because retired interfaces and settings are not current contracts.",
+        "children": [],
+        "sources": [
+          "identity==\"project:observations\" item=k-2dc79653b5359eeb58bd330bc26daba91bda986f8252a272dcdf9aea2105e833"
+        ],
+        "review": false
+      },
       "root": {
         "title": "",
         "text": "",
-        "children": [],
+        "children": [
+          "documentation-current-only"
+        ],
         "sources": [],
-        "review": false
+        "review": true
       }
     }
   }

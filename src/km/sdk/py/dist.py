@@ -183,7 +183,7 @@ def copyFile(stateFd: int, root: Path, source: str, output: Path) -> None:
 
 def prune(stateFd: int, root: Path, wanted: set[Path]) -> bool:
 	"""Delete unchanged stale copies; return false when any conflict is preserved."""
-	# Validate all records before considering any deletion; never adopt legacy files.
+	# Validate all records before considering any deletion; never adopt unrecorded files.
 	records = [(name, readRecord(stateFd, name)) for name in sorted(os.listdir(stateFd)) if name.endswith(".json")]
 	clean = True
 	for name, record in records:

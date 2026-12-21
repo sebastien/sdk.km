@@ -31,23 +31,25 @@ def cloudflare-validate-pages! ()
 
 # Service: cloudflare-dev
 # Runs wrangler dev until stopped; never part of an aggregate phase.
-service cloudflare-dev : cloudflare-prep
+service cloudflare-dev : cloudflare-preflight
 	let wrangler = cloudflare-command ()
 	$...wrangler dev --ip 127.0.0.1 --port $CLOUDFLARE_PORT
 
-task cloudflare-prep : ${CLOUDFLARE_PREP}
+# Task: cloudflare-preflight
+# Check the configured command without logging in or deploying.
+task cloudflare-preflight : ${CLOUDFLARE_PREFLIGHT_TASKS}
 	let wrangler = cloudflare-command ()
 	$...wrangler --version
 
 # Task: cloudflare-login
 # Interactive login. Not part of setup.
-task cloudflare-login : cloudflare-prep
+task cloudflare-login : cloudflare-preflight
 	let wrangler = cloudflare-command ()
 	$...wrangler login
 
 # Task: cloudflare-deploy-pages
 # Deploys the pages directory.
-task cloudflare-deploy-pages : cloudflare-prep, dist, ${DIST_MANIFEST_INPUTS}
+task cloudflare-deploy-pages : cloudflare-preflight, dist, ${DIST_MANIFEST_INPUTS}
 	(cloudflare-validate-pages! ())
 	let wrangler = cloudflare-command ()
 	$...wrangler pages deploy $CLOUDFLARE_PAGES_PATH

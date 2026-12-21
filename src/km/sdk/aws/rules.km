@@ -46,7 +46,6 @@ task aws-update : ${AWS_INSTALL_INPUTS}
 
 # Task: aws-shell
 # Exports the selected account, region, and role, then opens bash.
-# Make used aws-shell@role-account. Arguments replace that stem.
 # Deliberately bypass CMD: the vendor credential chain and with-env own this shell.
 task aws-shell {account=auto} {region=auto} {role=auto} : ${AWS_BIN} ${AWS_SHELL_INPUTS}
 	let resolved-account = aws-arg account AWS_ACCOUNT
@@ -62,7 +61,6 @@ task aws-shell {account=auto} {region=auto} {role=auto} : ${AWS_BIN} ${AWS_SHELL
 
 # Task: aws-sso-auth
 # Configures an SSO profile when missing, otherwise logs in.
-# Make spelled this aws-sso-auth--role@account.
 task aws-sso-auth {account=auto} {role=auto} : ${if (eq? AWS_AUTH_MODE "sso") then [AWS_BIN] else []}
 	if (not (in? AWS_AUTH_MODE ["sso", "static"]))
 		(fail! "AWS_AUTH_MODE must be sso or static")

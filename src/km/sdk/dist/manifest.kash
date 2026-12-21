@@ -32,7 +32,7 @@ def dist-check-members! root paths
 	let root-parts = split "/" (slice 2 root)
 	if ((in? "" root-parts) or (in? "." root-parts) or (in? ".." root-parts))
 		(fail root)
-	let root-chain = reduce (found part => (concat [(str (first found) "/" part)] found)) ["."] root-parts
+	let root-chain = reduce (found part => (concat ["${(first found)}/${part}"] found)) ["."] root-parts
 	for item in root-chain
 		if $?(test -L $item).ok
 			(fail item)
@@ -42,9 +42,9 @@ def dist-check-members! root paths
 		let parts = split "/" path
 		if ((in? "" parts) or (in? "." parts) or (in? ".." parts))
 			(fail path)
-		let chain = reduce (found part => (concat [(str (first found) "/" part)] found)) [root] parts
+		let chain = reduce (found part => (concat ["${(first found)}/${part}"] found)) [root] parts
 		for item in chain
 			if $?(test -L $item).ok
 				(fail path)
-		if $?(test ! -f (str root "/" path)).ok
+		if $?(test ! -f "${root}/${path}").ok
 			(fail path)

@@ -25,15 +25,15 @@ OPENCODE_ASSETS_PATH ?= std-sdk-file "etc/.opencode"
 # Directories scanned for skills.
 OPENCODE_SKILL_ROOTS ?= concat [(joinpath OPENCODE_ASSETS_PATH "skills")] (std-glob ${PATH_DEPS}/*/docs/skills)
 # Symbol: OPENCODE_REQUIRE_CLI
-# Fail opencode-prep during setup when the CLI is missing. Typed boolean.
+# Fail opencode-setup when the CLI is missing. Typed boolean.
 OPENCODE_REQUIRE_CLI ?= true
 # Symbol: OPENCODE_LINKS_FILE
-# Private record of links created by opencode-prep.
+# Private record of links created by opencode-setup.
 OPENCODE_LINKS_FILE ?= joinpath PATH_RUN "opencode-links.tsv"
 
-SETUP_TASKS += ["opencode-prep"]
+SETUP_TASKS += ["opencode-setup"]
 
-HELP += [{name: "opencode-prep", kind: "task", summary: "Link selected agents and skills"}]
+HELP += [{name: "opencode-setup", kind: "task", summary: "Link selected agents and skills"}]
 HELP += [{name: "opencode-check", kind: "task", summary: "Check that the opencode CLI is on PATH"}]
 HELP += [{name: "opencode-list", kind: "task", summary: "Show selected and available agents and skills"}]
 HELP += [{name: "opencode-install", kind: "task", summary: "Install the OpenCode CLI when it is missing"}]

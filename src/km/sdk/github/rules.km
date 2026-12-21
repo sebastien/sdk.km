@@ -1,7 +1,7 @@
 # Module: github
 # Functions, tasks and artifact rules. Included by config.km; loading defines work and does not run it.
 
-include ./install.kash
+include ./checkout.kash
 
 # -----------------------------------------------------------------------------
 #
@@ -9,16 +9,16 @@ include ./install.kash
 #
 # -----------------------------------------------------------------------------
 
-# Task: github-install
+# Task: github-checkout
 # spec is user/repo or user/repo@version; GITHUB_BASE_URL selects the remote.
-task github-install {spec} : ${std-sdk-file "src/km/sdk/github/install.kash"} ${std-sdk-file "src/km/sdk/std/process.kash"} ${STD_OUTPUT_INPUTS}
-	(github-install! PATH_DEPS PATH_RUN GITHUB_BASE_URL spec)
+task github-checkout {spec} : ${GITHUB_CHECKOUT_INPUTS}
+	(github-checkout! PATH_DEPS PATH_RUN GITHUB_BASE_URL spec)
 
-# Task: github-prep
+# Task: github-deps
 # Clones each USE_GITHUB spec. Does not switch an existing checkout.
-task github-prep : ${std-sdk-file "src/km/sdk/github/install.kash"} ${std-sdk-file "src/km/sdk/std/process.kash"} ${STD_OUTPUT_INPUTS}
+task github-deps : ${GITHUB_CHECKOUT_INPUTS}
 	for spec in (sdk-list USE_GITHUB)
-		(github-install! PATH_DEPS PATH_RUN GITHUB_BASE_URL spec)
+		(github-checkout! PATH_DEPS PATH_RUN GITHUB_BASE_URL spec)
 
 # EOF
 

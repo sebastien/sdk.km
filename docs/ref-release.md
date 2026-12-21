@@ -6,7 +6,7 @@ commands do not create commits.
 
 ## Version and release flow
 
-`VERSION` is the version source. Set `PROJECT_VERSION` for `kame update-version`,
+`VERSION` is the version source. Set `PROJECT_VERSION` for `kame release-sync-version`,
 which synchronizes `VERSION`, `package.json`, then typed
 `RELEASE_VERSION_TASKS`. Project tasks replace `RELEASE_VERSION_EXTRA` shell text
 and may depend on their own version files. The metadata helper requires Python

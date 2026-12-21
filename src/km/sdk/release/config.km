@@ -29,11 +29,12 @@ RELEASE_REMOTE ?= "origin"
 # Extra tasks run after version files are rewritten.
 RELEASE_VERSION_TASKS ?= []
 
+HELP += [{name: "release-preflight", kind: "task", summary: "Validate release metadata, Git revision and deployment settings"}]
 HELP += [
     {
-      name: "update-version",
+      name: "release-sync-version",
       kind: "task",
-      summary: "Write the version into VERSION and package.json"}]
+      summary: "Update version files and run project version tasks"}]
 HELP += [
     {
       name: "release",

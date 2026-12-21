@@ -26,9 +26,9 @@ def mise-config-dirs () =
 #
 # -----------------------------------------------------------------------------
 
-# Task: mise-prep
-# Ensures the pinned mise binary exists.
-task mise-prep : ${MISE_BIN} ${MISE_CONFIGS}
+# Task: mise-setup
+# Ensure the managed executable exists before installing configured tools.
+task mise-setup : ${MISE_BIN} ${MISE_CONFIGS}
 	if (not (MISE_CONFIGS == []))
 		$MISE_BIN install
 

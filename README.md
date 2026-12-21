@@ -83,7 +83,6 @@ kame dist       # prepare declared distribution files
 Run these as separate commands so discovery sees newly installed files.
 Build and verification do not invoke SDK setup, but third-party tools can
 still resolve packages. `run` prepares runtime files without starting a server.
-See [migration notes](docs/ref-sdk-interface.md#moving-from-prep) for existing projects.
 
 ## References
 

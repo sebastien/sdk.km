@@ -14,8 +14,11 @@ USE_GITHUB ?= []
 # HTTPS base used to recognize an existing origin.
 GITHUB_BASE_URL ?= "https://github.com"
 
-HELP += [{name: "github-install", kind: "task", summary: "Clone user/repo or user/repo@version into deps"}]
-DEPS_TASKS += if ((sdk-list USE_GITHUB) == []) then [] else ["github-prep"]
+GITHUB_CHECKOUT_INPUTS = concat STD_OUTPUT_INPUTS (map std-sdk-file ["src/km/sdk/github/checkout.kash", "src/km/sdk/std/process.kash"])
+DEPS_TASKS += if ((sdk-list USE_GITHUB) == []) then [] else ["github-deps"]
+
+HELP += [{name: "github-deps", kind: "task", summary: "Provision repositories selected by USE_GITHUB"}]
+HELP += [{name: "github-checkout", kind: "task", summary: "Provision one repository with spec=owner/repo[@revision]"}]
 
 include ./rules.km
 

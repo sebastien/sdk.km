@@ -23,10 +23,10 @@ MISE_CONFIGS ?= (sorted (unique (concat
     (flatmap (directory => std-glob ${directory}/*.toml)
       (mise-existing-dir (joinpath root "conf.d"))))) (mise-config-dirs ())))))
 
-SETUP_TASKS += (if ((sdk-enabled? "mise" USE_TOOLS) or (not (MISE_CONFIGS == []))) then ["mise-prep"]
+SETUP_TASKS += (if ((sdk-enabled? "mise" USE_TOOLS) or (not (MISE_CONFIGS == []))) then ["mise-setup"]
   else [])
 
-HELP += [{name: "mise-prep", kind: "task", summary: "Prepare managed mise and configured tools"}]
+HELP += [{name: "mise-setup", kind: "task", summary: "Install managed mise and configured tools"}]
 HELP += [{name: "mise-trust", kind: "task", summary: "Explicitly approve reviewed mise configuration"}]
 
 include ./rules.km

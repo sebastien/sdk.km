@@ -30,8 +30,8 @@ cache data. Records bind the project/output path, inode, contents, mode and
 modification time. State and receipts must remain user-owned and not
 group/world-writable.
 
-Copying refuses unmanaged or changed existing destinations. Legacy copies
-without receipts are not adopted, even when their bytes match. Use a new
+Copying refuses unmanaged or changed existing destinations. Copies without
+receipts are not adopted, even when their bytes match. Use a new
 `PATH_DIST` or review/remove conflicting generated copies yourself.
 
 `kame py-dist-prune` runs `deps` before inspecting sources, so a missing

@@ -29,7 +29,7 @@ include ./run.kash
 
 # Task: tf-init
 # Synchronizes src/tf into run/terraform/WORKSPACE and runs init.
-# Make retried init from inside plan. This port does not. Re-run tf-init.
+# Does not retry init from inside plan; re-run tf-init.
 task tf-init {workspace=auto} : ${SOURCES_TF} ${TF_BACKEND_FILES} ${TF_INIT_SCRIPT_INPUTS}
 	(tf-initialize! workspace [])
 
@@ -71,9 +71,9 @@ task tf-unlock {workspace=auto} {lock} {force=no} : ${SOURCES_TF} ${TF_SCRIPT_IN
 task tf-fmt : ${SOURCES_TF}
 	env: $TF_ENV $...CMD env -u TF_WORKSPACE ${x/terraform} $TF_GLOBAL_FLAGS fmt -recursive $TF_FLAGS $TF_SOURCE_PATH
 
-# Task: tf-lint
+# Task: tf-fmt-check
 # Fails when formatting is stale.
-task tf-lint : ${SOURCES_TF}
+task tf-fmt-check : ${SOURCES_TF}
 	env: $TF_ENV $...CMD env -u TF_WORKSPACE ${x/terraform} $TF_GLOBAL_FLAGS fmt -check -recursive $TF_FLAGS $TF_SOURCE_PATH
 
 # Task: tf-refresh

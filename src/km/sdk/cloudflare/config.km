@@ -19,9 +19,10 @@ CLOUDFLARE_PAGES_PATH ?= if (sdk-module? "www") then WWW_DIST_PATH else (joinpat
 # Complete typed argv, including CMD; not just an executable path.
 # CMD supplies the project environment and optional wrapper.
 CLOUDFLARE_COMMAND ?= concat CMD [x/bun, "x", "wrangler"]
-# Symbol: CLOUDFLARE_PREP
+# Symbol: CLOUDFLARE_PREFLIGHT_TASKS
 # Project-specific tasks to run before Wrangler. Set up managed tools separately.
-CLOUDFLARE_PREP ?= []
+CLOUDFLARE_PREFLIGHT_TASKS ?= []
+HELP += [{name: "cloudflare-preflight", kind: "task", summary: "Run project prerequisites and check the Wrangler version"}]
 
 HELP += [{name: "cloudflare-dev", kind: "service", summary: "Run wrangler dev"}]
 HELP += [{name: "cloudflare-login", kind: "task", summary: "Log in to wrangler"}]

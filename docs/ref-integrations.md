@@ -65,11 +65,7 @@ Source `.auto.tfvars` files are copied normally. `TF_BACKEND_FILES` are tracked
 project-relative files passed to `init` as absolute `-backend-config` paths, in
 order, followed by raw `TF_BACKEND_CONFIG` entries such as `bucket=...`. Later
 entries override earlier ones. Declare the backend in source configuration; the
-SDK does not generate it or provision a bucket/lock table. The legacy
-generated `backend.hcl` (`TERRAFORM_S3_BUCKET_NAME`/`_SUFFIX`,
-`TERRAFORM_AWS_REGION`, `TERRAFORM_DYNAMODB_NAME`/`_ARN`) is retired rather than
-ported: it created remote state infrastructure from project identity without
-review. No inert compatibility setting is retained.
+SDK does not generate it or provision a bucket/lock table.
 
 `TF_ENV` supplies explicit provider/profile/region/endpoint and `TF_VAR_*`
 environment values. There is no automatic AWS tenancy mapping or login. The SDK
@@ -82,13 +78,13 @@ cannot override `workspace=`.
 | `tf-reinit` | Initialize with `-reconfigure`, without migrating state. |
 | `tf-plan`, `tf-destroy-plan` | Plan normally or with `-destroy`. |
 | `tf-apply`, `tf-destroy` | Apply or destroy; no implicit approval. |
-| `tf-refresh` | `apply -refresh-only`, not the deprecated auto-approved refresh command. |
+| `tf-refresh` | Refresh state with `apply -refresh-only`. |
 | `tf-import` | Import explicit `address=` and `id=` operands. |
 | `tf-unlock` | Unlock `lock=`; `force=yes` is required under `NO_INTERACTIVE=1`. |
 | `tf-list`, `tf-output` | List state or print outputs; output accepts `format=json`. |
 | `tf-schema`, `tf-info` | Print provider schema JSON or CLI version; info needs no workspace/source. |
 | `tf-export` | Write private `outputs.json`/`outputs.sh`; `kind=schema` writes `providers.json`. |
-| `tf-fmt`, `tf-lint` | Format/check sources without selecting a workspace. |
+| `tf-fmt`, `tf-fmt-check` | Format/check sources without selecting a workspace. |
 | `tf-shell` | Select the workspace, then start typed `TF_SHELL` argv there (default `["bash", "--noprofile"]`). |
 | `tf-clean` | Remove only manifest-owned source copies, preserving state and providers. |
 
@@ -153,7 +149,7 @@ there are no retries or implicit approvals.
 Initialization, workspace selection, copied-workspace operations and exports
 are covered.
 `tf-shell` logs selection only, not commands later entered in the shell.
-`tf-info`, `tf-fmt` and `tf-lint` have no copied-workspace operation log.
+`tf-info`, `tf-fmt` and `tf-fmt-check` have no copied-workspace operation log.
 `tf-export` logs selection and export-helper status when enabled. Terraform's JSON
 stdout goes directly into the private staged export, not the operation log;
 helper diagnostics and vendor stderr can still contain sensitive text.
@@ -166,10 +162,12 @@ transactional snapshot, concurrent-writer or crash-recovery guarantee.
 `CLOUDFLARE_COMMAND` is a nonempty typed argv list for the complete invocation,
 including any wrapper. It defaults to `CMD` followed by `x/bun x wrangler`.
 For a standalone executable use `--set 'CLOUDFLARE_COMMAND=["wrangler"]'`.
-Pages deployment builds
+`cloudflare-preflight` runs `CLOUDFLARE_PREFLIGHT_TASKS` (empty by default)
+and checks the configured command's version before development, login or
+deployment. Pages deployment builds
 `dist`, then refuses empty, symlinked or undeclared directory members. Login is
-explicit. The former `cloudflare-start-wrangler` command is now
-`cloudflare-dev`; starting a web service remains a separate operation.
+explicit. `cloudflare-dev` starts development; starting a web service remains a
+separate operation.
 
 `CLOUDFLARE_PAGES_PATH` defaults to `WWW_DIST_PATH` when `www` is selected, so a
 custom web distribution root needs no second override. Without `www`, it defaults
@@ -180,13 +178,13 @@ that are members of the selected Pages distribution.
 
 ## Secrets
 
-`SECRETS_EXPORTS` must be a typed record mapping environment names to key paths;
-legacy colon-separated text is not accepted. `SECRETS_ENV` is a lazy typed record.
+`SECRETS_EXPORTS` must be a typed record mapping environment names to key paths.
+`SECRETS_ENV` is a lazy typed record.
 Use application-specific names. Both consumers reject shell-sensitive names
 before retrieval, including `PATH`, `IFS`, `ENV`, `SHELLOPTS`, `PS4` and names
 starting with `BASH`, `LD_`, `DYLD_` or `LC_` (see `secrets-reserved?`).
 A consumer uses `env: $SECRETS_ENV` after
-depending on `secrets-prep`. Set an executable-path `SECRETS_BIN`, or select
+depending on `secrets-setup`. Set an executable-path `SECRETS_BIN`, or select
 `tools` for the managed binary. Producer output is the value plus exactly one
 framing LF; only that LF is removed. Environment values must be UTF-8 and
 NUL-free. Do not inspect or print this record.
@@ -208,7 +206,7 @@ Adapt the cleanup path if `SECRETS_FILE` is overridden.
 
 ## OpenCode
 
-With `opencode` selected, `setup` runs `opencode-prep`. This checks
+With `opencode` selected, `setup` runs `opencode-setup`. This checks
 `x/opencode` but does not install it automatically. Run
 `opencode-install` explicitly, or set typed `OPENCODE_REQUIRE_CLI=false` for
 assets-only setup. Use `--tool opencode=PATH` to select a CLI. The explicit
@@ -218,7 +216,7 @@ tree; run `kame deps` first if you use dependency skills. Missing checkouts
 can otherwise cause formerly selected managed links to be removed.
 Dependency `docs/skills/*/SKILL.md` skills are selected by
 default; duplicate skill names fail. Existing unmanaged content is preserved.
-`OPENCODE_LINKS_FILE` records only links created by `opencode-prep` in this project.
+`OPENCODE_LINKS_FILE` records only links created by `opencode-setup` in this project.
 Deselection removes an owned link only if its exact target is unchanged;
 pre-existing or user-replaced paths are not adopted or deleted. Source relocation
 conflicts need manual review.

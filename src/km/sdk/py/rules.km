@@ -1,6 +1,6 @@
 # Module: py
 # Included by config.km to discover sources and declare language tasks and
-# receipt-owned distribution copies. Only py-prep installs USE_PYTHON.
+# receipt-owned distribution copies. Only py-setup installs USE_PYTHON.
 
 # -----------------------------------------------------------------------------
 #
@@ -101,9 +101,9 @@ task py-test : ${TESTS_PY}
 	if (gt? (count TESTS_PY) 0)
 		$...CMD ${x/uv} run --python $PY_VERSION --with pytest $PY_BIN -m pytest $TESTS_PY
 
-# Task: py-prep
+# Task: py-setup
 # Installs USE_PYTHON requirements into .venv; an empty selection is a no-op.
-task py-prep : ${if ((sdk-list USE_PYTHON) == []) then [] else (std-wrapper-setup ())}
+task py-setup : ${if ((sdk-list USE_PYTHON) == []) then [] else (std-wrapper-setup ())}
 	if (not ((sdk-list USE_PYTHON) == []))
 		(std-prepare-output! ./.venv/.sdk-venv-check)
 		$...CMD ${x/uv} venv --allow-existing --python $PY_VERSION ./.venv

@@ -89,7 +89,7 @@ RUN_OUTPUTS += WWW_RUNTIME
 
 HELP += [{name: "www-build", kind: "task", summary: "Tidy HTML and transform XML"}]
 HELP += [{name: "www-dist", kind: "task", summary: "Copy web assets into WWW_DIST_PATH"}]
-HELP += [{name: "www-run", kind: "service", summary: "Serve the project on WWW_PORT"}]
+HELP += [{name: "www-serve", kind: "service", summary: "Serve the project on WWW_PORT"}]
 HELP += [{name: "www-css", kind: "task", summary: "Build selected CSS-as-JS modules"}]
 HELP += [
     {

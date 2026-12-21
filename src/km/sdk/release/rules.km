@@ -36,7 +36,7 @@ def release-validate! ()
 	if (not (exists? ./VERSION))
 		(fail! "release requires a committed VERSION file")
 	if (not (eq? (strip (text (read ./VERSION))) version))
-		(fail! "VERSION disagrees with PROJECT_VERSION; run update-version and commit before release")
+		(fail! "VERSION disagrees with PROJECT_VERSION; run release-sync-version and commit before release")
 	if ((exists? ./package.json) and (not (eq? (get "version" (parse-json (text (read ./package.json)))) version)))
 		(fail! "package.json version disagrees with VERSION; synchronize and commit first")
 	if ((not (string? RELEASE_DEPLOY_URI)) or (blank? RELEASE_DEPLOY_URI))
@@ -64,16 +64,14 @@ def release-validate! ()
 task release-preflight : ${std-sdk-file "src/km/sdk/release/metadata.py"}
 	(release-validate! ())
 
-# Task: update-version
-# Writes PROJECT_VERSION into ./VERSION and, when present, package.json.
-# VERSION is the version source; project tasks synchronize any additional files.
-task update-version : release-sync-version
-
+# Internal step: validate and write VERSION and, when present, package.json.
 task release-write-version : ${std-sdk-file "src/km/sdk/release/metadata.py"}
 	python3 (std-sdk-file "src/km/sdk/release/metadata.py") check
 	let version = release-version ()
 	python3 (std-sdk-file "src/km/sdk/release/metadata.py") sync $version
 
+# Task: release-sync-version
+# Project hooks must see the updated metadata, not the previous version.
 task release-sync-version : release-write-version, ${RELEASE_VERSION_TASKS}
 
 # Task: release

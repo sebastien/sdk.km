@@ -1,5 +1,5 @@
 # Module: js
-# Included by config.km to declare JS/TS checks, package prep and artifact rules.
+# Included by config.km to declare JS/TS checks, tests and artifact rules.
 # Single modules publish here; bundle.kash validates complete output groups.
 # See docs/ref-artifacts.md for selection and publication contracts.
 

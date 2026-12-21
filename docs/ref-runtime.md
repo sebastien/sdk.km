@@ -49,8 +49,8 @@ profile setup, not every vendor installer.
 
 ## Toolchain preparation
 
-`USE_PYTHON` accepts requirement strings such as `["rich==13.9.4"]`; `py-prep`
-installs into the project `.venv`, never system Python. Python prep refuses a
+`USE_PYTHON` accepts requirement strings such as `["rich==13.9.4"]`; `py-setup`
+installs into the project `.venv`, never system Python. Python setup refuses a
 symlinked `.venv`. `PY_VERSION` selects the interpreter requested from uv
 (default `3.14`), `PY_BIN` names the interpreter inside uv's project environment,
 and `x/uv` selects uv; `PY_BANDIT_OPTS` adds arguments to `py-audit`. Review an existing
@@ -61,13 +61,14 @@ semantics. The shared `sdk/bun.km` file loads once when any of `js`, `cljs`
 or `www` is enabled. Do not add `bun` to `SDK_MODULES`. There is no runtime
 selector. The SDK does not install or pin Bun: provide it
 through the startup `PATH` or `--tool bun=PATH`. Package
-installation is explicit through `setup`, `py-prep` or `bun-setup`. To add a
+installation is explicit through `setup`, `py-setup` or `bun-setup`. To add a
 single Bun package, use `kame bun-install name=PACKAGE`. Empty package
 selections do nothing. When mise wraps commands, these installers wait for
-`mise-prep` rather than for unrelated checkout or setup tasks.
+`mise-setup` rather than for unrelated checkout or setup tasks.
 
-Whitelist package preparation uses `TOOLS_MANAGER` (`auto`, `brew`, `deb` or
-`rpm`). Direct `tool-install name=...` uses the same configured default when
+`tools-setup` installs vendored executables before host packages. Only host
+packages require `TOOLS_WHITELIST` and `TOOLS_MANAGER` (`auto`, `brew`, `deb` or
+`rpm`). Direct `tools-install name=...` uses the same configured default when
 `manager` is omitted. An explicit `manager=brew`/`deb`/`rpm` wins over that default;
 explicit `manager=auto` still requests host detection. Vendored downloads do not
 use a system package manager. Package installation can change the host system.
@@ -86,11 +87,12 @@ project tool install, unless `USE_TOOLS=mise` still requests the binary.
 Managed mise binary installation stages upstream installer output and preserves
 a good binary on failed, empty or nonexecutable output. `MISE_VERSION` selects a
 release; it does not pin or verify the installer script or guarantee integrity.
-`mise-prep` is the task name.
+`mise-setup` owns this installation, not `tools-setup`.
 
 ## Dependency provisioning
 
-With `tools` selected, `deps` discovers `.gitdeps`, otherwise `.jjdeps`, and runs
+With `tools` selected, `deps` invokes `tools-deps` for `.gitdeps` or, as a
+fallback, `.jjdeps`. This runs
 `git-deps checkout --missing` (installing the managed binary if needed). If both manifests
 exist, `.gitdeps` wins; set `GITDEPS_FILE=./.jjdeps` or another explicit path to
 choose a manifest. An empty `GITDEPS_FILE` disables automatic provisioning.
@@ -98,18 +100,17 @@ Manifest destinations are project-relative vendor inputs and are not rewritten
 by `PATH_DEPS`; keep the manifest and dependency discovery root consistent.
 
 `GITDEPS_BIN` accepts an executable path and defaults to `PATH_RUN/bin/git-deps`.
-Supplied or pinned binaries must support `checkout --missing`; older binaries
-fail rather than falling back to checkout. The capability probe uses `/dev/null`,
+Supplied or pinned binaries must support `checkout --missing`. The capability probe uses `/dev/null`,
 not the consumer manifest. Actual checkout receives explicit vendor file/source
 environment, so inherited `GIT_DEPS_FILE` and `GIT_DEPS_SOURCE` cannot redirect
 it. Existing paths follow the vendor's missing-only preservation policy;
 removing a manifest entry does not delete a checkout or change source discovery.
 
-With `github` selected, `deps` clones only missing `owner/repo[@revision]`
-dependencies listed in `USE_GITHUB`. Checkouts
+With `github` selected, `deps` runs `github-deps` for repositories in
+`USE_GITHUB`. Use `github-checkout spec=owner/repo[@revision]` for one
+repository. Both clone only missing repositories. Checkouts
 live under `PATH_DEPS/owner~repo`, preserving owner identity and flat
-dependency discovery. Old `PATH_DEPS/repo` checkouts are not migrated
-automatically.
+dependency discovery.
 Managed links use `PATH_RUN/bin/owner~repo` for an executable and
 `PATH_RUN/lib/py/owner~repo/repo` for a Python package; identical Python package
 names can still collide when published to `DIST_FILES`.
@@ -121,7 +122,7 @@ an existing development revision alone, or use a tag/full commit for a stable pi
 ## Direct artifact requests and shell tools
 
 Direct compiler and transform requests use the installed toolchain, just like
-`build` and `dist`. They do not schedule `tools-prep`, `mise-prep` or `bun-setup`.
+`build` and `dist`. They do not schedule `tools-setup`, `mise-setup` or `bun-setup`.
 
 Content-producing tools are fingerprinted by their reported version text. Bun
 outputs use the private `PATH_RUN/.sdk/bun-version.txt` snapshot refreshed
@@ -171,9 +172,9 @@ Manifests, lockfiles, configuration and scripts are tracked file inputs; source
 membership is recomputed from the typed inventories on every invocation, so
 additions and removals need no stamp.
 
-No recursive tree copy or success stamp remains: copies are per-file declared
-artifacts, version snapshots record probe output rather than success, and the
-private `opencode-links.tsv` / `py-dist` records are bookkeeping, not artifacts.
+Copies are per-file declared artifacts, version snapshots record probe output
+rather than success, and the private `opencode-links.tsv` / `py-dist` records
+are bookkeeping, not artifacts.
 
 Shell audit/format selection uses typed `SOURCES_SH` and `SH_SOURCES`
 lists, with `--tool shellcheck=PATH` / `--tool shfmt=PATH` overrides and typed `*_OPTS` lists.

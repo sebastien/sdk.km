@@ -24,12 +24,12 @@ def tools-install! whitelist run manager name
 	if (not (in? selected ["brew", "deb", "rpm"]))
 		printf "Unknown package manager: %s\n" $selected >&err
 		exit 1
-	let lines = filter (line => (starts? (str name "=") line)) (split "\n" (text (read whitelist)))
+	let lines = filter (line => (starts? "${name}=" line)) (split "\n" (text (read whitelist)))
 	if (lines == [])
 		printf "No whitelist package for %s/%s\n" $name $selected >&err
 		exit 1
-	let specifications = slice (count (str name "=")) (first lines)
-	let chosen = filter (entry => (starts? (str selected ":") entry)) (split "," specifications)
+	let specifications = slice (count "${name}=") (first lines)
+	let chosen = filter (entry => (starts? "${selected}:" entry)) (split "," specifications)
 	if (chosen == [])
 		printf "No whitelist package for %s/%s\n" $name $selected >&err
 		exit 1
@@ -63,7 +63,7 @@ def tools-install! whitelist run manager name
 		printf "Installed tool is missing: %s\n" $binary >&err
 		exit 1
 	if ((not (eq? alias "")) and (not (eq? alias name)))
-		(std-link-config! installed (str run "/bin/" name))
+		(std-link-config! installed "${run}/bin/${name}")
 
 # Function: tools-download!
 # Fetch URL bytes into private staging beside a project-local output, mark them

@@ -4,7 +4,7 @@
 
 # Clear TF_WORKSPACE after wrappers so they cannot override workspace=.
 def tf-prefix root
-	return concat CMD ["env", "-u", "TF_WORKSPACE", x/terraform] TF_GLOBAL_FLAGS [(str "-chdir=" root)]
+	return concat CMD ["env", "-u", "TF_WORKSPACE", x/terraform] TF_GLOBAL_FLAGS ["-chdir=${root}"]
 
 # Function: tf-command
 # Wrap each phase separately, including selection inside capture.sh.

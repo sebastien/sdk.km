@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# www-run asks std/env.sh to resolve project import paths before changing cwd.
+# www-serve asks std/env.sh to resolve project import paths before changing cwd.
 # An empty directory selects the project root; an invalid directory stops startup.
 set -euo pipefail
 src=$1 deps=$2 run=$3 directory=$4 python=$5 module=$6 port=$7

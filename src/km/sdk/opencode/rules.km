@@ -37,9 +37,9 @@ include ./reconcile.kash
 #
 # -----------------------------------------------------------------------------
 
-# Task: opencode-prep
+# Task: opencode-setup
 # Reconcile against the current checkout. Run deps first for dependency skills.
-task opencode-prep : ${STD_OUTPUT_INPUTS} ${std-sdk-file "src/km/sdk/opencode/reconcile.kash"} ${std-sdk-file "src/km/sdk/std/process.kash"} ${if OPENCODE_REQUIRE_CLI then ["opencode-check"] else []}
+task opencode-setup : ${STD_OUTPUT_INPUTS} ${std-sdk-file "src/km/sdk/opencode/reconcile.kash"} ${std-sdk-file "src/km/sdk/std/process.kash"} ${if OPENCODE_REQUIRE_CLI then ["opencode-check"] else []}
 	let links = concat (flatmap opencode-skill-links (sdk-list OPENCODE_SKILLS)) (flatmap opencode-agent-links (sdk-list OPENCODE_AGENTS)) (flatmap opencode-rule-links (sdk-list OPENCODE_RULES))
 	(opencode-reconcile! OPENCODE_LINKS_FILE links)
 

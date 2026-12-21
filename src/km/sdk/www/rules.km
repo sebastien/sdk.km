@@ -1,5 +1,5 @@
 # Module: www
-# Included by config.km to declare aggregate tasks, runtime copies and www-run.
+# Included by config.km to declare aggregate tasks, runtime copies and www-serve.
 # See docs/ref-artifacts.md for the web output layout.
 
 include ./pages.km
@@ -13,9 +13,9 @@ task www-build : ${WWW_BUILD_HTML} ${WWW_BUILD_XML} ${WWW_BUILD_CSS}
 # Copies web assets into WWW_DIST_PATH.
 task www-dist : ${WWW_DIST_FILES}
 
-# Service: www-run
+# Service: www-serve
 # Serves WWW_SERVE_PATH, or the project root. Uses deps/extra when that package exists.
-service www-run : run, ${std-sdk-file "src/km/sdk/www/serve.sh"} ${std-sdk-file "src/km/sdk/std/env.sh"}
+service www-serve : run, ${std-sdk-file "src/km/sdk/www/serve.sh"} ${std-sdk-file "src/km/sdk/std/env.sh"}
 	if $?(test -d (joinpath PATH_DEPS "extra")).ok
 		PORT: $WWW_PORT bash (std-sdk-file "src/km/sdk/www/serve.sh") $PATH_SRC $PATH_DEPS $PATH_RUN $WWW_SERVE_PATH ${x/python3} extra $WWW_PORT
 	else

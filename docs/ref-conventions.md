@@ -10,7 +10,7 @@ implements behavior for its owning module or the shared core.
 Each module is a directory under `src/km/sdk/`. Looking at that directory is the
 module list. `config.km` is the public entry: settings, derived values, phase
 lists and `HELP`. It includes `rules.km`, which holds functions, tasks, services
-and artifact rules. `py` is the full language-module shape: prep, check,
+and artifact rules. `py` is the full language-module shape: setup, check,
 typecheck, fmt, audit, test, and info. `js` matches that except audit. `sh` and
 `cljs` document which of those they omit. Internal libraries live under their
 owner, such as `std/output.kash` for output preparation. Shared compiler
@@ -42,7 +42,7 @@ Bash export quoting, terminal handoff, and vendor installer protocols. Stderr ro
 | Predicate | trailing `?` | `sdk-module?` |
 | Effect | trailing `!` for process execution or mutation | `std-prepare-output!` |
 | Task | `<module>-<verb>`, or a bare phase | `tf-plan`, `setup` |
-| Service | `service <module>-<verb>` | `www-run` |
+| Service | `service <module>-<verb>` | `www-serve` |
 | Help | `HELP += [{name: "...", kind: "task", summary: "..."}]` | `kind` is `task`, `service` or native `command` |
 
 Group settings, derived inventories, phase/help registrations, functions, task
@@ -56,6 +56,11 @@ Do not keep a second name for the same setting or task. Only `std` and `dist`
 always load. Use `*_TASKS` for actions, `*_OUTPUTS` for build and runtime
 targets, and `*_DIST_FILES` for contributions to the `DIST_FILES` manifest.
 
+Name a module's environment contribution `<module>-setup` and its checkout
+contribution `<module>-deps`. Use `<module>-preflight` for checks before an
+operation, not installation. Register public tasks and services in `HELP`;
+leave internal version probes and ordered implementation steps out.
+
 Keep source and test inventories with their owner. Shared JS/web inputs live
 in `std`. Register checkout work in `DEPS_TASKS` and explicit environment
 changes in `SETUP_TASKS`; don't make either list a blanket prerequisite of
@@ -65,6 +70,17 @@ Declare each producer's actual helper dependencies, including helpers invoked by
 other helpers. Do not use a repository-wide script inventory to invalidate
 unrelated outputs. Kame owns precedence and ambiguity between rules; source
 inventory checks remain appropriate when multiple inputs map through one rule.
+
+## Text composition
+
+In `.kash` files, compose strings with double-quoted `${EXPR}` interpolation
+rather than `(str ...)` chains: write `"${root}/${name}"`, not
+`(str root "/" name)`.
+Keep literals and values in one string so paths, flags and messages stay
+readable and follow the Kame string contract. `str` remains available for
+scalar conversion or concatenation where explicit collection rejection is
+intended, such as a `map` callable. Use single quotes or `\${` for literal
+`${...}` text.
 
 ## Documentation standard
 

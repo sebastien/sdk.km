@@ -7,11 +7,8 @@
 #
 # -----------------------------------------------------------------------------
 
-# Symbol: USE_TOOLS
-# Default lives in std so mise can read it whichever module loads first.
-
 # Symbol: TOOLS_WHITELIST
-# Package-manager names for tool-install.
+# Package-manager names for tools-install.
 TOOLS_WHITELIST ?= std-sdk-file "src/km/sdk/tools/whitelist.lst"
 # Symbol: TOOLS_MANAGER
 # Package manager: auto, brew, deb, or rpm.
@@ -29,7 +26,7 @@ TOOL_MULTIPLEX_COMMIT ?= "e20c6182233b37c43d1bb00791a914faed13a06c"
 # Pinned git-deps revision.
 TOOL_GITDEPS_COMMIT ?= "fe25f00641507c945bbf9bd63696a1f847d2416e"
 
-# Supplied executables must implement checkout --missing; never use a legacy fallback.
+# Supplied executables must implement checkout --missing; no checkout fallback is used.
 # Symbol: GITDEPS_BIN
 # git-deps executable. Must support checkout --missing.
 GITDEPS_BIN ?= joinpath PATH_RUN "bin/git-deps"
@@ -38,10 +35,18 @@ GITDEPS_BIN ?= joinpath PATH_RUN "bin/git-deps"
 # Manifest path. Empty disables checkout.
 GITDEPS_FILE ?= if (exists? ./.gitdeps) then "./.gitdeps" elif (exists? ./.jjdeps) then "./.jjdeps" else ""
 
-DEPS_TASKS += if (blank? GITDEPS_FILE) then [] else ["tools-gitdeps"]
-SETUP_TASKS += if (empty? (sdk-list USE_TOOLS)) then [] else ["tools-prep"]
+# Only vendored tools have file producers. mise owns its own setup task.
+TOOLS_VENDORED = ["littlesecrets", "multiplex", "git-deps"]
+TOOLS_SELECTED = filter-out "mise" (sdk-list USE_TOOLS)
+TOOLS_PACKAGES = filter-out tools-vendored? TOOLS_SELECTED
+TOOLS_DOWNLOAD_INPUTS = concat STD_OUTPUT_INPUTS (map std-sdk-file ["src/km/sdk/tools/config.km", "src/km/sdk/tools/rules.km", "src/km/sdk/tools/install.kash"])
 
-HELP += [{name: "tool-install", kind: "task", summary: "Install a whitelist or vendored tool: kame tool-install name=psql"}]
+DEPS_TASKS += if (blank? GITDEPS_FILE) then [] else ["tools-deps"]
+SETUP_TASKS += if (empty? TOOLS_SELECTED) then [] else ["tools-setup"]
+
+HELP += [{name: "tools-install", kind: "task", summary: "Install one whitelisted or vendored tool with name=TOOL"}]
+HELP += [{name: "tools-setup", kind: "task", summary: "Install selected packages and vendored tools"}]
+HELP += [{name: "tools-deps", kind: "task", summary: "Check out missing dependencies from GITDEPS_FILE"}]
 
 include ./rules.km
 

@@ -9,12 +9,12 @@ def archive-compress! root output format level files
 	if (files == [])
 		printf "SDK refuses an empty archive\n" >&err
 		exit 1
-	let compressor = if ((eq? format "gz") and (match? (pattern "{~[1-9]}") level)) then ["gzip", "-n", (str "-" level)] elif ((eq? format "bz2") and (match? (pattern "{~[1-9]}") level)) then ["bzip2", (str "-" level)] elif ((eq? format "xz") and (match? (pattern "{~[0-9]}") level)) then ["xz", "--threads=1", (str "-" level)] else []
+	let compressor = if ((eq? format "gz") and (match? (pattern "{~[1-9]}") level)) then ["gzip", "-n", "-${level}"] elif ((eq? format "bz2") and (match? (pattern "{~[1-9]}") level)) then ["bzip2", "-${level}"] elif ((eq? format "xz") and (match? (pattern "{~[0-9]}") level)) then ["xz", "--threads=1", "-${level}"] else []
 	if (compressor == [])
 		printf "Unsupported archive format or compression level\n" >&err
 		exit 1
 	(std-prepare-output! output)
-	let temporary = line $(mktemp -- (str output ".XXXXXX"))
+	let temporary = line $(mktemp -- "${output}.XXXXXX")
 	defer rm -f -- $temporary
 	# NUL/verbatim framing preserves newlines and leading dashes. Sort in byte
 	# order, normalize metadata and discard inherited tool options.

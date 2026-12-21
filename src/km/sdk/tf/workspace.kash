@@ -21,13 +21,13 @@ def tf-source-path? path
 # Walk authored components without following links or tracking directories
 # that this operation is about to change.
 def tf-check-component! parent part
-	let path = str parent "/" part
+	let path = "${parent}/${part}"
 	if $?(test -L $path).ok
-		(fail! (str "Terraform workspace must not contain symlinks: " path))
+		(fail! "Terraform workspace must not contain symlinks: ${path}")
 	return path
 
 def tf-workspace-root! ws
-	let root = str (joinpath TF_RUN_PATH ws)
+	let root = "${(joinpath TF_RUN_PATH ws)}"
 	if ((not (std-output-root? root)) or (eq? (abspath root) (abspath TF_SOURCE_PATH)) or (std-within? TF_SOURCE_PATH root) or (std-within? root TF_SOURCE_PATH))
 		(fail! "Terraform workspace must be a project-local output separate from TF_SOURCE_PATH")
 	return reduce tf-check-component! "." (split "/" (slice 2 root))
@@ -38,9 +38,9 @@ def tf-workspace-root! ws
 def tf-check-file! path
 	if $?(test -e $path).ok
 		if $?(test ! -f $path).ok
-			(fail! (str "Terraform requires a regular file: " path))
+			(fail! "Terraform requires a regular file: ${path}")
 		if (not (eq? (line $(stat -c %h -- $path)) "1"))
-			(fail! (str "Terraform refuses a file with multiple links: " path))
+			(fail! "Terraform refuses a file with multiple links: ${path}")
 
 # Function: tf-owned-sources!
 # Validate the entire old inventory before any replacement or deletion. Read
@@ -63,7 +63,7 @@ def tf-clean-sources! ws
 	let previous = tf-owned-sources! root
 	for path in previous
 		rm -f -- (joinpath root path)
-	rm -f -- (str root "/.sdk-sources.json")
+	rm -f -- "${root}/.sdk-sources.json"
 
 # Function: tf-sync!
 # Refresh all eligible sources on every operation. Stage copies before
@@ -71,27 +71,27 @@ def tf-clean-sources! ws
 def tf-sync! ws
 	let root = tf-workspace-root! ws
 	if $?(test ! -d $TF_SOURCE_PATH).ok
-		(fail! (str "Terraform source path is missing or not a directory: " TF_SOURCE_PATH))
+		(fail! "Terraform source path is missing or not a directory: ${TF_SOURCE_PATH}")
 	if $?(test -L $TF_SOURCE_PATH).ok
 		(fail! "Terraform source root must not be a symlink")
-	if (not (empty? (filter tf-source-path? (map (path => relpath (str TF_SOURCE_PATH) path) (std-glob :+symlinks ${TF_SOURCE_PATH}/**)))))
+	if (not (empty? (filter tf-source-path? (map (path => relpath "${TF_SOURCE_PATH}" path) (std-glob :+symlinks ${TF_SOURCE_PATH}/**)))))
 		(fail! "Terraform source symlinks are not supported; use regular files")
-	let sources = filter tf-source-path? (map (path => relpath (str TF_SOURCE_PATH) path) (std-glob :+files ${TF_SOURCE_PATH}/**))
+	let sources = filter tf-source-path? (map (path => relpath "${TF_SOURCE_PATH}" path) (std-glob :+files ${TF_SOURCE_PATH}/**))
 	let previous = tf-owned-sources! root
 	for path in (filter-out (path => in? path previous) sources)
 		let destination = reduce tf-check-component! root (split "/" path)
 		if $?(test -e $destination).ok
-			(fail! (str "Terraform refuses an unowned source destination: " destination))
+			(fail! "Terraform refuses an unowned source destination: ${destination}")
 	mkdir -p -- $root
-	let staging = line $(mktemp -d -- (str root "/.sdk-sync.XXXXXX"))
+	let staging = line $(mktemp -d -- "${root}/.sdk-sync.XXXXXX")
 	defer rm -rf -- $staging
 	for path in sources
 		let staged = joinpath staging path
 		mkdir -p -- (dirname staged)
 		cp -a -- (joinpath TF_SOURCE_PATH path) $staged
 	# An interrupted move may leave any combination of old and new copies.
-	let manifest = str root "/.sdk-sources.json"
-	let pending = str staging "/.sdk-sources.json"
+	let manifest = "${root}/.sdk-sources.json"
+	let pending = "${staging}/.sdk-sources.json"
 	printf %s (json (unique (concat previous sources))) > $pending
 	mv -fT -- $pending $manifest
 	for path in sources

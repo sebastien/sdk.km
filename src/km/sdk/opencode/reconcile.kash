@@ -65,7 +65,7 @@ def opencode-reconcile! manifest links
 	# Equal destination/source pairs coalesce; different sources for one path fail.
 	let folded = reduce (state link => {pairs: (concat state.pairs [{destination: link.destination, source: (first state.remaining)}]), remaining: (slice 1 state.remaining)}) {pairs: [], remaining: resolved} links
 	let selected = folded.pairs
-	let wanted = reduce (state link => (if (has-key? link.destination state) then (if (eq? (get link.destination state) link.source) then state else (fail! (str "SDK link reconciliation: conflicting selections: " link.destination))) else (put link.destination link.source state))) (merge ()) selected
+	let wanted = reduce (state link => (if (has-key? link.destination state) then (if (eq? (get link.destination state) link.source) then state else (fail! "SDK link reconciliation: conflicting selections: ${link.destination}")) else (put link.destination link.source state))) (merge ()) selected
 	let destinations = unique (map (link => link.destination) selected)
 	(std-prepare-output! manifest)
 	let present = success? (run! :accept-exit [1] "test" "-e" manifest)
@@ -73,7 +73,7 @@ def opencode-reconcile! manifest links
 	# destination<TAB>absolute-source rows. Reject framing characters and foreign
 	# headers rather than inferring ownership from arbitrary existing content.
 	let marker = "# sdk.km owned links v1"
-	let prefix = str marker "\n" root "\n"
+	let prefix = "${marker}\n${root}\n"
 	# This task republishes its own receipt; a tracked read would mark its input unstable.
 	let data = if present then $(cat -- $manifest) else ""
 	if (present and (not (starts? prefix data)))
@@ -91,12 +91,12 @@ def opencode-reconcile! manifest links
 		let source = get destination wanted
 		if $?(test -L $destination).ok
 			if (not (eq? (line $(realpath -m -- $destination)) source))
-				(fail! (str "SDK link reconciliation: preserving conflicting link: " destination))
+				(fail! "SDK link reconciliation: preserving conflicting link: ${destination}")
 		elif $?(test -e $destination).ok
-			(fail! (str "SDK link reconciliation: preserving consumer-owned path: " destination))
-	let temporary = line $(mktemp -- (str manifest ".XXXXXX"))
+			(fail! "SDK link reconciliation: preserving consumer-owned path: ${destination}")
+	let temporary = line $(mktemp -- "${manifest}.XXXXXX")
 	defer rm -f -- $temporary
-	let created = line $(mktemp -- (str manifest ".XXXXXX"))
+	let created = line $(mktemp -- "${manifest}.XXXXXX")
 	defer rm -f -- $created
 	defer (opencode-cleanup! temporary created)
 	printf "%s\n%s\n" $marker $root > $temporary

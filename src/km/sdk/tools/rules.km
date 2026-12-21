@@ -9,6 +9,10 @@
 
 include ./install.kash
 
+# Resolve vendored paths identically for direct and aggregate installation.
+def tools-vendored? name = in? name TOOLS_VENDORED
+def tools-binary name = if (eq? name "git-deps") then GITDEPS_BIN else (joinpath PATH_RUN "bin" name)
+
 # Function: tools-url
 # Raw GitHub URL for a pinned file. REV is a commit or branch, not @branch.
 def tools-url repo file rev = str "https://raw.githubusercontent.com/" repo "/" rev "/" file
@@ -19,28 +23,25 @@ def tools-url repo file rev = str "https://raw.githubusercontent.com/" repo "/" 
 #
 # -----------------------------------------------------------------------------
 
-# Task: tool-install
+# Task: tools-install
 # Omitted manager uses TOOLS_MANAGER; explicit manager=auto still detects the host.
-task tool-install {name} {manager=default} : ${TOOLS_WHITELIST} ${if (in? name ["littlesecrets", "multiplex", "git-deps"]) then [(if (eq? name "git-deps") then GITDEPS_BIN else (joinpath PATH_RUN "bin" name))] else []}
-	if (not (in? name ["littlesecrets", "multiplex", "git-deps"]))
+task tools-install {name} {manager=default} : ${if (tools-vendored? name) then [(tools-binary name)] else [TOOLS_WHITELIST]}
+	if (not (tools-vendored? name))
 		(tools-install! TOOLS_WHITELIST PATH_RUN (if (eq? manager "default") then TOOLS_MANAGER else manager) name)
 
-# Setup installs requested executables only. Manifest checkout belongs to deps.
-task tools-prep : ${map (name => (if (eq? name "git-deps") then GITDEPS_BIN else (joinpath PATH_RUN "bin" name))) (filter (name => (in? name ["littlesecrets", "multiplex", "git-deps"])) (sdk-list USE_TOOLS))}, tools-prep-packages
+# Task: tools-setup
+# Finish vendored downloads before invoking any host package manager.
+task tools-setup : ${map tools-binary (filter tools-vendored? TOOLS_SELECTED)}, ${if (empty? TOOLS_PACKAGES) then [] else [TOOLS_WHITELIST]}
+	(map (name => (tools-install! TOOLS_WHITELIST PATH_RUN TOOLS_MANAGER name)) TOOLS_PACKAGES)
 
-task tools-prep-packages : ${TOOLS_WHITELIST}
-	(map (name => (tools-install! TOOLS_WHITELIST PATH_RUN TOOLS_MANAGER name)) (filter-out (name => (in? name ["littlesecrets", "multiplex", "git-deps", "mise"])) (sdk-list USE_TOOLS)))
-
-# Require the missing-only protocol. Never fall back to switching user checkouts.
-task tools-gitdeps : ${GITDEPS_BIN} ${if (blank? GITDEPS_FILE) then [] else [GITDEPS_FILE]}
-	def probe-failed
-		printf "SDK cannot verify git-deps checkout --missing support; supply GITDEPS_BIN or update TOOL_GITDEPS_COMMIT\n" >&err
-		exit 1
-	if (eq? GITDEPS_FILE "")
+# Task: tools-deps
+# Require the missing-only protocol. Never download a binary for a missing selection.
+task tools-deps : ${if (blank? GITDEPS_FILE) then [] else [GITDEPS_FILE]}, ${if (blank? GITDEPS_FILE) then [] else [GITDEPS_BIN]}
+	if (blank? GITDEPS_FILE)
 		printf "SDK git-deps requires a manifest: set GITDEPS_FILE or create .gitdeps/.jjdeps\n" >&err
 		exit 1
 	if $?(test -f $GITDEPS_FILE).ok
-		# Legacy checkout parses --help as a path filter. Give the probe no dependencies.
+		# Older checkout implementations parse --help as a path filter; give the probe no dependencies.
 		let help = capture! {stdout: true} :env {GIT_DEPS_FILE: "/dev/null", GIT_DEPS_SOURCE: "file"} GITDEPS_BIN "checkout" "--help"
 		if (not (includes? "--missing" (text help.stdout)))
 			printf "SDK requires git-deps checkout --missing; supply GITDEPS_BIN or update TOOL_GITDEPS_COMMIT (no unsafe fallback)\n" >&err
@@ -58,17 +59,17 @@ task tools-gitdeps : ${GITDEPS_BIN} ${if (blank? GITDEPS_FILE) then [] else [GIT
 
 # Artifact: littlesecrets
 # Downloads the pinned littlesecrets script.
-rule ${PATH_RUN}/bin/littlesecrets : ${std-sdk-file "src/km/sdk/tools/config.km"} ${std-sdk-file "src/km/sdk/tools/rules.km"} ${std-sdk-file "src/km/sdk/tools/install.kash"} ${std-sdk-file "src/km/sdk/std/output.kash"}
+rule ${PATH_RUN}/bin/littlesecrets : ${TOOLS_DOWNLOAD_INPUTS}
 	(tools-download! (first outputs) (tools-url "littletoolkit/littlesecrets" "src/sh/littlesecrets.sh" TOOL_LITTLESECRETS_COMMIT))
 
 # Artifact: multiplex
 # Downloads the pinned multiplex script.
-rule ${PATH_RUN}/bin/multiplex : ${std-sdk-file "src/km/sdk/tools/config.km"} ${std-sdk-file "src/km/sdk/tools/rules.km"} ${std-sdk-file "src/km/sdk/tools/install.kash"} ${std-sdk-file "src/km/sdk/std/output.kash"}
+rule ${PATH_RUN}/bin/multiplex : ${TOOLS_DOWNLOAD_INPUTS}
 	(tools-download! (first outputs) (tools-url "sebastien/multiplex" "src/py/multiplex.py" TOOL_MULTIPLEX_COMMIT))
 
 # Artifact: git-deps
 # Downloads the pinned git-deps script.
-rule ${PATH_RUN}/bin/git-deps : ${std-sdk-file "src/km/sdk/tools/config.km"} ${std-sdk-file "src/km/sdk/tools/rules.km"} ${std-sdk-file "src/km/sdk/tools/install.kash"} ${std-sdk-file "src/km/sdk/std/output.kash"}
+rule ${PATH_RUN}/bin/git-deps : ${TOOLS_DOWNLOAD_INPUTS}
 	(tools-download! (first outputs) (tools-url "sebastien/git-deps" "src/sh/git-deps.sh" TOOL_GITDEPS_COMMIT))
 
 # EOF
