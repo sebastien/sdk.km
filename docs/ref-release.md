@@ -25,16 +25,15 @@ run in order; final validation precedes tag, push and deploy.
 `release-deploy` uses the same gates without tagging. Existing tags fail; bump
 and review the version manually.
 
-Never track `.kame/`. This repository historically tracked
-`.kame/outputs/lock`; untrack that generated entry before releasing, or preflight
-can observe a dirty tree while Kame holds the lock. Ignoring it does not untrack
-it. Release commands do not exempt user changes from validation.
+Keep `.kame/` untracked so holding an engine lock cannot dirty the release tree.
+Release commands do not exempt user changes from validation.
 
 ## Archives
 
 `DIST_FORMATS` selects `gz`, `bz2` and/or `xz`; `COMPRESS_*_LEVEL` selects each
-compression level. Archives sort explicit members, normalize timestamp and
-ownership, preserve file modes, and disable variable gzip headers. Publication is
+compression level. Archives sort explicit members in byte order, ignore inherited
+`TAR_OPTIONS`, normalize timestamp and ownership, preserve file modes, and
+disable variable gzip headers. Publication is
 atomic; empty distributions fail. Names default to `DIST_NAME=PROJECT`, with an
 optional pure `REVISION` suffix.
 

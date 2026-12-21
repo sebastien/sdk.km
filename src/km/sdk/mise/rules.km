@@ -52,8 +52,8 @@ rule ${PATH_RUN}/bin/mise : ${std-sdk-file "src/km/sdk/mise/config.km"} ${std-sd
 	let candidate = str (abspath directory) "/mise"
 	let installer-env = {MISE_VERSION: MISE_VERSION, MISE_INSTALL_PATH: candidate}
 	curl -fsSL https://mise.run | env: $installer-env sh
-	if $?(test ! -f $candidate || test ! -x $candidate || test -L $candidate).ok
-		printf "SDK mise installer did not produce a regular executable\n" >&err
+	if $?(test -L $candidate || test ! -f $candidate || test ! -s $candidate || test ! -x $candidate).ok
+		printf "SDK mise installer did not produce a nonempty regular executable\n" >&err
 		exit 1
 	(std-prepare-output! output)
 	mv -fT -- $candidate $output

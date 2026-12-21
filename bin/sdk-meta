@@ -1,5 +1,9 @@
 #!/usr/bin/env python3
-"""Module: sdk-meta — Refresh tracked source headers from project license and Git history."""
+"""Module: sdk-meta — Refresh tracked source headers from project license and Git history.
+
+Run this standalone CLI inside a Git checkout. It preflights all edits before
+publishing each file atomically; --check only reports pending edits.
+"""
 
 from __future__ import annotations
 
@@ -51,7 +55,7 @@ def licenseName(value: str) -> str:
 
 
 def projectLicense(root: Path) -> str:
-	"""Prefer license text; otherwise read a literal Make/Kame LICENSE setting."""
+	"""Require recognizable license text when present; ambiguous variants need --license."""
 	for name in ("LICENSE", "LICENSE.md"):
 		path = root / name
 		if path.is_file():
@@ -61,10 +65,14 @@ def projectLicense(root: Path) -> str:
 				("permission is hereby granted, free of charge, to any person obtaining a copy", "MIT"),
 				("isc license", "ISC"),
 				("permission to use, copy, modify, and/or distribute this software for any purpose with or without fee is hereby granted", "ISC"),
-				("redistribution and use in source and binary forms, with or without modification, are permitted", "BSD-3"),
 			):
 				if marker in text:
 					return identifier
+			# BSD-2 shares the redistribution terms but lacks the endorsement clause.
+			if ("redistribution and use in source and binary forms, with or without modification, are permitted" in text
+				and "may be used to endorse or promote products derived from this software" in text
+				and "all advertising materials" not in text):
+				return "BSD-3"
 			raise ValueError(f"cannot infer license from {path}; supply --license explicitly")
 	for name in (
 		"Kamefile", "Makefile.km", "make.km", "src/km/main.km",
@@ -105,7 +113,7 @@ def snapshot(path: Path) -> tuple[int, ...]:
 
 
 def renderHeader(original: bytes, prefix: str, license: str, created: str, updated: str) -> bytes:
-	"""Rewrite recognized leading metadata only; preserve the rest of the file."""
+	"""Refresh leading metadata, retaining each date field lacking a Git replacement."""
 	text = original.decode("utf-8")
 	lines = text.splitlines(keepends=True)
 	start = int(bool(lines and lines[0].startswith("#!")))
@@ -130,9 +138,9 @@ def renderHeader(original: bytes, prefix: str, license: str, created: str, updat
 	for line in header:
 		match = field.match(line)
 		kind = match[1] if match else ""
-		if kind in {"License", "Updated", "Modified"}:
+		if kind == "License" or (updated and kind in {"Updated", "Modified"}):
 			continue
-		if kind == "Created":
+		if created and kind == "Created":
 			if not datesEmitted:
 				output.extend(dates)
 				datesEmitted = True
@@ -172,7 +180,7 @@ def publish(root: Path, edit: Edit) -> None:
 # -----------------------------------------------------------------------------
 
 def command() -> int:
-	parser = argparse.ArgumentParser(description="Refresh tracked source metadata from the project license and committed Git dates.")
+	parser = argparse.ArgumentParser(description="Refresh tracked source metadata from the project license and committed Git dates. Keep existing dates when history is unavailable.")
 	parser.add_argument("paths", nargs="*", help="tracked files/directories, relative to the caller (default: repository-wide)")
 	parser.add_argument("--license", help="explicit literal license identifier; bypass inference")
 	parser.add_argument("--git", default="git", help="Git executable path, not a shell prefix")

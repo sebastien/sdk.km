@@ -43,6 +43,7 @@ Create `Kamefile` and select the modules the project needs:
 ```kame
 SDK_PATH = "./deps/sdk"
 SDK_MODULES = []
+SDK_CONFIGS = []
 
 include ./deps/sdk/src/km/sdk.km
 
@@ -54,9 +55,9 @@ task project-prep
 
 Then run `kame help` and `kame project-prep`. The empty module list selects only
 the always-loaded core; use `["py", "js", "sh"]`, for example, to enable language
-modules. Their tools and effects are described in the references below. The SDK
-include does not clone dependencies or install tools; preparation is explicit
-(`kame prep`).
+modules. Inclusion does not clone dependencies or install tools. Commands
+such as `check`, `test`, `build` and `dist` run preparation too. The empty
+`SDK_CONFIGS` list skips the default editor and tool configuration links.
 
 ## Goals and design
 
@@ -100,10 +101,7 @@ explicitly when needed.
   and OpenCode.
 - [Release and archives](docs/ref-release.md): release gates, version updates and
   archive behavior.
-- [Consumer examples](examples/README.md), [validation and remaining gaps](VALIDATION.md),
-  [porting backlog](PORTING_TODO.md), and [standalone helper dispositions](HELPERS.md).
-
-Unchecked backlog items are not claims of restored parity.
+- [Consumer examples](examples/README.md): Python, web and Terraform projects.
 
 ## License
 

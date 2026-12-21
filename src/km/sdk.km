@@ -24,13 +24,16 @@ def sdk-list value = (if (string? value) then (filter-out "" (split " " value))
 # Exact membership, never substring matching.
 def sdk-enabled? name value = in? name (sdk-list value)
 
-# Function: sdk-module?
-# True when NAME is enabled in SDK_MODULES.
+# Function: sdk-check-modules
+# Reject unknown modules before including any optional configuration.
 def sdk-check-modules selected unknown =
 	(if (empty? unknown) then selected
 	else (fail! (str "unknown SDK modules: " (join " " unknown))))
 
 SDK_MODULES_SELECTED = sdk-check-modules (sdk-list SDK_MODULES) (filter-out (item => in? item SDK_MODULES_AVAILABLE) (sdk-list SDK_MODULES))
+
+# Function: sdk-module?
+# True when NAME is enabled in SDK_MODULES.
 def sdk-module? name = in? name SDK_MODULES_SELECTED
 
 include ./sdk/std/config.km

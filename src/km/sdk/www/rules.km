@@ -1,5 +1,7 @@
 # Module: www
-# Functions, tasks and artifact rules. Included by config.km; loading defines work and does not run it.
+# Included by config.km to declare page transforms, asset copies and www-run.
+# Bundle pages replace the marked development block only at distribution time.
+# See docs/ref-artifacts.md for the HTML contract and output layout.
 
 # -----------------------------------------------------------------------------
 #
@@ -30,9 +32,33 @@ def www-bundle-tags debug = (join "" (concat
   (map (path => (str "<link rel=\"stylesheet\" href=\"" (www-html-attribute (relpath WWW_DIST_PATH path)) "\">")) (www-bundle-styles debug))
   [(www-bundle-script debug)]))
 
-# Function: www-sed-replacement
-# The dynamic replacement is data, not sed syntax.
-def www-sed-replacement text = subst "|" "\\|" (subst "&" "\\&" (subst "\\" "\\\\" text))
+# Function: www-bundle-page!
+# Replace one marked block of development scripts in the authored index.
+# Never infer script boundaries from HTML lines. Reject missing, duplicated or
+# reversed markers before replacing a previous page. See docs/ref-artifacts.md.
+def www-bundle-page! source output tags
+	(std-prepare-output! output)
+	let stage = line $(mktemp -d -- (str output ".XXXXXX"))
+	defer rm -rf -- $stage
+	let page = joinpath stage "index.html"
+	let render = """{
+		if ($0 ~ /^[[:space:]]*<!-- sdk:bundle -->[[:space:]]*$/) {
+			if (state != 0) { invalid = 1; exit }
+			state = 1
+			print ENVIRON["SDK_BUNDLE_TAGS"]
+		} else if ($0 ~ /^[[:space:]]*<!-- sdk:endbundle -->[[:space:]]*$/) {
+			if (state != 1) { invalid = 1; exit }
+			state = 2
+		} else if (state != 1) print
+	}
+	END {
+		if (invalid || state != 2) {
+			print "Expected one sdk:bundle / sdk:endbundle block in " FILENAME > "/dev/stderr"
+			exit 1
+		}
+	}"""
+	SDK_BUNDLE_TAGS: $tags awk $render $source > $page
+	mv -fT -- $page $output
 
 # Resolve source inventories within this rule; Kame selects between separate rules.
 def www-html-source path =
@@ -147,8 +173,7 @@ rule ${PATH_BUILD}/css/{path:**}.css : ${str PATH_SRC "/css/" path ".js"} ${js-b
 # for the same dist/www path.
 rule ${WWW_DIST_PATH}/{path:**}.html : ${www-html-source path}, ${std-mode-inputs (www-html-source path)} ${std-sdk-file "src/km/sdk/std/output.kash"}
 	if (www-bundle-page? path)
-		(std-prepare-output! (first outputs))
-		sed -e "/<script type=\"importmap\">/,/<\\/script>/d" -e "/<script type=\"module\">/,/<\\/script>/d" -e (str "s|</head>|" (www-sed-replacement (www-bundle-tags (eq? path "index.debug"))) "\\n</head>|") (first inputs) > (first outputs)
+		(www-bundle-page! (first inputs) (first outputs) (www-bundle-tags (eq? path "index.debug")))
 	else
 		(std-prepare-output! (first outputs))
 		cp -L --preserve=mode -- (first inputs) (first outputs)

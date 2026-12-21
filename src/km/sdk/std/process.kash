@@ -55,7 +55,7 @@ def std-archive! root output format level files
 	# NUL/verbatim framing preserves newline and leading-dash names; disabling
 	# recursion keeps undeclared children out. Normalize metadata and clear options
 	# inherited from the environment so identical inputs can reproduce the archive.
-	printf "%s\\0" $files | sort -z | env -u GZIP -u BZIP -u BZIP2 -u XZ_DEFAULTS -u XZ_OPT LC_ALL=C tar -C $root --null --verbatim-files-from --no-recursion --format=gnu "--mtime=@0" --owner=0 --group=0 --numeric-owner -cf - -T - | env -u GZIP -u BZIP -u BZIP2 -u XZ_DEFAULTS -u XZ_OPT LC_ALL=C $...compressor > $temporary
+	printf "%s\\0" $files | env LC_ALL=C sort -z | env -u TAR_OPTIONS LC_ALL=C tar -C $root --null --verbatim-files-from --no-recursion --format=gnu "--mtime=@0" --owner=0 --group=0 --numeric-owner -cf - -T - | env -u GZIP -u BZIP -u BZIP2 -u XZ_DEFAULTS -u XZ_OPT LC_ALL=C $...compressor > $temporary
 	mv -fT -- $temporary $output
 
 # Function: std-link-config!

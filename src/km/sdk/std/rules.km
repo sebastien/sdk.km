@@ -114,10 +114,10 @@ def std-dist-manifest paths = (if ((list? paths) and (empty? (filter-out std-dis
   else (fail! (str
       "DIST_ALL requires explicit file paths beneath " PATH_DIST ", outside " PATH_DIST_ARCHIVE "; put actions in DIST_TASKS")))
 
-# Function: std-require-dist-files!
-# Explicit filesystem boundary: parent metadata reads must not demand producers.
 def std-dist-relative path = relpath (str PATH_DIST) (str path)
 
+# Function: std-require-dist-files!
+# Explicit filesystem boundary: parent metadata reads must not demand producers.
 def std-require-dist-files! paths = std-check-dist-members! (str PATH_DIST) (map std-dist-relative paths)
 
 # Function: std-archive-files!
@@ -235,7 +235,7 @@ task dist-info
 
 # Artifact: selected archive utility versions
 rule ${PATH_RUN}/.sdk/tar-version.txt : std-archive-version-check ${STD_VERSION_INPUTS}
-	(std-tool-version! (first outputs) ["tar", "--version"])
+	(std-tool-version! (first outputs) ["env", "-u", "TAR_OPTIONS", "tar", "--version"])
 
 rule ${PATH_RUN}/.sdk/gzip-version.txt : std-archive-version-check ${STD_VERSION_INPUTS}
 	(std-tool-version! (first outputs) ["gzip", "--version"])

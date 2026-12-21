@@ -35,8 +35,8 @@ Download/archive/extraction failures do not invoke the vendor installer. Once
 invoked, the vendor installer mutates its own tree: there is no transactional
 rollback or concurrent-update guarantee. ZIP validation is not signature
 verification, and releases are not pinned. Real vendor installation, runtime
-compatibility and archive integrity/authenticity remain unverified by the fake
-acceptance checks. No installation operation logs in or reads credentials.
+compatibility and archive authenticity remain unverified. No installation
+operation logs in or reads credentials.
 
 ## Terraform
 
@@ -174,6 +174,9 @@ that are members of the selected Pages distribution.
 
 `SECRETS_EXPORTS` must be a typed record mapping environment names to key paths;
 legacy colon-separated text is not accepted. `SECRETS_ENV` is a lazy typed record.
+Use application-specific names. Both consumers reject shell-sensitive names
+before retrieval, including `PATH`, `IFS`, `ENV`, `SHELLOPTS`, `PS4` and names
+starting with `BASH`, `LD_`, `DYLD_` or `LC_` (see `secrets-reserved?`).
 A consumer uses `env: $SECRETS_ENV` after
 depending on `secrets-prep`. Set an executable-path `SECRETS_BIN`, or select
 `tools` for the managed binary. Producer output is the value plus exactly one
@@ -182,7 +185,9 @@ NUL-free. Do not inspect or print this record.
 Retrieval invokes `SECRETS_BIN` directly, not through `CMD`; it is an SDK-owned
 credential boundary rather than a project tool command.
 
-Optional `secrets-export` writes a private Bash-only `SECRETS_FILE`, consumed
+Optional `secrets-export` pipes NUL-framed values to its writer on stdin,
+keeping them out of the writer's argv and startup environment. It writes a
+private Bash-only `SECRETS_FILE`, consumed
 with `source` inside an explicit Bash process, not Kash. Remove it when finished.
 For the default path:
 

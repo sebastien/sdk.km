@@ -61,8 +61,8 @@ inventory checks remain appropriate when multiple inputs map through one rule.
 
 ## Documentation standard
 
-This standard applies to all maintained project code, including `src/`, `bin/`,
-`automation/` and `examples/`. It defines authoring and review obligations, not a
+This standard applies to all maintained project code, including `src/`, `bin/`
+and `examples/`. It defines authoring and review obligations, not a
 claim that every existing file already meets them. New code must follow it; when
 changing existing behavior, bring the affected file and interfaces up to this
 standard. Shared helpers and safety-sensitive code need the same care as public
@@ -133,7 +133,6 @@ Keep each kind of information in its proper place:
 | Source comments and docstrings | Local purpose, current contracts, invariants and rationale needed to modify the code safely. |
 | `docs/ref-*.md` | Verified consumer behavior, configuration, formats and usage; preserve existing reference paths. |
 | `docs/specs/spec-{000}-{spec_name}.md` | Approved target contracts and design rationale, distinct from current implementation. |
-| `VALIDATION.md` and execution/backlog records | Verification evidence, limits, readiness and remaining work. |
 
 Update affected comments and references with a behavior change. Read callers,
 related contracts, configuration and relevant existing checks before describing

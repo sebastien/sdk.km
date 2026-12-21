@@ -1,7 +1,11 @@
 #!/usr/bin/env bash
-# Values arrive in the environment, never argv. Output is explicitly Bash-only.
-set +x
+# secrets-export supplies validated names in argv and NUL-framed values on stdin.
+# Stage a private Bash file beside the destination. Incomplete input preserves
+# the previous file; the consumer is responsible for deleting a successful export.
+set +ax
 set -euo pipefail
+# Do not retain an inherited export attribute on the read buffer.
+unset value
 umask 077
 output=$1
 shift
@@ -36,7 +40,8 @@ trap 'rm -f -- "$temporary"' EXIT
       printf 'SDK requires a valid environment name\n' >&2
       exit 1
     fi
-    printf 'export %s=%q\n' "$name" "${!name}"
+    IFS= read -r -d '' value || { printf 'Incomplete secrets input\n' >&2; exit 1; }
+    printf 'export %s=%q\n' "$name" "$value"
   done
 } > "$temporary"
 mv -fT -- "$temporary" "$output"

@@ -66,8 +66,7 @@ Whitelist package preparation uses `TOOLS_MANAGER` (`auto`, `brew`, `deb` or
 `rpm`). Direct `tool-install name=...` uses the same configured default when
 `manager` is omitted. An explicit `manager=brew`/`deb`/`rpm` wins over that default;
 explicit `manager=auto` still requests host detection. Vendored downloads do not
-use a system package manager. Real package installation is an explicit host effect,
-not something the fake-tool acceptance fixtures perform.
+use a system package manager. Package installation can change the host system.
 
 With `mise` selected, `MISE_CONFIGS` inventories project-local config inputs;
 mise itself owns selection and precedence, including inherited `MISE_ENV`. The
@@ -130,8 +129,7 @@ snapshot when its reported text is unchanged, so unrelated outputs remain reusab
 The bzip2 probe captures its version text from stderr and discards its binary stdout.
 Failed or empty probes preserve any prior snapshot and block consumers.
 These snapshots do not fingerprint executable bytes: replacing a binary without
-changing its version report is not detected. Real Bun, mise, Tidy and `xsltproc`
-interoperability remains unverified.
+changing its version report is not detected.
 
 With `js` selected, compiler artifacts share the private
 `PATH_RUN/.sdk/js-config.json` file. Its producer runs selected prep first, then
@@ -148,13 +146,15 @@ their own configs.
 An unchanged digest file permits reuse even though intentional package prep reruns;
 it is not an installation-success stamp. The snapshot contains no config contents,
 is not published, and can be regenerated without recompiling unchanged artifacts.
-Overriding `JS_BUILD_CONFIGS` selects the tracked inventory explicitly.
+Overriding `JS_BUILD_CONFIGS` replaces only the project configuration inventory.
+The command configuration and SDK output guard remain mandatory inputs.
+Bundle and server producers also track `js/bundle.kash` directly.
 
 Without `js`, standalone Squint and CSS-as-JS transforms still track project Bun
 package/compiler settings directly; only tool installation order remains
 order-only.
 
-Every file-producing artifact was audited against that contract:
+Producer dependencies:
 
 | Producer | Config and freshness inputs |
 | --- | --- |

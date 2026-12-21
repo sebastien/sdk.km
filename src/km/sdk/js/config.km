@@ -2,8 +2,8 @@
 # Check, format, test, bundle, and copy JavaScript and TypeScript.
 # Rules declare module copies and bundle output groups; js/bundle.kash owns
 # bundle staging and publication. Bun preparation is js/bun.km.
-# JS_BUNDLE_OUTPUT, JS_BUNDLE_DEBUG_OUTPUT, and JS_BUILD_PATH are owned here.
-# When www is enabled they land under WWW_DIST_PATH; www does not redefine them.
+# Browser bundles default to WWW_DIST_PATH when www is enabled. Intermediate
+# modules stay beneath JS_BUILD_PATH regardless of web distribution settings.
 # Consumer contracts: docs/ref-artifacts.md and docs/ref-runtime.md.
 
 # -----------------------------------------------------------------------------
@@ -95,10 +95,11 @@ JS_MODULE_DIST = (concat
   (std-map-paths ${PATH_SRC}/ts/{path:**}.ts ${JS_DIST_PATH}/ts/{path}.js SOURCES_TS))
 
 # Symbol: JS_BUILD_CONFIGS
-# Bundle helper and its output preparation dependencies, plus command/project settings.
-JS_BUILD_CONFIGS ?= (concat
-  (map std-sdk-file ["src/km/sdk/js/bundle.kash", "src/km/sdk/std/output.kash"])
-  (std-command-configs ()) (js-bun-project-configs ()))
+# Project compiler and package settings. Overrides cannot drop SDK helpers.
+JS_BUILD_CONFIGS ?= js-bun-project-configs ()
+# Track mandatory command and implementation inputs separately from project files.
+JS_BUILD_INPUTS = concat JS_BUILD_CONFIGS (std-command-configs ()) STD_OUTPUT_INPUTS
+JS_BUNDLE_HELPERS = [(std-sdk-file "src/km/sdk/js/bundle.kash")]
 
 CHECK_ALL += ["js-check"]
 FMT_ALL += ["js-fmt"]

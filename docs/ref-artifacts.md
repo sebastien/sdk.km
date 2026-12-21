@@ -10,7 +10,8 @@ publication allowlist and Python copy ownership are covered in
 JavaScript and TypeScript libraries distribute without a bundle entry, into
 separate `lib/js` and `lib/ts` trees. Conventional entries prefer TypeScript over
 JavaScript. Bundle files default beneath `WWW_DIST_PATH` when `www` is selected,
-otherwise beneath `PATH_DIST`.
+otherwise beneath `PATH_DIST`. TypeScript build and distribution rules stage
+compiler output beside the destination; a failed compile keeps the prior file.
 
 `js-check` runs Biome for selected JS/TS sources, then typechecks when a project
 `tsconfig.json` exists. `js-typecheck` runs only that conditional typecheck. Both
@@ -82,6 +83,10 @@ These are source-mapping checks within one rule, not restrictions on more-specif
 Kame producers. HTML, XML and CSS transforms stage their output before replacement;
 a failed tool does not truncate the previous output.
 
+`www-run` serves the project root when `WWW_SERVE_PATH` is empty. An explicit
+directory must be accessible; startup stops rather than serving the project
+root if changing directory fails.
+
 `kame --set WWW_BUNDLE=true www-bundle` reserves `index.html` for the bundle
 page. Without this typed flag, authored HTML (including `index.html` and
 `bundle.html`) remains ordinary tidied HTML. Bundle mode needs a complete JS
@@ -89,8 +94,19 @@ build. Its page links declared bundle CSS by default. `WWW_BUNDLE_STYLES` select
 published stylesheets, including project styles; every selection must be in
 `DIST_ALL`. URLs follow the configured output layout, and Pages deployment needs
 the bundle and selected styles inside its root.
-When `js` is disabled, `www` supplies bundle output paths but not producers:
-the consumer must provide rules for those JS files before enabling either bundle mode.
+Both bundle modes require the `js` module. In `src/html/index.html`, surround
+the development scripts and import map to replace with exactly one pair of
+markers, each on its own line:
+
+```html
+<!-- sdk:bundle -->
+<script type="module" src="./lib/js/hello.js"></script>
+<!-- sdk:endbundle -->
+```
+
+The bundled page replaces the entire block with the selected stylesheet and
+script tags. Other scripts remain intact. Missing, repeated or reversed markers
+fail before replacing the previous page. Ordinary HTML needs no markers.
 
 `kame --set WWW_BUNDLE_DEBUG=true www-bundle-debug` reserves `index.debug.html`
 for an unminified page built from the same source `html/index.html`. It references
@@ -103,8 +119,9 @@ not published unless explicitly contributed. Old physical debug files are not
 deleted on deselection; Pages' exact-directory check will reject stale members.
 
 The legacy `WWW_DIST_MODE` (`js:module` / `js:bundle`) is retired: JS modules are
-always distributed, and bundle files join the distribution only through the two
-typed flags. `WWW_BUNDLE_UICSS` and `WWW_BUNDLE_CSS` become `WWW_BUNDLE_STYLES`;
+always distributed. The flags select generated pages; a configured normal JS
+bundle is distributed even without a generated page.
+`WWW_BUNDLE_UICSS` and `WWW_BUNDLE_CSS` become `WWW_BUNDLE_STYLES`;
 `WWW_BUNDLE_INDEX` / `WWW_BUNDLE_DEBUG_INDEX` become the flags plus
 `JS_BUNDLE_OUTPUT` / `JS_BUNDLE_DEBUG_OUTPUT`.
 
@@ -112,11 +129,11 @@ Example for `PROJECT=demo` with `js` and `www`, where a bundle imports CSS and
 emits an external source map:
 
 ```kame
-JS_BUNDLE_SIDECARS = [./dist/www/demo.min.css ./dist/www/demo.min.js.map]
+JS_BUNDLE_SIDECARS = ["./dist/www/demo.min.css", "./dist/www/demo.min.js.map"]
 JS_BUNDLE_OPTS = ["--sourcemap=external"]
 # Optional: also link an authored source/css/site.css contribution.
-WWW_BUNDLE_STYLES = [./dist/www/demo.min.css ./dist/www/lib/css/site.css]
+WWW_BUNDLE_STYLES = ["./dist/www/demo.min.css", "./dist/www/lib/css/site.css"]
 ```
 
-This is an explicit artifact contract. Acceptance fakes the compiler; real Bun
-naming, source-map and server-sidecar interoperability remain unverified.
+Check emitted names against the selected Bun version, particularly for
+source maps and server sidecars.
